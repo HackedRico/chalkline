@@ -43,5 +43,5 @@ test('rejects a building whose roof shape the viewer cannot draw', async () => {
 test('reports an address no source can match', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: 'Check the street number and city.' }), { status: 422 })))
 
-  await expect(findBuilding('1 Nowhere')).rejects.toThrow('status 422')
+  await expect(findBuilding('1 Nowhere')).rejects.toThrow('Check the street number and city.')
 })

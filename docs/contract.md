@@ -94,7 +94,7 @@ Routes:
 - `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
 - `space` is `"exterior"` or a room id of this project.
 - `anchor` is null until the line is pinned.
-- `position` starts at 1 and follows creation order.
+- `position` starts at 1 and follows creation order. The web app shows a line's number in the grouped list instead.
 - `included_total_cents` is the sum of `price_cents` over `included` lines.
 - `author` is `customer` or `contractor`.
 
@@ -122,14 +122,25 @@ export type Building = z.infer<typeof buildingSchema>
 export type Room = { id: string; name: string; width_m: number; depth_m: number; height_m: number }
 export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
 export type PinStatus = 'included' | 'excluded' | 'done'
-export type Pin = { id: string; label: string; status: PinStatus; position: Vec3; normal: Vec3 }
+export type Pin = {
+  id: string
+  label: string
+  status: PinStatus
+  position: Vec3
+  normal: Vec3
+  title: string
+  price: string | null
+  description: string
+}
 export type Placement = { position: Vec3; normal: Vec3 }
 
 export function SpaceViewer(props: {
   space: Space
   pins: Pin[]
   selectedPinId: string | null
+  hotPinId: string | null
   onSelectPin: (id: string | null) => void
+  onHoverPin: (id: string | null) => void
   placing: boolean
   onPlace: (placement: Placement) => void
 }): JSX.Element
@@ -139,10 +150,15 @@ export const PIN_COLORS: Record<PinStatus, string>
 ```
 
 - `SpaceViewer` fills its parent element. The parent sets the size.
-- `label` is the line's position as text, such as `"3"`. The viewer draws it on the pin.
-- Selecting a pin moves the camera to face it. Clicking empty space calls `onSelectPin(null)`.
+- `label` is the line's number in the scope list, as text such as `"3"`. The list groups lines by status, and numbers run from the top of the list down. The viewer draws the label on the pin.
+- `description` is the pin's accessible name, such as `"Line 4, Not in the price: Garage door trim"`.
+- The selected pin shows `title` and `price` in a label beside it. No other pin shows them.
+- Selecting a pin moves the camera to face it and keeps most of the building in view. Clicking empty space calls `onSelectPin(null)`.
+- `hotPinId` is the pin whose line the pointer is over in the list. The viewer enlarges it. `onHoverPin` reports the pin under the pointer, or null.
 - While `placing` is true, the cursor shows where a pin would land on the surface, and a click calls `onPlace` with the surface point and its normal. A click does not select pins while placing.
-- `PIN_COLORS` is `{ included: '#1B5FC1', excluded: '#8A938D', done: '#17201C' }`. Everything that shows a line's status uses these, so one color means one thing in the model and in the lists.
+- `PIN_COLORS` is `{ included: '#1B5FC1', excluded: '#8A938D', done: '#17201C' }`. An included pin is blue with white text, a done pin is ink with white text, and an excluded pin is white with ink text and a dashed ink ring. The lists draw the same three badges.
+- Tape yellow `#F5C518` marks the selected or hot line, on the model and in the list.
+- The viewer keeps its own controls in the bottom left corner. The page puts the job in the top left, the spaces in the top right, the placing prompt in the top center and the legend in the bottom right.
 
 ### Pages, owned by `projects`
 

@@ -1,0 +1,126 @@
+import { useEffect, useRef, useState } from 'react'
+import type { LineDraft } from './lineDraft.ts'
+import { LineForm } from './LineForm.tsx'
+import { formatCents } from './money.ts'
+import { awaitsAnswer } from './openQuestions.ts'
+import { Questions } from './Questions.tsx'
+import type { Role, ScopeLine } from './schemas.ts'
+import { StatusBadge } from './StatusBadge.tsx'
+
+type Props = {
+  line: ScopeLine
+  number: number
+  spaceName: string
+  showSpace: boolean
+  role: Role
+  selected: boolean
+  hot: boolean
+  onSelect: () => void
+  onHover: (hovering: boolean) => void
+  onPin: () => void
+  onChange: (draft: LineDraft) => Promise<boolean>
+  onRemove: () => void
+  onAsk: (text: string) => Promise<boolean>
+}
+
+type Mode = 'reading' | 'editing' | 'removing'
+
+function questionTag(line: ScopeLine, role: Role): string | null {
+  if (line.questions.length === 0) return null
+  if (!awaitsAnswer(line)) return 'Answered'
+  return role === 'contractor' ? 'Question waiting' : 'Waiting for an answer'
+}
+
+function rowClass(selected: boolean, hot: boolean): string {
+  return ['line', selected && 'line-selected', hot && 'line-hot'].filter(Boolean).join(' ')
+}
+
+export function LineRow(props: Props) {
+  const { line, number, role, selected, onSelect, onHover, onPin, onChange, onRemove } = props
+  const [mode, setMode] = useState<Mode>('reading')
+  const rowRef = useRef<HTMLLIElement>(null)
+  const canEdit = role === 'contractor'
+  const question = questionTag(line, role)
+
+  useEffect(() => {
+    if (selected) rowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [selected])
+
+  return (
+    <li ref={rowRef} className={rowClass(selected, props.hot)}>
+      <button
+        type="button"
+        className="line-head"
+        aria-expanded={selected}
+        onClick={onSelect}
+        onMouseEnter={() => onHover(true)}
+        onMouseLeave={() => onHover(false)}
+        onFocus={() => onHover(true)}
+        onBlur={() => onHover(false)}
+      >
+        <StatusBadge status={line.status} label={String(number)} />
+        <span className="line-title">
+          {line.title}
+          <span className="line-tags">
+            {props.showSpace && line.anchor !== null && <span>{props.spaceName}</span>}
+            {line.anchor === null && <span className="tag-warn">Not pinned</span>}
+            {question !== null && (
+              <span className={awaitsAnswer(line) ? 'tag-warn' : undefined}>{question}</span>
+            )}
+          </span>
+        </span>
+        {line.price_cents !== null && (
+          <span className="line-price">{formatCents(line.price_cents)}</span>
+        )}
+      </button>
+      {selected && mode === 'reading' && (
+        <div className="line-body">
+          {line.reason !== '' && <p className="line-reason">{line.reason}</p>}
+          {canEdit && (
+            <div className="row-actions">
+              <button type="button" className="button button-primary" onClick={onPin}>
+                {line.anchor === null ? 'Pin it on the model' : 'Move the pin'}
+              </button>
+              <button type="button" className="button" onClick={() => setMode('editing')}>
+                Edit
+              </button>
+              <button type="button" className="button" onClick={() => setMode('removing')}>
+                Remove
+              </button>
+            </div>
+          )}
+          <Questions questions={line.questions} role={role} onAsk={props.onAsk} />
+        </div>
+      )}
+      {selected && mode === 'removing' && (
+        <div className="line-body">
+          <p className="line-reason">
+            {`Remove line ${number}? Its questions and its pin go with it.`}
+          </p>
+          <div className="row-actions">
+            <button type="button" className="button button-primary" onClick={onRemove}>
+              Yes, remove it
+            </button>
+            <button type="button" className="button" onClick={() => setMode('reading')}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+      {selected && mode === 'editing' && (
+        <div className="line-body">
+          <LineForm
+            initial={line}
+            submitLabel="Save the line"
+            onCancel={() => setMode('reading')}
+            onSubmit={async (draft) => {
+              const saved = await onChange(draft)
+              if (saved) setMode('reading')
+              return saved
+            }}
+          />
+        </div>
+      )}
+    </li>
+  )
+}

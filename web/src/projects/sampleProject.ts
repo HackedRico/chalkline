@@ -1,0 +1,56 @@
+import type { Project, ScopeLine } from './schemas.ts'
+
+export function sampleLine(changes: Partial<ScopeLine> = {}): ScopeLine {
+  return {
+    id: 'l_1',
+    position: 1,
+    title: 'Replace the corner trim',
+    reason: 'The photo shows rot along the bottom edge.',
+    status: 'included',
+    price_cents: 45000,
+    space: 'exterior',
+    anchor: { position: [-6.1, 5.9, 4], normal: [0, 0, 1] },
+    questions: [],
+    ...changes,
+  }
+}
+
+export function sampleProject(changes: Partial<Project> = {}): Project {
+  return {
+    id: 'p_1',
+    title: 'Trim repair',
+    contractor_name: 'Harlan & Sons',
+    customer_name: 'Sam Rivera',
+    created_at: '2026-12-05T21:30:00Z',
+    agreed_at: null,
+    building: {
+      id: 'b_1',
+      address: '7400 BALTIMORE AVE, COLLEGE PARK, MD, 20740',
+      lat: 38.9809,
+      lon: -76.938,
+      footprint: [
+        [-6.1, -4],
+        [6.1, -4],
+        [6.1, 4],
+        [-6.1, 4],
+      ],
+      levels: 2,
+      height_m: 6.4,
+      roof_shape: 'gable',
+      year_built: 1962,
+      living_area_sqft: 1840,
+      sources: [
+        {
+          name: 'US Census Geocoder',
+          url: 'https://geocoding.geo.census.gov',
+          license: 'Public domain',
+          used_for: 'address match and coordinates',
+        },
+      ],
+    },
+    rooms: [],
+    lines: [sampleLine()],
+    included_total_cents: 45000,
+    ...changes,
+  }
+}

@@ -13,7 +13,8 @@ const FACING_Z = new Vector3(0, 0, 1)
 const TAPE = '#F5C518'
 const SPOT_RADIUS_M = 0.18
 const SPOT_LIFT_M = 0.012
-const CALLOUT_REACH_PX = 300
+const CALLOUT_GAP_PX = 30
+const CALLOUT_EDGE_PX = 8
 
 export function PinBadges(props: {
   pins: Pin[]
@@ -74,6 +75,25 @@ export function PinBadges(props: {
   )
 }
 
+function placeCallout(marker: HTMLElement, pinX: number, viewerWidth: number) {
+  const callout = marker.querySelector<HTMLElement>('.sv-callout')
+  if (callout === null) {
+    return
+  }
+  const width = callout.offsetWidth
+  if (pinX + CALLOUT_GAP_PX + width <= viewerWidth - CALLOUT_EDGE_PX) {
+    marker.dataset.flip = 'right'
+    return
+  }
+  if (pinX - CALLOUT_GAP_PX - width >= CALLOUT_EDGE_PX) {
+    marker.dataset.flip = 'left'
+    return
+  }
+  const left = Math.min(Math.max(pinX - width / 2, CALLOUT_EDGE_PX), viewerWidth - width - CALLOUT_EDGE_PX)
+  marker.dataset.flip = 'below'
+  callout.style.setProperty('--sv-callout-shift', `${left - pinX}px`)
+}
+
 type Projection = { element: HTMLElement; screen: Point2; distance: number; facing: boolean }
 
 export function PinProjector({ pins, badgesRef, ghostRef }: { pins: Pin[]; badgesRef: RefObject<BadgeRegistry>; ghostRef: RefObject<Placement | null> }) {
@@ -107,7 +127,7 @@ export function PinProjector({ pins, badgesRef, ghostRef }: { pins: Pin[]; badge
       element.style.transform = `translate(${x}px, ${y}px)`
       element.style.zIndex = String(Math.max(1, 1000 - Math.round(distance * 10)) + (isRaised ? 1000 : 0))
       element.dataset.facing = facing ? 'toward' : 'away'
-      element.dataset.flip = x > size.width - CALLOUT_REACH_PX ? 'left' : 'right'
+      placeCallout(element, x, size.width)
     })
     const ghost = project(badgesRef.current.get(GHOST_BADGE), ghostRef.current)
     if (ghost !== null) {

@@ -1,0 +1,209 @@
+import { useEffect, useState } from 'react'
+import type { Placement, Space } from '../buildings/index.ts'
+import { AddRoomDialog } from './AddRoomDialog.tsx'
+import { AgreeDialog } from './AgreeDialog.tsx'
+import {
+  addLine,
+  addRoom,
+  agreeToScope,
+  askQuestion,
+  deleteLine,
+  deleteRoom,
+  updateLine,
+  type NewRoom,
+} from './api.ts'
+import type { LineDraft } from './lineDraft.ts'
+import { inDisplayOrder, numberLines } from './lineStatus.ts'
+import { pinsInSpace } from './pins.ts'
+import { PrintSheet } from './PrintSheet.tsx'
+import { RemoveRoomDialog } from './RemoveRoomDialog.tsx'
+import { EXTERIOR, type Project, type Role, type ScopeLine } from './schemas.ts'
+import { ScopePanel } from './ScopePanel.tsx'
+import { SourcesDialog } from './SourcesDialog.tsx'
+import { Stage } from './Stage.tsx'
+import type { ApplyChange } from './useProject.ts'
+import { useTour } from './useTour.ts'
+import './projects.css'
+
+type Props = { project: Project; role: Role; apply: ApplyChange }
+
+type OpenDialog = 'none' | 'room' | 'remove-room' | 'sources' | 'agree'
+
+function newestLine(project: Project): ScopeLine | undefined {
+  return project.lines.reduce<ScopeLine | undefined>(
+    (newest, line) => (newest === undefined || line.position > newest.position ? line : newest),
+    undefined,
+  )
+}
+
+export function Workspace({ project, role, apply }: Props) {
+  const [openSpaceId, setOpenSpaceId] = useState(EXTERIOR)
+  const [selectedLineId, setSelectedLineId] = useState<string | null>(null)
+  const [hotLineId, setHotLineId] = useState<string | null>(null)
+  const [placingLineId, setPlacingLineId] = useState<string | null>(null)
+  const [openDialog, setOpenDialog] = useState<OpenDialog>('none')
+
+  const openRoom = project.rooms.find((room) => room.id === openSpaceId)
+  const spaceId = openRoom === undefined ? EXTERIOR : openRoom.id
+  const space: Space =
+    openRoom === undefined
+      ? { kind: 'exterior', building: project.building }
+      : { kind: 'room', room: openRoom }
+  const numbers = numberLines(project.lines)
+  const lineById = (lineId: string | null) =>
+    project.lines.find((line) => line.id === lineId) ?? null
+  const placingLine = lineById(placingLineId)
+  const pinnedInOrder = inDisplayOrder(project.lines)
+    .filter((line) => line.anchor !== null)
+    .map((line) => line.id)
+
+  function showLine(lineId: string | null) {
+    setSelectedLineId(lineId)
+    const line = lineById(lineId)
+    if (line !== null && line.anchor !== null) setOpenSpaceId(line.space)
+  }
+
+  const tour = useTour(pinnedInOrder, (lineId) => {
+    showLine(lineId)
+    if (lineId === null) setOpenSpaceId(EXTERIOR)
+  })
+
+  useEffect(() => {
+    if (placingLineId === null) return
+    function cancelOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') setPlacingLineId(null)
+    }
+    window.addEventListener('keydown', cancelOnEscape)
+    return () => window.removeEventListener('keydown', cancelOnEscape)
+  }, [placingLineId])
+
+  function spaceNameOf(spaceIdOfLine: string): string {
+    return project.rooms.find((room) => room.id === spaceIdOfLine)?.name ?? 'Outside'
+  }
+
+  async function changed(change: Promise<Project>): Promise<boolean> {
+    return (await apply(change)) !== null
+  }
+
+  function selectLine(lineId: string | null) {
+    tour.stop()
+    showLine(lineId)
+  }
+
+  function openSpace(nextSpaceId: string) {
+    tour.stop()
+    setOpenSpaceId(nextSpaceId)
+  }
+
+  function startPlacing(lineId: string) {
+    tour.stop()
+    setSelectedLineId(lineId)
+    setPlacingLineId(lineId)
+  }
+
+  async function placePin(placement: Placement) {
+    if (placingLine === null) return
+    setPlacingLineId(null)
+    await apply(updateLine(project.id, placingLine.id, { anchor: placement, space: spaceId }))
+  }
+
+  async function addNewLine(draft: LineDraft): Promise<boolean> {
+    const updated = await apply(addLine(project.id, { ...draft, space: spaceId, anchor: null }))
+    const created = updated === null ? undefined : newestLine(updated)
+    if (created !== undefined) startPlacing(created.id)
+    return updated !== null
+  }
+
+  async function addNewRoom(room: NewRoom): Promise<boolean> {
+    const updated = await apply(addRoom(project.id, room))
+    const created = updated?.rooms.at(-1)
+    if (created === undefined) return false
+    setOpenDialog('none')
+    setOpenSpaceId(created.id)
+    return true
+  }
+
+  async function removeOpenRoom(): Promise<boolean> {
+    if (openRoom === undefined) return false
+    const removed = await changed(deleteRoom(project.id, openRoom.id))
+    if (removed) {
+      setOpenDialog('none')
+      setOpenSpaceId(EXTERIOR)
+    }
+    return removed
+  }
+
+  async function agree(): Promise<boolean> {
+    const agreed = await changed(agreeToScope(project.id))
+    if (agreed) setOpenDialog('none')
+    return agreed
+  }
+
+  return (
+    <div className="workspace">
+      <Stage
+        project={project}
+        role={role}
+        space={space}
+        spaceId={spaceId}
+        pins={pinsInSpace(project.lines, spaceId, numbers)}
+        selectedLineId={selectedLineId}
+        hotLineId={hotLineId}
+        placing={
+          placingLine === null
+            ? null
+            : { number: numbers.get(placingLine.id) ?? placingLine.position, title: placingLine.title }
+        }
+        onSelectLine={selectLine}
+        onHoverLine={setHotLineId}
+        onPlace={placePin}
+        onCancelPlacing={() => setPlacingLineId(null)}
+        onOpenSpace={openSpace}
+        onAddRoom={() => setOpenDialog('room')}
+        onRemoveRoom={() => setOpenDialog('remove-room')}
+        onShowSources={() => setOpenDialog('sources')}
+      />
+      <ScopePanel
+        project={project}
+        role={role}
+        numbers={numbers}
+        selectedLineId={selectedLineId}
+        hotLineId={hotLineId}
+        touring={tour.touring}
+        spaceNameOf={spaceNameOf}
+        onSelectLine={selectLine}
+        onHoverLine={setHotLineId}
+        onAddLine={addNewLine}
+        onChangeLine={(lineId, draft) => changed(updateLine(project.id, lineId, draft))}
+        onRemoveLine={(lineId) => void apply(deleteLine(project.id, lineId))}
+        onPinLine={startPlacing}
+        onAsk={(lineId, text) => changed(askQuestion(project.id, lineId, { author: role, text }))}
+        onStartAgreeing={() => setOpenDialog('agree')}
+        onToggleTour={tour.touring ? tour.stop : tour.start}
+      />
+      <PrintSheet project={project} numbers={numbers} spaceNameOf={spaceNameOf} />
+      {openDialog === 'room' && (
+        <AddRoomDialog onAdd={addNewRoom} onClose={() => setOpenDialog('none')} />
+      )}
+      {openDialog === 'remove-room' && openRoom !== undefined && (
+        <RemoveRoomDialog
+          roomName={openRoom.name}
+          lineCount={project.lines.filter((line) => line.space === openRoom.id).length}
+          onRemove={removeOpenRoom}
+          onClose={() => setOpenDialog('none')}
+        />
+      )}
+      {openDialog === 'sources' && (
+        <SourcesDialog building={project.building} onClose={() => setOpenDialog('none')} />
+      )}
+      {openDialog === 'agree' && (
+        <AgreeDialog
+          project={project}
+          numbers={numbers}
+          onAgree={agree}
+          onClose={() => setOpenDialog('none')}
+        />
+      )}
+    </div>
+  )
+}

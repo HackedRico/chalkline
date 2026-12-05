@@ -94,8 +94,8 @@ test('a selected outside pin is framed from its own side with most of the buildi
   const pose = poseForPin({ pin, bounds: house, isRoom: false, fovDegrees: 35, aspect: 1.6, fallbackHeading: [0, 1] })
 
   expect(pose.position[0]).toBeLessThan(-6.5)
-  expect(distance(pose.position, pose.target)).toBeGreaterThanOrEqual(Math.max(16, 0.6 * fit) - 1e-6)
-  expect(pose.target[0]).toBeCloseTo(-6.5 * 0.75)
+  expect(distance(pose.position, pose.target)).toBeGreaterThanOrEqual(Math.max(18, 0.85 * fit) - 1e-6)
+  expect(pose.target[0]).toBeCloseTo(-6.5 * 0.6)
   expect(pose.position[1] - pose.target[1]).toBeGreaterThanOrEqual(Math.sin((22 * Math.PI) / 180) * distance(pose.position, pose.target) - 1e-6)
 })
 

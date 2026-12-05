@@ -210,6 +210,12 @@
   right: 30px;
 }
 
+.sv-marker[data-flip='below'] .sv-callout {
+  top: 30px;
+  left: var(--sv-callout-shift, 0);
+  transform: none;
+}
+
 .sv-callout-title {
   display: -webkit-box;
   overflow: hidden;

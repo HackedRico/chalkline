@@ -1,0 +1,232 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Placement, SpaceViewer } from '../buildings/index.ts'
+import { ProjectsPage } from './ProjectsPage.tsx'
+import { sampleLine, sampleProject } from './sampleProject.ts'
+
+const CLICKED_SPOT = vi.hoisted((): Placement => ({ position: [1, 2, 3], normal: [0, 0, 1] }))
+
+vi.mock(import('../buildings/index.ts'), async (importOriginal) => {
+  const FakeSpaceViewer: typeof SpaceViewer = ({ pins, placing, onPlace, onSelectPin }) => (
+    <div>
+      {pins.map((pin) => (
+        <button key={pin.id} type="button" onClick={() => onSelectPin(pin.id)}>
+          {`Pin: ${pin.description}`}
+        </button>
+      ))}
+      {placing && (
+        <button type="button" onClick={() => onPlace(CLICKED_SPOT)}>
+          Model surface
+        </button>
+      )}
+    </div>
+  )
+  return { ...(await importOriginal()), SpaceViewer: FakeSpaceViewer }
+})
+
+function apiResponds(...bodies: unknown[]) {
+  const fetchMock = vi.fn()
+  for (const body of bodies) {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body)))
+  }
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+function sentBody(fetchMock: ReturnType<typeof vi.fn>, call: number): unknown {
+  const init: unknown = fetchMock.mock.calls[call]?.[1]
+  if (typeof init !== 'object' || init === null || !('body' in init)) return undefined
+  return typeof init.body === 'string' ? JSON.parse(init.body) : undefined
+}
+
+function openProject(url: string) {
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <Routes>
+        <Route path="/p/:projectId" element={<ProjectsPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn()
+  window.localStorage.clear()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+test('shows each line under its status, with the price the included lines add up to', async () => {
+  apiResponds(
+    sampleProject({
+      lines: [
+        sampleLine(),
+        sampleLine({
+          id: 'l_2',
+          position: 2,
+          title: 'Garage door trim',
+          status: 'excluded',
+          price_cents: null,
+        }),
+      ],
+    }),
+  )
+
+  openProject('/p/p_1')
+
+  expect(await screen.findByRole('heading', { name: /In the price/ })).toBeDefined()
+  expect(screen.getByRole('heading', { name: /Not in the price/ })).toBeDefined()
+  expect(screen.getByRole('button', { name: /^Garage door trim/ })).toBeDefined()
+  expect(screen.getByText('Price for the 1 line in the price').parentElement?.textContent).toContain(
+    '$450',
+  )
+})
+
+test('numbers lines in the order the list shows them, on the list and on the model', async () => {
+  apiResponds(
+    sampleProject({
+      lines: [
+        sampleLine({ id: 'l_1', position: 1, title: 'Old gutter', status: 'done', price_cents: null }),
+        sampleLine({ id: 'l_2', position: 2, title: 'New corner trim' }),
+      ],
+    }),
+  )
+
+  openProject('/p/p_1')
+
+  expect(
+    await screen.findByRole('button', { name: 'Pin: Line 1, In the price: New corner trim' }),
+  ).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Pin: Line 2, Already done: Old gutter' })).toBeDefined()
+})
+
+test('a new line is pinned where the contractor clicks the model', async () => {
+  const unpinned = sampleLine({ anchor: null })
+  const fetchMock = apiResponds(
+    sampleProject({ lines: [], included_total_cents: 0 }),
+    sampleProject({ lines: [unpinned] }),
+    sampleProject(),
+  )
+  openProject('/p/p_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
+  await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
+  await userEvent.type(screen.getByLabelText('Price for this line'), '450')
+  await userEvent.click(screen.getByRole('button', { name: 'Add, then pin it' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Model surface' }))
+
+  expect(await screen.findByRole('button', { name: /^Pin: Line 1/ })).toBeDefined()
+  expect(sentBody(fetchMock, 1)).toMatchObject({
+    title: 'Replace the corner trim',
+    status: 'included',
+    price_cents: 45000,
+    space: 'exterior',
+  })
+  expect(sentBody(fetchMock, 2)).toEqual({ anchor: CLICKED_SPOT, space: 'exterior' })
+})
+
+test('clicking a pin shows that line and its reason', async () => {
+  apiResponds(sampleProject())
+  openProject('/p/p_1?as=customer')
+
+  await userEvent.click(await screen.findByRole('button', { name: /^Pin: Line 1/ }))
+
+  expect(screen.getByText('The photo shows rot along the bottom edge.')).toBeDefined()
+  expect(screen.getByLabelText('Ask about this line')).toBeDefined()
+})
+
+test('a line that failed to save keeps what the contractor typed', async () => {
+  const fetchMock = apiResponds(sampleProject({ lines: [], included_total_cents: 0 }))
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify({ detail: 'The server is busy.' }), { status: 503 }),
+  )
+  openProject('/p/p_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
+  await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
+  await userEvent.click(screen.getByRole('button', { name: 'Add, then pin it' }))
+
+  expect((await screen.findByRole('alert')).textContent).toContain('The server is busy.')
+  expect(screen.getByLabelText('What is the work?')).toHaveProperty(
+    'value',
+    'Replace the corner trim',
+  )
+})
+
+test('removing a line asks first', async () => {
+  const fetchMock = apiResponds(sampleProject(), sampleProject({ lines: [], included_total_cents: 0 }))
+  openProject('/p/p_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Yes, remove it' }))
+
+  expect(await screen.findByText(/No lines yet/)).toBeDefined()
+})
+
+test('tells the contractor when a customer question is waiting', async () => {
+  const asked = sampleLine({
+    questions: [
+      { id: 'q_1', author: 'customer', text: 'Is paint included?', created_at: '2026-12-05T21:40:00Z' },
+    ],
+  })
+  apiResponds(sampleProject({ lines: [asked] }))
+
+  openProject('/p/p_1')
+
+  expect(await screen.findByText(/1 question is waiting for your answer/)).toBeDefined()
+  expect(screen.getByText('Question waiting')).toBeDefined()
+})
+
+test('the customer agrees to the scope', async () => {
+  const fetchMock = apiResponds(
+    sampleProject(),
+    sampleProject({ agreed_at: '2026-12-05T22:00:00Z' }),
+  )
+  openProject('/p/p_1?as=customer')
+
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Agree to this work and price' }),
+  )
+  const recap = screen.getByRole('dialog', { name: 'Agree to this work and price' })
+  expect(recap.textContent).toContain('Replace the corner trim')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  await userEvent.click(screen.getByRole('button', { name: 'I agree to $450' }))
+
+  expect(await screen.findByText('Agreed on December 5')).toBeDefined()
+  expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/projects/p_1/agreement')
+})
+
+test('the customer cannot change the scope', async () => {
+  apiResponds(sampleProject())
+  openProject('/p/p_1?as=customer')
+
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+
+  expect(screen.queryByRole('button', { name: 'Add a line' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add a room' })).toBeNull()
+  expect(screen.queryByRole('link', { name: /contractor/ })).toBeNull()
+})
+
+test('says so when the project cannot be opened', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: 'No project has that id.' }), { status: 404 }),
+    ),
+  )
+
+  openProject('/p/p_missing')
+
+  expect((await screen.findByRole('alert')).textContent).toContain('No project has that id.')
+})
