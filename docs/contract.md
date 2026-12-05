@@ -1,0 +1,157 @@
+# Dry Fit contract
+
+The API, the web app and the Codex plugin are built separately against this file. Follow the names and shapes here exactly. If a shape here cannot work, stop and report it. Do not change it on your own.
+
+## Product in one paragraph
+
+A contractor types an address. Dry Fit finds the building in public data and shows it as a 3D model. The contractor adds scope lines, such as "replace the corner trim", marks each one as in the price, not in the price or already done, and pins each one to a spot on the model. The customer opens the same project, sees every line on the model with its reason and price, asks questions on a line, and agrees to the scope. Changing the scope after an agreement clears the agreement. Rooms inside the building are boxes with real dimensions, and lines pin to them the same way.
+
+## Features and folders
+
+| Feature | API folder | Web folder | Owns |
+|---|---|---|---|
+| `buildings` | `api/app/buildings/` | `web/src/buildings/` | Address lookup, building geometry, the 3D viewer |
+| `projects` | `api/app/projects/` | `web/src/projects/` | Projects, rooms, scope lines, questions, agreement, all pages |
+
+`projects` reaches `buildings` only through `app.buildings.service` on the API and `buildings/index.ts` on the web. `CLAUDE.md` has the layout rules and `scripts/check` enforces them.
+
+The Codex plugin lives in `plugin/` at the repo root and talks to the API over HTTP.
+
+## Coordinates
+
+All geometry is in meters. Y is up. For a building, the origin is the footprint centroid at ground level, X points east and Z points south. For a room, the origin is the center of the floor, X runs along the width and Z along the depth.
+
+## API
+
+JSON in and out. Field names are snake_case. Ids are strings. Money is integer cents. Times are ISO 8601 in UTC. A missing resource returns 404 with `{"detail": "..."}`.
+
+### Building
+
+```json
+{
+  "id": "b_7f3a9c",
+  "address": "7400 BALTIMORE AVE, COLLEGE PARK, MD, 20740",
+  "lat": 38.9809,
+  "lon": -76.9380,
+  "footprint": [[-6.1, -4.0], [6.1, -4.0], [6.1, 4.0], [-6.1, 4.0]],
+  "levels": 2,
+  "height_m": 6.4,
+  "roof_shape": "gable",
+  "year_built": 1962,
+  "living_area_sqft": 1840,
+  "sources": [
+    {"name": "US Census Geocoder", "url": "https://geocoding.geo.census.gov", "license": "Public domain", "used_for": "address match and coordinates"}
+  ]
+}
+```
+
+- `footprint` is one closed ring without the repeated last point, counterclockwise seen from above, as `[x, z]` pairs in the building's coordinates.
+- `roof_shape` is `gable`, `hip` or `flat`.
+- `year_built` and `living_area_sqft` are null when no source gives them.
+- `sources` lists every source that contributed a field. A guessed field names its rule, for example `{"name": "Dry Fit estimate", "used_for": "height from levels at 3.2 m per level"}` with null `url` and `license`.
+
+Routes:
+
+- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city.
+- `GET /api/buildings/{id}` returns the Building.
+
+`app.buildings.service` exposes `find_or_create(session, address) -> Building` and `get(session, building_id) -> Building | None`. It raises `AddressNotFound` for an address no source can match.
+
+### Project
+
+```json
+{
+  "id": "p_k2m8xq",
+  "title": "Trim repair",
+  "contractor_name": "Harlan & Sons",
+  "customer_name": "Sam Rivera",
+  "created_at": "2026-12-05T21:30:00Z",
+  "agreed_at": null,
+  "building": { "...": "a Building" },
+  "rooms": [
+    {"id": "r_1", "name": "Living room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6}
+  ],
+  "lines": [
+    {
+      "id": "l_1",
+      "position": 1,
+      "title": "Replace the corner trim, front left",
+      "reason": "Photo 2 shows rot along the bottom edge.",
+      "status": "included",
+      "price_cents": 45000,
+      "space": "exterior",
+      "anchor": {"position": [-6.1, 5.9, 4.0], "normal": [0, 0, 1]},
+      "questions": [
+        {"id": "q_1", "author": "customer", "text": "Is paint included?", "created_at": "2026-12-05T21:40:00Z"}
+      ]
+    }
+  ],
+  "included_total_cents": 45000
+}
+```
+
+- `status` is `included`, `excluded` or `done`.
+- `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
+- `space` is `"exterior"` or a room id of this project.
+- `anchor` is null until the line is pinned.
+- `position` starts at 1 and follows creation order.
+- `included_total_cents` is the sum of `price_cents` over `included` lines.
+- `author` is `customer` or `contractor`.
+
+Routes:
+
+- `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 as above.
+- `GET /api/projects/{id}`
+- `POST /api/projects/{id}/rooms` with `{"name", "width_m", "depth_m", "height_m"}` returns 201 and the Project.
+- `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor.
+- `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` may be null.
+- `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project.
+- `DELETE /api/projects/{id}/lines/{line_id}` returns the Project.
+- `POST /api/projects/{id}/lines/{line_id}/questions` with `{"author", "text"}` returns 201 and the Project.
+- `POST /api/projects/{id}/agreement` sets `agreed_at` to now and returns the Project.
+
+Every route that adds, changes or removes a line or a room sets `agreed_at` back to null. A question does not.
+
+## Web
+
+### What `buildings/index.ts` exports
+
+```ts
+export type Vec3 = [number, number, number]
+export type Building = z.infer<typeof buildingSchema>
+export type Room = { id: string; name: string; width_m: number; depth_m: number; height_m: number }
+export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
+export type PinStatus = 'included' | 'excluded' | 'done'
+export type Pin = { id: string; label: string; status: PinStatus; position: Vec3; normal: Vec3 }
+export type Placement = { position: Vec3; normal: Vec3 }
+
+export function SpaceViewer(props: {
+  space: Space
+  pins: Pin[]
+  selectedPinId: string | null
+  onSelectPin: (id: string | null) => void
+  placing: boolean
+  onPlace: (placement: Placement) => void
+}): JSX.Element
+
+export const buildingSchema: z.ZodType
+export const PIN_COLORS: Record<PinStatus, string>
+```
+
+- `SpaceViewer` fills its parent element. The parent sets the size.
+- `label` is the line's position as text, such as `"3"`. The viewer draws it on the pin.
+- Selecting a pin moves the camera to face it. Clicking empty space calls `onSelectPin(null)`.
+- While `placing` is true, the cursor shows where a pin would land on the surface, and a click calls `onPlace` with the surface point and its normal. A click does not select pins while placing.
+- `PIN_COLORS` is `{ included: '#1B5FC1', excluded: '#8A938D', done: '#17201C' }`. Everything that shows a line's status uses these, so one color means one thing in the model and in the lists.
+
+### Pages, owned by `projects`
+
+- `/` asks for an address and a job title, creates the project and goes to `/p/{id}`.
+- `/p/{id}` is the contractor's workspace.
+- `/p/{id}?as=customer` is the customer's view of the same project.
+
+The 3D model is the main thing on both pages. It fills the window, and the scope list, the totals and the line details sit around it without covering the building.
+
+## Ports
+
+The API runs on 8000 and the web app on 5173. An agent working in its own worktree must not start servers on those ports. Use 8000 plus N and 5173 plus N where your brief gives N, and pass `API_URL` to Vite when the API port changes.
