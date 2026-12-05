@@ -10,6 +10,8 @@ import type { Question } from './schemas.ts'
 const CLICKED_SPOT = vi.hoisted((): Placement => ({ position: [1, 2, 3], normal: [0, 0, 1] }))
 const SCOPE_CHANGED = 'The scope changed while you were reading it. Read it again, then agree.'
 const ROOF = { id: 'l_2', position: 2, title: 'Reshingle the roof', price_cents: 500000 }
+const PORCH = { id: 'l_2', position: 2, title: 'Paint the porch', price_cents: 30000 }
+const PAST_ONE_TOUR_STEP_MS = 3600
 const PAINT_QUESTION: Question = {
   id: 'q_1',
   author: 'customer',
@@ -96,6 +98,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 test('shows each line under its status, with the price the included lines add up to', async () => {
@@ -509,4 +512,138 @@ test('a place chosen outside is dropped when the contractor walks into a room be
 
   expect(await screen.findByRole('button', { name: 'Model surface' })).toBeDefined()
   expect(sentBody(fetchMock, 1)).toMatchObject({ space: 'r_1', place: null })
+})
+
+test('the walk through stops when the customer starts typing a question', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  apiResponds(customerView({ lines: [sampleLine(), sampleLine(PORCH)] }))
+  openProject('/p/p_1')
+
+  await user.click(await screen.findByRole('button', { name: 'Walk me through it' }))
+  await user.type(screen.getByLabelText('Ask about this line'), 'Is paint included?')
+  act(() => {
+    vi.advanceTimersByTime(PAST_ONE_TOUR_STEP_MS)
+  })
+
+  expect(screen.getByLabelText('Ask about this line')).toHaveProperty('value', 'Is paint included?')
+  expect(screen.getByRole('button', { name: 'Walk me through it' })).toBeDefined()
+})
+
+test('the walk through stops when the contractor opens an edit form', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  apiResponds(sampleProject({ lines: [sampleLine(), sampleLine(PORCH)] }))
+  openProject('/p/p_1?key=k_1')
+
+  await user.click(await screen.findByRole('button', { name: 'Walk me through it' }))
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await user.type(screen.getByLabelText('What is the work?'), ', front left')
+  act(() => {
+    vi.advanceTimersByTime(PAST_ONE_TOUR_STEP_MS)
+  })
+
+  expect(screen.getByLabelText('What is the work?')).toHaveProperty(
+    'value',
+    'Replace the corner trim, front left',
+  )
+  expect(screen.getByRole('button', { name: 'Walk me through it' })).toBeDefined()
+})
+
+test('a click on empty model leaves a question being typed where it is', async () => {
+  apiResponds(customerView())
+  openProject('/p/p_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+
+  await userEvent.type(screen.getByLabelText('Ask about this line'), 'Is paint included?')
+  await userEvent.click(screen.getByRole('button', { name: 'Empty space' }))
+
+  expect(screen.getByLabelText('Ask about this line')).toHaveProperty('value', 'Is paint included?')
+})
+
+test('a click on empty model leaves an open edit form where it is', async () => {
+  apiResponds(sampleProject())
+  openProject('/p/p_1?key=k_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+
+  await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  await userEvent.type(screen.getByLabelText('Why? One plain sentence.'), ' It is soft to the touch.')
+  await userEvent.click(screen.getByRole('button', { name: 'Empty space' }))
+
+  expect(screen.getByLabelText('Why? One plain sentence.')).toHaveProperty(
+    'value',
+    'The photo shows rot along the bottom edge. It is soft to the touch.',
+  )
+})
+
+test('a click on empty model still closes a line with nothing in progress', async () => {
+  apiResponds(customerView())
+  openProject('/p/p_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+
+  await userEvent.click(screen.getByRole('button', { name: 'Empty space' }))
+
+  expect(screen.queryByLabelText('Ask about this line')).toBeNull()
+})
+
+test('a question typed on one line is still there after a look at another line', async () => {
+  apiResponds(customerView({ lines: [sampleLine(), sampleLine(PORCH)] }))
+  openProject('/p/p_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+  await userEvent.type(screen.getByLabelText('Ask about this line'), 'Is paint included?')
+
+  await userEvent.click(screen.getByRole('button', { name: /^Pin: Line 2/ }))
+  expect(screen.getByLabelText('Ask about this line')).toHaveProperty('value', '')
+  await userEvent.click(screen.getByRole('button', { name: /^Replace the corner trim/ }))
+
+  expect(screen.getByLabelText('Ask about this line')).toHaveProperty('value', 'Is paint included?')
+})
+
+test('a status change that arrives while the customer is typing keeps the question', async () => {
+  const nowExcluded = sampleLine({ status: 'excluded', price_cents: null })
+  apiResponds(
+    customerView(),
+    customerView({ revision: 1, lines: [nowExcluded], included_total_cents: 0 }),
+  )
+  openProject('/p/p_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+  await userEvent.type(screen.getByLabelText('Ask about this line'), 'Is paint included?')
+
+  tabBecomesVisible()
+
+  expect(await screen.findByRole('heading', { name: /Not in the price/ })).toBeDefined()
+  expect(screen.getByLabelText('Ask about this line')).toHaveProperty('value', 'Is paint included?')
+})
+
+test('a status change that arrives while the contractor is editing keeps the edit form', async () => {
+  const nowDone = sampleLine({ status: 'done', price_cents: null })
+  apiResponds(sampleProject(), sampleProject({ revision: 1, lines: [nowDone], included_total_cents: 0 }))
+  openProject('/p/p_1?key=k_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  await userEvent.type(screen.getByLabelText('What is the work?'), ', front left')
+
+  tabBecomesVisible()
+
+  expect(await screen.findByRole('heading', { name: /Already done/ })).toBeDefined()
+  expect(screen.getByLabelText('What is the work?')).toHaveProperty(
+    'value',
+    'Replace the corner trim, front left',
+  )
+  expect(screen.getByLabelText('Price for this line')).toHaveProperty('value', '$450')
+})
+
+test('a sent question empties the box for the next one', async () => {
+  apiResponds(
+    customerView(),
+    customerView({ lines: [sampleLine({ questions: [PAINT_QUESTION] })] }),
+  )
+  openProject('/p/p_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+
+  await userEvent.type(screen.getByLabelText('Ask about this line'), 'Is paint included?')
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+  expect(await screen.findByText('Sent. The contractor\'s answer will show up here.')).toBeDefined()
+  expect(screen.getByLabelText('Ask about this line')).toHaveProperty('value', '')
 })

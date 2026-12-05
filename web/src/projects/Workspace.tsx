@@ -24,6 +24,7 @@ import { ScopePanel } from './ScopePanel.tsx'
 import { SourcesDialog } from './SourcesDialog.tsx'
 import { Stage } from './Stage.tsx'
 import type { ApplyChange } from './useProject.ts'
+import { isUnfinished, useRowStates, type RowState } from './useRowStates.ts'
 import { tourStops } from './tourStops.ts'
 import { useTour } from './useTour.ts'
 import './projects.css'
@@ -54,6 +55,7 @@ export function Workspace({ project, editKey, apply }: Props) {
   const [hotLineId, setHotLineId] = useState<string | null>(null)
   const [placingLineId, setPlacingLineId] = useState<string | null>(null)
   const [openDialog, setOpenDialog] = useState<OpenDialog>(NO_DIALOG)
+  const { rowOf, changeRow } = useRowStates()
 
   const openRoom = project.rooms.find((room) => room.id === openSpaceId)
   const spaceId = openRoom === undefined ? EXTERIOR : openRoom.id
@@ -106,6 +108,17 @@ export function Workspace({ project, editKey, apply }: Props) {
   function selectLine(lineId: string | null) {
     tour.stop()
     showLine(lineId)
+  }
+
+  function selectOnModel(lineId: string | null) {
+    const wouldCloseUnfinishedRow =
+      lineId === null && selectedLineId !== null && isUnfinished(rowOf(selectedLineId))
+    if (!wouldCloseUnfinishedRow) selectLine(lineId)
+  }
+
+  function changeRowByHand(lineId: string, changes: Partial<RowState>) {
+    tour.stop()
+    changeRow(lineId, changes)
   }
 
   function openSpace(nextSpaceId: string) {
@@ -175,7 +188,7 @@ export function Workspace({ project, editKey, apply }: Props) {
             ? null
             : { number: numbers.get(placingLine.id) ?? placingLine.position, title: placingLine.title }
         }
-        onSelectLine={selectLine}
+        onSelectLine={selectOnModel}
         onHoverLine={setHotLineId}
         onPlace={placePin}
         onCancelPlacing={() => setPlacingLineId(null)}
@@ -193,8 +206,11 @@ export function Workspace({ project, editKey, apply }: Props) {
         hotLineId={hotLineId}
         touring={tour.touring}
         spaceNameOf={spaceNameOf}
+        rowOf={rowOf}
+        onRowChange={changeRowByHand}
         onSelectLine={selectLine}
         onHoverLine={setHotLineId}
+        onStartAdding={tour.stop}
         onAddLine={addNewLine}
         onChangeLine={(lineId, draft) => changed(updateLine(access, lineId, changesToSave(draft)))}
         onRemoveLine={(lineId) => void apply(deleteLine(access, lineId))}
