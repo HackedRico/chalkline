@@ -89,3 +89,12 @@ test('says what it is reading while the model is being built', async () => {
   expect(screen.getByRole('status').textContent).toContain('This can take up to a minute')
   expect(screen.getByRole('button', { name: 'Building the model' })).toHaveProperty('disabled', true)
 })
+
+test('the button at the foot of the page puts the cursor in the address box', async () => {
+  openStartPage()
+  await userEvent.click(screen.getByLabelText('What is the job?'))
+
+  await userEvent.click(screen.getByRole('button', { name: 'Type an address' }))
+
+  expect(document.activeElement).toBe(screen.getByLabelText('Address of the job'))
+})

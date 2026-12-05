@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { messageOf } from '../shared/http.ts'
 import { displayAddress } from './address.ts'
 import { createProject } from './api.ts'
 import { contractorPath } from './links.ts'
 import { recentJobs } from './recentJobs.ts'
+import { StartStory } from './StartStory.tsx'
 import './projects.css'
+import './StartPage.css'
 
 const LOOKUP_STEPS = [
   'The US Census matches the address.',
@@ -24,6 +26,7 @@ export function StartPage() {
   const [finding, setFinding] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [jobs] = useState(recentJobs)
+  const addressInput = useRef<HTMLInputElement>(null)
 
   async function start(event: FormEvent) {
     event.preventDefault()
@@ -50,99 +53,106 @@ export function StartPage() {
 
   return (
     <main className="start">
-      <div className="start-pitch">
+      <header className="start-top">
         <span className="wordmark">
           <span className="wordmark-tape" aria-hidden="true" />
           Dry Fit
         </span>
+        <a href="#how">How a job goes</a>
+      </header>
+      <section className="start-hero">
         <h1>See the job on the building before anyone signs</h1>
-        <p className="start-lede">
-          Type the address. Dry Fit builds a 3D model of the building from public records. You pin
-          each piece of work to the spot it is for, and your customer sees exactly what the price
-          covers and what it does not.
-        </p>
-        <form className="start-form" onSubmit={start}>
-          <label className="field">
-            <span>Address of the job</span>
-            <input
-              value={address}
-              onChange={(event) => setAddress(event.target.value)}
-              placeholder="7403 Dartmouth Ave, College Park, MD"
-              autoComplete="street-address"
-              required
-              autoFocus
-            />
-          </label>
-          <label className="field">
-            <span>What is the job?</span>
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="Trim repair, kitchen remodel, new roof"
-              required
-            />
-          </label>
-          <details className="start-names">
-            <summary>Add your company and the customer's name</summary>
-            <div className="field-row">
-              <label className="field">
-                <span>Your company</span>
-                <input
-                  value={contractorName}
-                  onChange={(event) => setContractorName(event.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span>Customer name</span>
-                <input
-                  value={customerName}
-                  onChange={(event) => setCustomerName(event.target.value)}
-                />
-              </label>
-            </div>
-          </details>
-          {failure !== null && <p role="alert">{failure}</p>}
-          <button type="submit" className="button button-primary button-big" disabled={finding}>
-            {finding ? 'Building the model' : 'Build the model'}
-          </button>
-          {finding && (
-            <div className="start-progress" role="status">
-              <span className="start-progress-bar" aria-hidden="true" />
-              <p>This can take up to a minute. Dry Fit is reading public records:</p>
+        <div className="start-pitch">
+          <p className="start-lede">
+            Dry Fit draws your customer's building in 3D from public records. You pin each line of
+            the quote to the spot it is for, and your customer sees what the price covers and what
+            it does not.
+          </p>
+          <form className="start-form" onSubmit={start}>
+            <label className="field">
+              <span>Address of the job</span>
+              <input
+                ref={addressInput}
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                placeholder="7403 Dartmouth Ave, College Park, MD"
+                autoComplete="street-address"
+                required
+                autoFocus
+              />
+            </label>
+            <label className="field">
+              <span>What is the job?</span>
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Trim repair, kitchen remodel, new roof"
+                required
+              />
+            </label>
+            <details className="start-names">
+              <summary>Add your company and the customer's name</summary>
+              <div className="field-row">
+                <label className="field">
+                  <span>Your company</span>
+                  <input
+                    value={contractorName}
+                    onChange={(event) => setContractorName(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>Customer name</span>
+                  <input
+                    value={customerName}
+                    onChange={(event) => setCustomerName(event.target.value)}
+                  />
+                </label>
+              </div>
+            </details>
+            {failure !== null && <p role="alert">{failure}</p>}
+            <button type="submit" className="button button-primary button-big" disabled={finding}>
+              {finding ? 'Building the model' : 'Build the model'}
+            </button>
+            {finding && (
+              <div className="start-progress" role="status">
+                <span className="start-progress-bar" aria-hidden="true" />
+                <p>This can take up to a minute. Dry Fit is reading public records:</p>
+                <ul>
+                  {LOOKUP_STEPS.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <button type="button" className="link" onClick={useSample}>
+              Fill in a sample address
+            </button>
+          </form>
+          {jobs.length > 0 && (
+            <section className="start-jobs">
+              <h2>Your recent jobs</h2>
               <ul>
-                {LOOKUP_STEPS.map((step) => (
-                  <li key={step}>{step}</li>
+                {jobs.map((job) => (
+                  <li key={job.id}>
+                    <a href={contractorPath(job.id, job.editKey)}>{job.title}</a>
+                    <span>{displayAddress(job.address)}</span>
+                  </li>
                 ))}
               </ul>
-            </div>
+            </section>
           )}
-          <button type="button" className="link" onClick={useSample}>
-            Fill in a sample address
-          </button>
-        </form>
-        {jobs.length > 0 && (
-          <section className="start-jobs">
-            <h2>Your recent jobs</h2>
-            <ul>
-              {jobs.map((job) => (
-                <li key={job.id}>
-                  <a href={contractorPath(job.id, job.editKey)}>{job.title}</a>
-                  <span>{displayAddress(job.address)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
-      <figure className="start-shot">
-        <img
-          src="/sample-job.jpg"
-          alt="A two story house as a 3D model with numbered pins on the walls, beside a list of work with prices that add up to $1,550"
-        />
-        <figcaption>
-          A real address in College Park. Blue pins are in the price, dashed pins are not.
-        </figcaption>
-      </figure>
+        </div>
+        <figure className="start-shot">
+          <img
+            src="/sample-job.jpg"
+            alt="A two story house as a 3D model with numbered pins on the walls, beside a list of work with prices that add up to $1,550"
+          />
+          <figcaption>
+            A real address in College Park. Blue pins are in the price, dashed pins are not.
+          </figcaption>
+        </figure>
+      </section>
+      <StartStory onStart={() => addressInput.current?.focus()} />
     </main>
   )
 }
