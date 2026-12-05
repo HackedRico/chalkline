@@ -1,0 +1,12 @@
+.env
+.scratch/*
+!.scratch/.gitkeep
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.db
+node_modules/
+dist/
+test-results/
+playwright-report/

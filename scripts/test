@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+(cd api && uv run pytest -q)
+(cd web && npm test)
