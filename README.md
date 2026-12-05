@@ -1,17 +1,77 @@
-# umd-hackathon
+# Dry Fit
 
 Dry Fit puts a contractor's scope of work on a 3D model of the customer's building, so both sides agree on what the price covers before work starts.
 
+![The customer's view of a job: the house in 3D with numbered pins, and the scope list with the price beside it](web/public/sample-job.jpg)
+
+## The problem
+
+A quote for a remodel or a repair is a page of text, and the contractor and the customer often read it differently. The customer assumes the price includes the whole wall. The contractor priced one section of it. Nobody finds out until the work is under way, and by then the disagreement costs money.
+
+California's contractor board opened 20,092 complaints in 2025 and says most of them allege incomplete or defective work. No regulator counts how many of those are fights over scope. What the board and the FTC do tell homeowners is to put the scope and every change in writing, and Maryland law requires a signed written description of the work. [docs/research/scope-and-trust.md](docs/research/scope-and-trust.md) has the sources and says which figures were read on the source page.
+
+Dry Fit makes the written scope something both people can point at. Every line of the quote sits on a spot on the building, and every line says whether the price covers it.
+
+## How it works
+
+The contractor types the address of the job. Dry Fit looks the building up in public records and draws it in 3D. The contractor adds one line for each piece of work and marks it one of three ways:
+
+- In the price. The line has a price, and the total is the sum of these lines.
+- Not in the price. The line is on the page so the customer can see it was left out on purpose.
+- Already done. The work was finished earlier and nothing is owed for it.
+
+The contractor clicks the model to pin each line to the place it is about. A room inside the building is added from its measurements, and lines pin to it the same way.
+
+The contractor sends the customer a link. The customer sees the same model and the same list, taps a pin to read the line and its reason, asks a question on any line, and agrees to the work and the price when it all makes sense. The page works on a phone, with the model fixed at the top and the list under it.
+
+If the contractor changes any line after the customer agreed, the agreement is cleared and the customer is asked again.
+
+## The Codex plugin
+
+A contractor can set up a job from Codex in plain words. The plugin in [plugin/](plugin/) has an MCP server and a skill named `scope-a-job`.
+
+```sh
+codex exec "Start a job at 7403 Dartmouth Ave, College Park, MD for trim and porch repair. Replace the rotted corner trim for \$450, patch the siding under the window for \$300, repainting the whole side wall is not included, and the far corner trim was already replaced last spring."
+```
+
+Codex reads the description, splits it into lines, gives each line its status and its price, and replies with the total and two links. The skill tells the model to ask when a status is unclear and never to invent a price, a line or a reason. An open project page picks the new lines up within a few seconds, so the scope appears on the model while Codex works.
+
+[plugin/README.md](plugin/README.md) has the install steps.
+
+## Where the model comes from
+
+| What | Source | License |
+|---|---|---|
+| Address match | US Census Geocoder | Public domain |
+| Building outline | OpenStreetMap | ODbL 1.0 |
+| Floors, year built and living area | Maryland Real Property Assessments | Public domain |
+
+When no source gives a value, Dry Fit estimates it and says so. A missing height becomes 3.2 m per floor, and a missing outline becomes a plain rectangle. "About this model" on every project page lists each source, its license and what it was used for, with every estimate named.
+
+The model shows where each line is. It is not a survey, and the printed copy says so.
+
+Dry Fit does not take data from Zillow, Redfin or Realtor.com, because their terms forbid reuse. The viewer has a path for Google's photorealistic 3D tiles behind a Maps key. It is off by default and has not been tested, and Google's terms do not allow caching the tiles.
+
+## What keeps it honest
+
+- The contractor's link holds a secret edit key. The customer's link has no key, so it can view, ask and agree, and it cannot change the scope. The API refuses a change without the key and stores only a hash of it.
+- Whether a question came from the contractor or the customer is decided by the key, so neither can post as the other.
+- The agree dialog repeats every line under its status before the customer confirms, warns about a question that has no answer yet, and says that agreeing is not a payment.
+- Status never depends on color alone. A line in the price has a solid blue badge, a line that is not in the price has a dashed outline, and a finished line has a solid dark badge. The same badges mark the pins on the model.
+- Dialogs keep keyboard focus inside them and close with Escape, and "Print a copy" gives a plain page with every line, its place and its questions.
+
 ## Run it
+
+You need [uv](https://docs.astral.sh/uv/) and Node 24.
 
 ```sh
 scripts/setup
 scripts/dev
 ```
 
-The web app is at http://localhost:5173 and the API docs are at http://localhost:8000/docs.
+The web app is at http://localhost:5173 and the API docs are at http://localhost:8000/docs. On the start page, "Fill in a sample address" gives you a house that is known to work.
 
-`docker compose up --build` runs the same app against Postgres.
+`docker compose up --build` runs the same app against Postgres. That path has not been run since the first scaffold.
 
 ## Check it
 
@@ -20,3 +80,19 @@ scripts/check
 scripts/test
 scripts/e2e
 ```
+
+`scripts/check` runs the import rules, the linters and the type checker, and it runs on every commit. `scripts/test` runs the API, web and plugin tests. `scripts/e2e` drives a browser through the whole flow: an address becomes a model, a line is pinned to it, and the customer agrees. The browser test replays recorded lookups, so it does not depend on the public data services being up.
+
+## Where things are
+
+- `api/` is the FastAPI service and `web/` is the React app. Each has a `buildings` feature for the address lookup and the 3D viewer, and a `projects` feature for the scope, the questions and the agreement.
+- `plugin/` is the Codex plugin.
+- [docs/contract.md](docs/contract.md) has the API shapes and what the viewer exports.
+- [docs/research/](docs/research/) has the research on data sources, 3D realism and scope disputes.
+- [CLAUDE.md](CLAUDE.md) has the rules for where new code goes.
+
+## Limits
+
+- The lookup is tuned for US addresses, and the floor count and year built come from Maryland records only.
+- A link is the only credential. Anyone who has the contractor's link can change the scope, and anyone who has the customer's link can agree.
+- Rooms are boxes drawn from their measurements. They do not show the real room.
