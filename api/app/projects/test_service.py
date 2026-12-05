@@ -1,0 +1,167 @@
+import pytest
+from sqlalchemy.orm import Session
+
+from app.projects import service
+from app.projects.models import Project
+from app.projects.schemas import (
+    Anchor,
+    LineCreate,
+    LineUpdate,
+    QuestionCreate,
+    RoomCreate,
+)
+
+HOUSE = "7403 Dartmouth Ave, College Park, MD"
+ANCHOR = Anchor(position=(1.0, 2.0, 3.0), normal=(0.0, 0.0, 1.0))
+LIVING_ROOM = RoomCreate(name="Living room", width_m=5.2, depth_m=4.1, height_m=2.6)
+
+
+@pytest.fixture
+def project(session: Session) -> Project:
+    return service.create_project(session, HOUSE, "Trim repair", "Harlan", "Sam")
+
+
+def agreed(session: Session, project: Project) -> Project:
+    return service.agree(session, project.id)
+
+
+def line_titles(project: Project) -> list[tuple[int, str]]:
+    return [(line.position, line.title) for line in project.lines]
+
+
+def test_projects_at_one_address_share_the_building(
+    session: Session, project: Project
+) -> None:
+    other = service.create_project(session, HOUSE, "Gutters", "", "")
+
+    assert other.building.id == project.building.id
+
+
+def test_total_sums_prices_of_included_lines_only(
+    session: Session, project: Project
+) -> None:
+    service.add_line(session, project.id, LineCreate(title="Trim", price_cents=45000))
+    service.add_line(session, project.id, LineCreate(title="Paint", status="excluded"))
+    service.add_line(session, project.id, LineCreate(title="Unpriced"))
+    service.add_line(session, project.id, LineCreate(title="Gutter", price_cents=500))
+
+    assert project.included_total_cents == 45500
+
+
+def test_positions_follow_creation_order_and_close_gaps(
+    session: Session, project: Project
+) -> None:
+    for title in ("first", "second", "third"):
+        service.add_line(session, project.id, LineCreate(title=title))
+
+    service.delete_line(session, project.id, project.lines[1].id)
+
+    assert line_titles(project) == [(1, "first"), (2, "third")]
+    service.add_line(session, project.id, LineCreate(title="fourth"))
+    assert line_titles(project)[-1] == (3, "fourth")
+
+
+def test_every_scope_change_clears_the_agreement(
+    session: Session, project: Project
+) -> None:
+    service.add_line(session, project.id, LineCreate(title="Trim"))
+    line_id = project.lines[0].id
+    changes = [
+        lambda: service.add_room(session, project.id, LIVING_ROOM),
+        lambda: service.delete_room(session, project.id, project.rooms[0].id),
+        lambda: service.add_line(session, project.id, LineCreate(title="Paint")),
+        lambda: service.update_line(
+            session, project.id, line_id, LineUpdate(reason="Rot")
+        ),
+        lambda: service.delete_line(session, project.id, project.lines[-1].id),
+    ]
+
+    for change in changes:
+        assert agreed(session, project).agreed_at is not None
+        assert change().agreed_at is None
+
+
+def test_a_question_keeps_the_agreement(session: Session, project: Project) -> None:
+    service.add_line(session, project.id, LineCreate(title="Trim"))
+    agreed(session, project)
+
+    asked = service.ask(
+        session,
+        project.id,
+        project.lines[0].id,
+        QuestionCreate(author="customer", text="Is paint included?"),
+    )
+
+    assert asked.agreed_at is not None
+    assert asked.lines[0].questions[0].text == "Is paint included?"
+
+
+def test_deleting_a_room_moves_its_lines_outside_unpinned(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.add_line(
+        session, project.id, LineCreate(title="Ceiling", space=room_id, anchor=ANCHOR)
+    )
+    service.add_line(session, project.id, LineCreate(title="Trim", anchor=ANCHOR))
+
+    service.delete_room(session, project.id, room_id)
+
+    ceiling, trim = project.lines
+    assert (ceiling.space, ceiling.anchor) == ("exterior", None)
+    assert trim.anchor == {"position": [1.0, 2.0, 3.0], "normal": [0.0, 0.0, 1.0]}
+    assert project.rooms == []
+
+
+def test_excluding_a_priced_line_clears_its_price(
+    session: Session, project: Project
+) -> None:
+    service.add_line(session, project.id, LineCreate(title="Trim", price_cents=900))
+
+    service.update_line(
+        session, project.id, project.lines[0].id, LineUpdate(status="done")
+    )
+
+    assert project.lines[0].price_cents is None
+    assert project.included_total_cents == 0
+
+
+def test_price_on_an_excluded_line_is_refused(
+    session: Session, project: Project
+) -> None:
+    service.add_line(session, project.id, LineCreate(title="Paint", status="excluded"))
+
+    with pytest.raises(service.InvalidScope, match="price_cents"):
+        service.update_line(
+            session, project.id, project.lines[0].id, LineUpdate(price_cents=100)
+        )
+
+
+def test_moving_a_line_to_another_space_unpins_it(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.add_line(session, project.id, LineCreate(title="Trim", anchor=ANCHOR))
+
+    service.update_line(
+        session, project.id, project.lines[0].id, LineUpdate(space=room_id)
+    )
+
+    assert (project.lines[0].space, project.lines[0].anchor) == (room_id, None)
+
+
+def test_line_in_a_room_of_another_project_is_refused(
+    session: Session, project: Project
+) -> None:
+    other = service.create_project(session, HOUSE, "Gutters", "", "")
+    foreign_room = service.add_room(session, other.id, LIVING_ROOM).rooms[0].id
+
+    with pytest.raises(service.InvalidScope, match="not a room of this project"):
+        service.add_line(
+            session, project.id, LineCreate(title="Trim", space=foreign_room)
+        )
+
+
+def test_missing_project_raises_not_found(session: Session) -> None:
+    with pytest.raises(service.NotFound, match="p_nope00"):
+        service.get_project(session, "p_nope00")

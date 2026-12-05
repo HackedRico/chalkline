@@ -1,0 +1,156 @@
+from sqlalchemy.orm import Session
+
+from app.buildings import service as buildings
+from app.projects.models import (
+    EXTERIOR,
+    INCLUDED,
+    Line,
+    Project,
+    Question,
+    Room,
+    utc_now,
+)
+from app.projects.schemas import (
+    PRICE_NEEDS_INCLUDED,
+    LineCreate,
+    LineUpdate,
+    QuestionCreate,
+    RoomCreate,
+)
+
+
+class NotFound(LookupError):
+    pass
+
+
+class InvalidScope(ValueError):
+    pass
+
+
+def create_project(
+    session: Session,
+    address: str,
+    title: str,
+    contractor_name: str,
+    customer_name: str,
+) -> Project:
+    project = Project(
+        title=title,
+        contractor_name=contractor_name,
+        customer_name=customer_name,
+        building=buildings.find_or_create(session, address),
+    )
+    session.add(project)
+    session.commit()
+    return project
+
+
+def get_project(session: Session, project_id: str) -> Project:
+    project = session.get(Project, project_id)
+    if project is None:
+        raise NotFound(f"Project {project_id} not found, check the project id.")
+    return project
+
+
+def add_room(session: Session, project_id: str, draft: RoomCreate) -> Project:
+    project = get_project(session, project_id)
+    project.rooms.append(Room(**draft.model_dump()))
+    return _scope_changed(session, project)
+
+
+def delete_room(session: Session, project_id: str, room_id: str) -> Project:
+    project = get_project(session, project_id)
+    room = _room(project, room_id)
+    for line in project.lines:
+        if line.space == room.id:
+            line.space = EXTERIOR
+            line.anchor = None
+    project.rooms.remove(room)
+    return _scope_changed(session, project)
+
+
+def add_line(session: Session, project_id: str, draft: LineCreate) -> Project:
+    project = get_project(session, project_id)
+    _check_space(project, draft.space)
+    project.lines.append(
+        Line(
+            position=len(project.lines) + 1,
+            title=draft.title,
+            reason=draft.reason,
+            status=draft.status,
+            price_cents=draft.price_cents,
+            space=draft.space,
+            anchor=draft.anchor.model_dump(mode="json") if draft.anchor else None,
+        )
+    )
+    return _scope_changed(session, project)
+
+
+def update_line(
+    session: Session, project_id: str, line_id: str, changes: LineUpdate
+) -> Project:
+    project = get_project(session, project_id)
+    line = _line(project, line_id)
+    fields = changes.model_dump(mode="json", exclude_unset=True)
+    if fields.get("status", line.status) != INCLUDED:
+        if fields.get("price_cents") is not None:
+            raise InvalidScope(PRICE_NEEDS_INCLUDED)
+        fields["price_cents"] = None
+    if "space" in fields and fields["space"] != line.space:
+        _check_space(project, fields["space"])
+        fields.setdefault("anchor", None)
+    for name, value in fields.items():
+        setattr(line, name, value)
+    return _scope_changed(session, project)
+
+
+def delete_line(session: Session, project_id: str, line_id: str) -> Project:
+    project = get_project(session, project_id)
+    project.lines.remove(_line(project, line_id))
+    for position, line in enumerate(project.lines, start=1):
+        line.position = position
+    return _scope_changed(session, project)
+
+
+def ask(
+    session: Session, project_id: str, line_id: str, draft: QuestionCreate
+) -> Project:
+    project = get_project(session, project_id)
+    _line(project, line_id).questions.append(Question(**draft.model_dump()))
+    session.commit()
+    return project
+
+
+def agree(session: Session, project_id: str) -> Project:
+    project = get_project(session, project_id)
+    project.agreed_at = utc_now()
+    session.commit()
+    return project
+
+
+def _scope_changed(session: Session, project: Project) -> Project:
+    project.agreed_at = None
+    session.commit()
+    return project
+
+
+def _room(project: Project, room_id: str) -> Room:
+    for room in project.rooms:
+        if room.id == room_id:
+            return room
+    raise NotFound(f"Room {room_id} not found in project {project.id}.")
+
+
+def _line(project: Project, line_id: str) -> Line:
+    for line in project.lines:
+        if line.id == line_id:
+            return line
+    raise NotFound(f"Line {line_id} not found in project {project.id}.")
+
+
+def _check_space(project: Project, space: str) -> None:
+    if space != EXTERIOR and space not in {room.id for room in project.rooms}:
+        raise InvalidScope(
+            f"Space {space} is not a room of this project, "
+            f'use "{EXTERIOR}" or a room id.'
+        )

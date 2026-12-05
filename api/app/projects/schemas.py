@@ -1,0 +1,134 @@
+from datetime import UTC, datetime
+from typing import Annotated, Literal, Self
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    NonNegativeInt,
+    PositiveFloat,
+    StringConstraints,
+    model_validator,
+)
+
+from app.buildings.service import Address, BuildingRead
+from app.projects.models import EXTERIOR, INCLUDED
+
+Status = Literal["included", "excluded", "done"]
+Author = Literal["customer", "contractor"]
+Vec3 = tuple[float, float, float]
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+NON_NULLABLE_LINE_FIELDS = ("title", "reason", "status", "space")
+PRICE_NEEDS_INCLUDED = "Only included lines take a price, set `price_cents` to null."
+
+
+def as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+UtcDateTime = Annotated[datetime, AfterValidator(as_utc)]
+
+
+class Anchor(BaseModel):
+    position: Vec3
+    normal: Vec3
+
+
+class ProjectCreate(BaseModel):
+    address: Address
+    title: Text
+    contractor_name: str = ""
+    customer_name: str = ""
+
+
+class RoomCreate(BaseModel):
+    name: Text
+    width_m: PositiveFloat
+    depth_m: PositiveFloat
+    height_m: PositiveFloat
+
+
+class LineCreate(BaseModel):
+    title: Text
+    reason: str = ""
+    status: Status = INCLUDED
+    price_cents: NonNegativeInt | None = None
+    space: str = EXTERIOR
+    anchor: Anchor | None = None
+
+    @model_validator(mode="after")
+    def price_only_when_included(self) -> Self:
+        if self.status != INCLUDED and self.price_cents is not None:
+            raise ValueError(PRICE_NEEDS_INCLUDED)
+        return self
+
+
+class LineUpdate(BaseModel):
+    title: Text | None = None
+    reason: str | None = None
+    status: Status | None = None
+    price_cents: NonNegativeInt | None = None
+    space: str | None = None
+    anchor: Anchor | None = None
+
+    @model_validator(mode="after")
+    def required_fields_not_null(self) -> Self:
+        for name in NON_NULLABLE_LINE_FIELDS:
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"`{name}` cannot be null, leave it out instead.")
+        return self
+
+
+class QuestionCreate(BaseModel):
+    author: Author
+    text: Text
+
+
+class QuestionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    author: Author
+    text: str
+    created_at: UtcDateTime
+
+
+class RoomRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    width_m: float
+    depth_m: float
+    height_m: float
+
+
+class LineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    position: int
+    title: str
+    reason: str
+    status: Status
+    price_cents: int | None
+    space: str
+    anchor: Anchor | None
+    questions: list[QuestionRead]
+
+
+class ProjectRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    contractor_name: str
+    customer_name: str
+    created_at: UtcDateTime
+    agreed_at: UtcDateTime | None
+    building: BuildingRead
+    rooms: list[RoomRead]
+    lines: list[LineRead]
+    included_total_cents: int
