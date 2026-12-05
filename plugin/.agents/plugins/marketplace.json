@@ -1,0 +1,20 @@
+{
+  "name": "dry-fit-local",
+  "interface": {
+    "displayName": "Dry Fit (local)"
+  },
+  "plugins": [
+    {
+      "name": "dry-fit",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

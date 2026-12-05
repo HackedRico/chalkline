@@ -3,3 +3,4 @@ set -eu
 cd "$(dirname "$0")/.."
 (cd api && uv run pytest -q)
 (cd web && npm test)
+(cd plugin/server && uv run pytest -q)

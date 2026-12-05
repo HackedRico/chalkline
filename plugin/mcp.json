@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "dry-fit": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "--quiet", "--no-dev", "--directory", "${PLUGIN_ROOT}/server", "python", "-m", "dry_fit_mcp"],
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}

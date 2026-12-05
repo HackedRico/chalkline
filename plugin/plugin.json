@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "dry-fit",
+  "version": "0.1.0",
+  "description": "Set up a Dry Fit scope of work from plain words: start a project for a building address, add one priced line per piece of work, and get the contractor and customer links.",
+  "keywords": ["contractor", "scope of work", "estimate", "3d"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Dry Fit",
+        "shortDescription": "Turn a contractor's job description into a scope of work on a 3D model",
+        "developerName": "Dry Fit",
+        "category": "Productivity",
+        "capabilities": ["Interactive", "Write"],
+        "defaultPrompt": [
+          "Start a job at 7400 Baltimore Ave, College Park for trim repair. Replace two corner boards for $450 each, patch the rake board for $300, garage door trim is not included."
+        ],
+        "brandColor": "#1B5FC1"
+      }
+    }
+  }
+}
