@@ -2,6 +2,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
 ANCHOR = {"position": [-6.1, 5.9, 4.0], "normal": [0, 0, 1]}
@@ -105,6 +106,27 @@ def test_project_round_trip_from_lines_to_agreement(
     assert first["questions"][0]["author"] == "contractor"
     assert first["questions"][0]["id"].startswith("q_")
     assert editor.get(f"/api/projects/{project_id}").json() == body
+
+
+def add_room(editor: TestClient, project_id: str, **fields: Any) -> Response:
+    room = {"name": "Kitchen", "width_m": 3.7, "depth_m": 3.7, "height_m": 2.4}
+    return editor.post(f"/api/projects/{project_id}/rooms", json=room | fields)
+
+
+def test_a_room_has_a_kind_and_is_other_when_none_is_sent(
+    editor: TestClient, project: Json
+) -> None:
+    add_room(editor, project["id"])
+    added = add_room(editor, project["id"], kind="kitchen")
+
+    assert added.status_code == 201
+    assert [room["kind"] for room in added.json()["rooms"]] == ["other", "kitchen"]
+
+
+def test_an_unknown_room_kind_is_422(editor: TestClient, project: Json) -> None:
+    response = add_room(editor, project["id"], kind="garage")
+
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize("status", ["excluded", "done"])

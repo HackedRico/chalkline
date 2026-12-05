@@ -1,9 +1,11 @@
-import { BackSide, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+import { BackSide, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, type Material } from 'three'
+import type { FixtureMaterial } from './furnishings/parts.ts'
 import {
   asphalt,
   asphaltShingles,
   brick,
   concrete,
+  floorTile,
   lapSiding,
   lawn,
   oakFloor,
@@ -56,9 +58,11 @@ export const houseMaterials = once(() => {
 export const roomMaterials = once(() => {
   const walls = paint('#ebe6dc')
   const floor = oakFloor()
+  const tiles = floorTile()
   return {
     wall: new MeshStandardMaterial({ ...walls, roughness: 0.92 }),
     floor: new MeshStandardMaterial({ ...floor, roughness: 0.55 }),
+    tileFloor: new MeshStandardMaterial({ ...tiles, roughness: 0.4 }),
     ceiling: new MeshStandardMaterial({ color: '#f7f6f2', roughness: 0.95, side: DoubleSide }),
     cutCeiling: new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.12, depthWrite: false, side: DoubleSide }),
     trim: new MeshStandardMaterial({ color: '#fbfaf6', roughness: 0.45 }),
@@ -67,6 +71,32 @@ export const roomMaterials = once(() => {
     cut: new MeshStandardMaterial({ color: '#2c3430', roughness: 0.8 }),
     slab: new MeshStandardMaterial({ color: '#d9d6ce', roughness: 0.9 }),
     hardware: new MeshStandardMaterial({ color: '#8c8f8c', roughness: 0.3, metalness: 0.9 }),
+  }
+})
+
+export const fixtureMaterials = once((): Record<FixtureMaterial, Material> => {
+  const room = roomMaterials()
+  return {
+    cabinet: new MeshStandardMaterial({ color: '#f4f2ec', roughness: 0.5 }),
+    shadow: new MeshStandardMaterial({ color: '#3d3c39', roughness: 0.9 }),
+    counter: new MeshStandardMaterial({ color: '#9a948a', roughness: 0.32 }),
+    steel: new MeshStandardMaterial({ color: '#cfd2d1', roughness: 0.42, metalness: 0.35 }),
+    chrome: new MeshStandardMaterial({ color: '#d5d8d8', roughness: 0.25, metalness: 0.45 }),
+    darkGlass: new MeshStandardMaterial({ color: '#24282b', roughness: 0.12, metalness: 0.2 }),
+    burner: new MeshStandardMaterial({ color: '#5b5f62', roughness: 0.5 }),
+    porcelain: new MeshStandardMaterial({ color: '#fbfbf8', roughness: 0.18 }),
+    tile: new MeshStandardMaterial({ color: '#e4e1da', roughness: 0.3 }),
+    mirror: new MeshStandardMaterial({ color: '#cfdde3', roughness: 0.08, metalness: 0.5 }),
+    wood: new MeshStandardMaterial({ color: '#a37b51', roughness: 0.6 }),
+    fabric: new MeshStandardMaterial({ color: '#8d887e', roughness: 0.95 }),
+    cushion: new MeshStandardMaterial({ color: '#a39e94', roughness: 0.95 }),
+    linen: new MeshStandardMaterial({ color: '#f4f2ec', roughness: 0.9 }),
+    duvet: new MeshStandardMaterial({ color: '#b7b1a4', roughness: 0.95 }),
+    rug: new MeshStandardMaterial({ color: '#d2ccbd', roughness: 1 }),
+    rugBorder: new MeshStandardMaterial({ color: '#a59f92', roughness: 1 }),
+    lampShade: new MeshStandardMaterial({ color: '#f6efe0', roughness: 0.9, emissive: '#f3e3c0', emissiveIntensity: 0.35 }),
+    door: room.door,
+    trim: room.trim,
   }
 })
 

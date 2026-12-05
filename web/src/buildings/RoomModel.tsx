@@ -3,7 +3,9 @@ import { memo, useEffect, useMemo, useState } from 'react'
 import { PlaneGeometry, type Material } from 'three'
 import { useDisposal } from './disposal.ts'
 import type { Point2 } from './footprint.ts'
+import { fixturesInView, furnish } from './furnishings/furnish.ts'
 import { roomMaterials, type RoomMaterials } from './materials.ts'
+import { RoomFixtures } from './RoomFixtures.tsx'
 import { wallGeometry, wallPlacement, type Rect } from './meshes.ts'
 import { hiddenSurfaces, roomOpenings, roomWalls, type RoomOpening, type RoomWall, type RoomWallSide } from './room.ts'
 import type { Room } from './schemas.ts'
@@ -20,9 +22,12 @@ export const RoomModel = memo(function RoomModel({ room }: { room: Room }) {
     const openings = roomOpenings(room)
     return roomWalls(room).map((wall) => ({ wall, openings: openings.filter((opening) => opening.side === wall.side) }))
   }, [room])
+  const fixtures = useMemo(() => furnish(room), [room])
+  const fixturesShown = useMemo(() => fixturesInView(fixtures, hidden.walls), [fixtures, hidden])
   return (
     <group>
       <Floor room={room} materials={materials} />
+      <RoomFixtures fixtures={fixturesShown} />
       {walls.map(({ wall, openings }) => (
         <RoomWallMesh key={wall.side} wall={wall} openings={openings} isCut={hidden.walls.has(wall.side)} materials={materials} />
       ))}
@@ -65,7 +70,7 @@ function Floor({ room, materials }: { room: Room; materials: RoomMaterials }) {
   const outer = WALL_THICKNESS_M * 2
   return (
     <group>
-      <mesh geometry={geometry} material={materials.floor} receiveShadow />
+      <mesh geometry={geometry} material={room.kind === 'bathroom' ? materials.tileFloor : materials.floor} receiveShadow />
       <mesh position={[0, -SLAB_DEPTH_M / 2 - 0.001, 0]} material={materials.slab} castShadow receiveShadow>
         <boxGeometry args={[room.width_m + outer, SLAB_DEPTH_M, room.depth_m + outer]} />
       </mesh>

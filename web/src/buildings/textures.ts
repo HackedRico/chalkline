@@ -222,6 +222,25 @@ export function oakFloor(): SurfaceTextures {
   return surface({ tileMeters: 2.1, seed: 61, color: draw })
 }
 
+const FLOOR_TILES_PER_TILE = 4
+
+export function floorTile(): SurfaceTextures {
+  const draw: Draw = (context, size, random) => {
+    const tile = size / FLOOR_TILES_PER_TILE
+    const grout = 2
+    context.fillStyle = '#aeaba3'
+    context.fillRect(0, 0, size, size)
+    for (let row = 0; row < FLOOR_TILES_PER_TILE; row += 1) {
+      for (let column = 0; column < FLOOR_TILES_PER_TILE; column += 1) {
+        context.fillStyle = shade('#d6d3cb', (random() - 0.5) * 0.05)
+        context.fillRect(column * tile + grout, row * tile + grout, tile - grout * 2, tile - grout * 2)
+      }
+    }
+    speckle(context, size, random, { count: 9000, dot: 2, colors: ['#000000', '#ffffff'], alpha: 0.02 })
+  }
+  return surface({ tileMeters: 1.22, seed: 113, color: draw })
+}
+
 export function paint(color: string): SurfaceTextures {
   const draw: Draw = (context, size, random) => {
     context.fillStyle = color

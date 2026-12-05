@@ -9,6 +9,7 @@ from app.shared.ids import new_id
 
 EXTERIOR = "exterior"
 INCLUDED = "included"
+OTHER_ROOM = "other"
 
 
 def utc_now() -> datetime:
@@ -49,6 +50,7 @@ class Room(Base):
     id: Mapped[str] = mapped_column(primary_key=True, default=lambda: new_id("r"))
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
     name: Mapped[str]
+    kind: Mapped[str] = mapped_column(default=OTHER_ROOM)
     width_m: Mapped[float]
     depth_m: Mapped[float]
     height_m: Mapped[float]

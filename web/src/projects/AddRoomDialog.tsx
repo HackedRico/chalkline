@@ -1,30 +1,23 @@
 import { useState, type FormEvent } from 'react'
+import { roomKindSchema } from '../buildings/index.ts'
 import type { NewRoom } from './api.ts'
 import { Dialog } from './Dialog.tsx'
-import { feetToMeters } from './units.ts'
+import { chooseKind, ROOM_KIND_CHOICES, ROOM_KINDS_IN_ORDER, roomFromDraft, startRoomDraft, typeFeet, typeName, type RoomFeet } from './roomDraft.ts'
 
 type Props = { onAdd: (room: NewRoom) => Promise<boolean>; onClose: () => void }
 
-const DEFAULT_FEET = { width: '14', depth: '12', height: '8' }
-
 export function AddRoomDialog({ onAdd, onClose }: Props) {
-  const [name, setName] = useState('')
-  const [feet, setFeet] = useState(DEFAULT_FEET)
+  const [draft, setDraft] = useState(startRoomDraft)
   const [saving, setSaving] = useState(false)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
-    await onAdd({
-      name: name.trim(),
-      width_m: feetToMeters(Number(feet.width)),
-      depth_m: feetToMeters(Number(feet.depth)),
-      height_m: feetToMeters(Number(feet.height)),
-    })
+    await onAdd(roomFromDraft(draft))
     setSaving(false)
   }
 
-  function lengthField(label: string, side: keyof typeof DEFAULT_FEET) {
+  function lengthField(label: string, side: keyof RoomFeet) {
     return (
       <label className="field">
         <span>{label}</span>
@@ -33,8 +26,8 @@ export function AddRoomDialog({ onAdd, onClose }: Props) {
           min="3"
           max="200"
           step="0.5"
-          value={feet[side]}
-          onChange={(event) => setFeet({ ...feet, [side]: event.target.value })}
+          value={draft.feet[side]}
+          onChange={(event) => setDraft(typeFeet(draft, side, event.target.value))}
           required
         />
       </label>
@@ -45,17 +38,30 @@ export function AddRoomDialog({ onAdd, onClose }: Props) {
     <Dialog title="Add a room" onClose={onClose}>
       <form className="line-form" onSubmit={submit}>
         <p className="dialog-note">
-          Public records do not show the inside of a building, so a room starts as a simple box
-          with the sizes you give it. Measure wall to wall, in feet.
+          Public records do not show the inside of a building, so a room is a simple sketch drawn
+          from its kind and the sizes you give it. Measure wall to wall, in feet.
         </p>
+        <label className="field">
+          <span>What kind of room?</span>
+          <select
+            value={draft.kind}
+            onChange={(event) => setDraft(chooseKind(draft, roomKindSchema.parse(event.target.value)))}
+            autoFocus
+          >
+            {ROOM_KINDS_IN_ORDER.map((kind) => (
+              <option key={kind} value={kind}>
+                {ROOM_KIND_CHOICES[kind].label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="field">
           <span>Room name</span>
           <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Kitchen"
+            value={draft.name}
+            onChange={(event) => setDraft(typeName(draft, event.target.value))}
+            placeholder="Garage"
             required
-            autoFocus
           />
         </label>
         <div className="field-row">

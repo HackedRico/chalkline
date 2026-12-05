@@ -12,7 +12,7 @@ from pydantic import (
 )
 
 from app.buildings.service import Address, BuildingRead
-from app.projects.models import EXTERIOR, INCLUDED
+from app.projects.models import EXTERIOR, INCLUDED, OTHER_ROOM
 
 Status = Literal["included", "excluded", "done"]
 Author = Literal["customer", "contractor"]
@@ -28,6 +28,7 @@ Place = Literal[
     "roof",
     "front_door",
 ]
+RoomKind = Literal["kitchen", "bathroom", "bedroom", "living_room", "other"]
 Vec3 = tuple[float, float, float]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 NON_NULLABLE_LINE_FIELDS = ("title", "reason", "status", "space")
@@ -61,6 +62,7 @@ class ProjectCreate(BaseModel):
 
 class RoomCreate(BaseModel):
     name: Text
+    kind: RoomKind = OTHER_ROOM
     width_m: PositiveFloat
     depth_m: PositiveFloat
     height_m: PositiveFloat
@@ -123,6 +125,7 @@ class RoomRead(BaseModel):
 
     id: str
     name: str
+    kind: RoomKind
     width_m: float
     depth_m: float
     height_m: float

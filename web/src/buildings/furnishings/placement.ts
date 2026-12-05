@@ -1,0 +1,92 @@
+import { roomOpenings, wallFrame, type RoomOpening, type WallFrame } from '../room.ts'
+import type { Room } from '../schemas.ts'
+import { clamp, length, spansOverlap, toRoomBox, toWallBox, type Box, type Span, type WallBox } from './parts.ts'
+
+export type Profile = { out: Span; up: Span }
+export type Slot = { wall: WallFrame; span: Span }
+export type SlotChoice = { wall: WallFrame; prefer: number; within?: Span }
+export type Width = { min: number; max: number }
+
+const DOOR_SIDE_CLEARANCE_M = 0.08
+const DOOR_SWING_MARGIN_M = 0.05
+const WINDOW_TRIM_M = 0.1
+const CLEAR_IN_FRONT_OF_WINDOW_M = 0.6
+const FITS_M = 1e-6
+
+export function exactly(width: number): Width {
+  return { min: width, max: width }
+}
+
+export function keepClear(room: Room): Box[] {
+  return roomOpenings(room).map((opening) => toRoomBox(wallFrame(room, opening.side), opening.kind === 'door' ? doorSwing(opening) : windowView(opening)))
+}
+
+function doorSwing(door: RoomOpening): WallBox {
+  const half = door.width / 2 + DOOR_SIDE_CLEARANCE_M
+  return {
+    along: [door.center - half, door.center + half],
+    out: [0, door.width + DOOR_SWING_MARGIN_M],
+    up: [0, door.bottom + door.height + WINDOW_TRIM_M],
+  }
+}
+
+function windowView(window: RoomOpening): WallBox {
+  const half = window.width / 2 + WINDOW_TRIM_M
+  return {
+    along: [window.center - half, window.center + half],
+    out: [0, CLEAR_IN_FRONT_OF_WINDOW_M],
+    up: [window.bottom - WINDOW_TRIM_M, window.bottom + window.height + WINDOW_TRIM_M],
+  }
+}
+
+export function freeSpans(wall: WallFrame, profiles: Profile[], taken: Box[], within: Span = [0, wall.length]): Span[] {
+  if (profiles.some((profile) => profile.out[1] > wall.reach || profile.up[1] > wall.height)) {
+    return []
+  }
+  const blocked = taken
+    .map((box) => toWallBox(wall, box))
+    .filter((box) => profiles.some((profile) => spansOverlap(profile.out, box.out) && spansOverlap(profile.up, box.up)))
+    .map((box) => box.along)
+  return without([Math.max(within[0], 0), Math.min(within[1], wall.length)], blocked)
+}
+
+export function slotIn(spans: Span[], width: Width, prefer: number): Span | null {
+  const choices = spans
+    .filter((span) => length(span) >= width.min - FITS_M)
+    .map((span) => {
+      const size = Math.min(width.max, length(span))
+      const center = clamp(prefer, span[0] + size / 2, span[1] - size / 2)
+      const slot: Span = [center - size / 2, center + size / 2]
+      return { slot, miss: Math.abs(center - prefer), size }
+    })
+    .sort((first, second) => first.miss - second.miss || second.size - first.size)
+  return choices.length === 0 ? null : choices[0].slot
+}
+
+export function firstSlot(choices: SlotChoice[], width: Width, profiles: Profile[], taken: Box[]): Slot | null {
+  for (const { wall, prefer, within } of choices) {
+    const span = slotIn(freeSpans(wall, profiles, taken, within), width, prefer)
+    if (span !== null) {
+      return { wall, span }
+    }
+  }
+  return null
+}
+
+export function claim(slot: Slot, profiles: Profile[]): Box[] {
+  return profiles.map((profile) => toRoomBox(slot.wall, { along: slot.span, ...profile }))
+}
+
+export function without(span: Span, holes: Span[]): Span[] {
+  const sorted = [...holes].sort((first, second) => first[0] - second[0])
+  const pieces: Span[] = []
+  let cursor = span[0]
+  for (const [from, to] of sorted) {
+    if (from > cursor) {
+      pieces.push([cursor, Math.min(from, span[1])])
+    }
+    cursor = Math.max(cursor, to)
+  }
+  pieces.push([cursor, span[1]])
+  return pieces.filter((piece) => length(piece) > FITS_M)
+}
