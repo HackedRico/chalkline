@@ -16,10 +16,26 @@ from app.projects.models import EXTERIOR, INCLUDED
 
 Status = Literal["included", "excluded", "done"]
 Author = Literal["customer", "contractor"]
+Place = Literal[
+    "front_wall",
+    "back_wall",
+    "left_wall",
+    "right_wall",
+    "front_left_corner",
+    "front_right_corner",
+    "back_left_corner",
+    "back_right_corner",
+    "roof",
+    "front_door",
+]
 Vec3 = tuple[float, float, float]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 NON_NULLABLE_LINE_FIELDS = ("title", "reason", "status", "space")
 PRICE_NEEDS_INCLUDED = "Only included lines take a price, set `price_cents` to null."
+PLACE_NEEDS_EXTERIOR = (
+    "A named place is on the outside of the building, "
+    f'set `space` to "{EXTERIOR}" or `place` to null.'
+)
 
 
 def as_utc(value: datetime) -> datetime:
@@ -57,11 +73,18 @@ class LineCreate(BaseModel):
     price_cents: NonNegativeInt | None = None
     space: str = EXTERIOR
     anchor: Anchor | None = None
+    place: Place | None = None
 
     @model_validator(mode="after")
     def price_only_when_included(self) -> Self:
         if self.status != INCLUDED and self.price_cents is not None:
             raise ValueError(PRICE_NEEDS_INCLUDED)
+        return self
+
+    @model_validator(mode="after")
+    def place_only_outside(self) -> Self:
+        if self.place is not None and self.space != EXTERIOR:
+            raise ValueError(PLACE_NEEDS_EXTERIOR)
         return self
 
 
@@ -72,6 +95,7 @@ class LineUpdate(BaseModel):
     price_cents: NonNegativeInt | None = None
     space: str | None = None
     anchor: Anchor | None = None
+    place: Place | None = None
 
     @model_validator(mode="after")
     def required_fields_not_null(self) -> Self:
@@ -115,6 +139,7 @@ class LineRead(BaseModel):
     price_cents: int | None
     space: str
     anchor: Anchor | None
+    place: Place | None
     questions: list[QuestionRead]
 
 

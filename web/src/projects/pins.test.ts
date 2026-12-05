@@ -1,12 +1,18 @@
 import { expect, test } from 'vitest'
+import { placeOnBuilding } from '../buildings/index.ts'
 import { numberLines } from './lineStatus.ts'
 import { pinsInSpace } from './pins.ts'
-import { sampleLine } from './sampleProject.ts'
+import { sampleLine, sampleProject } from './sampleProject.ts'
+import type { ScopeLine } from './schemas.ts'
+
+function pinsOf(lines: ScopeLine[], spaceId: string) {
+  return pinsInSpace(sampleProject({ lines }), spaceId, numberLines(lines))
+}
 
 test('a pinned line becomes a pin labeled with its number in the list', () => {
   const line = sampleLine({ id: 'l_3', position: 3, status: 'excluded', price_cents: null })
 
-  expect(pinsInSpace([line], 'exterior', numberLines([line]))).toEqual([
+  expect(pinsOf([line], 'exterior')).toEqual([
     {
       id: 'l_3',
       label: '1',
@@ -20,17 +26,28 @@ test('a pinned line becomes a pin labeled with its number in the list', () => {
   ])
 })
 
-test('a line without an anchor has no pin', () => {
-  const unpinned = sampleLine({ anchor: null })
+test('a line with no clicked spot and no named place has no pin', () => {
+  expect(pinsOf([sampleLine({ anchor: null })], 'exterior')).toEqual([])
+})
 
-  expect(pinsInSpace([unpinned], 'exterior', numberLines([unpinned]))).toEqual([])
+test('a line placed by name gets a pin on that part of the building', () => {
+  const atTheDoor = sampleLine({ anchor: null, place: 'front_door' })
+  const door = placeOnBuilding(sampleProject().building, 'front_door')
+
+  expect(pinsOf([atTheDoor], 'exterior')).toMatchObject([
+    { id: 'l_1', position: door.position, normal: door.normal },
+  ])
+})
+
+test('a clicked spot wins over a named place', () => {
+  const refined = sampleLine({ place: 'roof' })
+
+  expect(pinsOf([refined], 'exterior')).toMatchObject([{ position: [-6.1, 5.9, 4] }])
 })
 
 test('a line pinned in a room has no pin outside', () => {
   const inKitchen = sampleLine({ space: 'r_1' })
 
-  const numbers = numberLines([inKitchen])
-
-  expect(pinsInSpace([inKitchen], 'exterior', numbers)).toEqual([])
-  expect(pinsInSpace([inKitchen], 'r_1', numbers)).toMatchObject([{ price: '$450' }])
+  expect(pinsOf([inKitchen], 'exterior')).toEqual([])
+  expect(pinsOf([inKitchen], 'r_1')).toMatchObject([{ price: '$450' }])
 })

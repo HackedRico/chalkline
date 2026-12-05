@@ -4,7 +4,7 @@ The API, the web app and the Codex plugin are built separately against this file
 
 ## Product in one paragraph
 
-A contractor types an address. Dry Fit finds the building in public data and shows it as a 3D model. The contractor adds scope lines, such as "replace the corner trim", marks each one as in the price, not in the price or already done, and pins each one to a spot on the model. The customer opens the same project, sees every line on the model with its reason and price, asks questions on a line, and agrees to the scope. Changing the scope after an agreement clears the agreement. Rooms inside the building are boxes with real dimensions, and lines pin to them the same way.
+A contractor types an address. Dry Fit finds the building in public data and shows it as a 3D model. The contractor adds scope lines, such as "replace the corner trim", marks each one as in the price, not in the price or already done, and pins each one to a spot on the model, by clicking the spot or by naming a place such as the front left corner. The customer opens the same project, sees every line on the model with its reason and price, asks questions on a line, and agrees to the scope. Changing the scope after an agreement clears the agreement. Rooms inside the building are boxes with real dimensions, and lines pin to them the same way.
 
 ## Features and folders
 
@@ -81,6 +81,7 @@ Routes:
       "price_cents": 45000,
       "space": "exterior",
       "anchor": {"position": [-6.1, 5.9, 4.0], "normal": [0, 0, 1]},
+      "place": null,
       "questions": [
         {"id": "q_1", "author": "customer", "text": "Is paint included?", "created_at": "2026-12-05T21:40:00Z"}
       ]
@@ -94,7 +95,9 @@ Routes:
 - `status` is `included`, `excluded` or `done`.
 - `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
 - `space` is `"exterior"` or a room id of this project.
-- `anchor` is null until the line is pinned.
+- `anchor` is the spot the contractor clicked on the model. It is null until they click one.
+- `place` is where the contractor said the work is, in words. It is null or one of `front_wall`, `back_wall`, `left_wall`, `right_wall`, `front_left_corner`, `front_right_corner`, `back_left_corner`, `back_right_corner`, `roof`, `front_door`. Front is the side with the front door. Left and right are as a person sees them standing in the street, facing the front. A place is only for a line in `"exterior"`.
+- A line is pinned when it has an `anchor` or a `place`. The pin shows at the `anchor` when there is one. Otherwise the web app works out the spot for the `place` from the building's geometry. The API stores the name and no coordinates for it.
 - `position` starts at 1 and follows creation order. The web app shows a line's number in the grouped list instead.
 - `included_total_cents` is the sum of `price_cents` over `included` lines.
 - `author` is `customer` or `contractor`.
@@ -109,9 +112,9 @@ Routes:
 - `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 as above.
 - `GET /api/projects/{id}`
 - `POST /api/projects/{id}/rooms` with `{"name", "width_m", "depth_m", "height_m"}` returns 201 and the Project.
-- `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor.
-- `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` may be null.
-- `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project.
+- `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor and a null place.
+- `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor", "place"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` and `place` may be null. A `place` on a line in a room returns 422 with a detail that says to set `space` to `"exterior"` or `place` to null.
+- `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project. A PATCH that sets an `anchor` clears the `place`, because the contractor picked the exact spot by hand, unless the same PATCH sets a `place` too. A PATCH that moves the line to another `space` clears both. A `place` on a line that ends up in a room returns 422 as above.
 - `DELETE /api/projects/{id}/lines/{line_id}` returns the Project.
 - `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
 - `POST /api/projects/{id}/agreement` sets `agreed_at` to now and returns the Project.
@@ -139,6 +142,13 @@ export type Pin = {
   description: string
 }
 export type Placement = { position: Vec3; normal: Vec3 }
+export type Place =
+  | 'front_wall' | 'back_wall' | 'left_wall' | 'right_wall'
+  | 'front_left_corner' | 'front_right_corner' | 'back_left_corner' | 'back_right_corner'
+  | 'roof' | 'front_door'
+
+export const PLACES: readonly Place[]
+export function placeOnBuilding(building: Building, place: Place): Placement
 
 export function SpaceViewer(props: {
   space: Space
@@ -155,6 +165,7 @@ export const buildingSchema: z.ZodType
 export const PIN_COLORS: Record<PinStatus, string>
 ```
 
+- `placeOnBuilding` turns a named place into a spot on the outside surface of the model. The front is the wall the model gives the front door. A wall pin sits at mid height on the longest wall that faces that side, on a stretch clear of doors and windows. A corner pin sits about 1 m up on the footprint corner furthest toward those two sides. The roof pin lies on the roof surface, on the slope that faces the street. The front door pin sits on the door.
 - `SpaceViewer` fills its parent element. The parent sets the size.
 - `label` is the line's number in the scope list, as text such as `"3"`. The list groups lines by status, and numbers run from the top of the list down. The viewer draws the label on the pin.
 - `description` is the pin's accessible name, such as `"Line 4, Not in the price: Garage door trim"`.
@@ -169,7 +180,7 @@ export const PIN_COLORS: Record<PinStatus, string>
 ### Pages, owned by `projects`
 
 - `/` asks for an address and a job title, creates the project and goes to `/p/{id}`.
-- `/p/{id}?key={edit_key}` is the contractor's workspace.
+- `/p/{id}?key={edit_key}` is the contractor's workspace. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
 - `/p/{id}` is the customer's view of the same project. It can ask and agree, and cannot change the scope.
 
 The page shows the contractor's workspace when the API answers `can_edit: true`, so a link with a wrong key opens the customer's view.

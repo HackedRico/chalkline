@@ -111,7 +111,7 @@ def test_deleting_a_room_moves_its_lines_outside_unpinned(
     service.delete_room(session, project.id, room_id)
 
     ceiling, trim = project.lines
-    assert (ceiling.space, ceiling.anchor) == ("exterior", None)
+    assert (ceiling.space, ceiling.anchor, ceiling.place) == ("exterior", None, None)
     assert trim.anchor == {"position": [1.0, 2.0, 3.0], "normal": [0.0, 0.0, 1.0]}
     assert project.rooms == []
 
@@ -151,6 +151,78 @@ def test_moving_a_line_to_another_space_unpins_it(
     )
 
     assert (project.lines[0].space, project.lines[0].anchor) == (room_id, None)
+
+
+def test_clicking_a_spot_for_a_placed_line_replaces_the_place(
+    session: Session, project: Project
+) -> None:
+    service.add_line(session, project.id, LineCreate(title="Trim", place="roof"))
+
+    service.update_line(
+        session, project.id, project.lines[0].id, LineUpdate(anchor=ANCHOR)
+    )
+
+    assert project.lines[0].place is None
+    assert project.lines[0].anchor == ANCHOR.model_dump(mode="json")
+
+
+def test_a_change_that_gives_a_spot_and_a_place_keeps_both(
+    session: Session, project: Project
+) -> None:
+    service.add_line(session, project.id, LineCreate(title="Trim"))
+
+    service.update_line(
+        session,
+        project.id,
+        project.lines[0].id,
+        LineUpdate(anchor=ANCHOR, place="front_door"),
+    )
+
+    assert project.lines[0].place == "front_door"
+    assert project.lines[0].anchor == ANCHOR.model_dump(mode="json")
+
+
+def test_a_change_to_the_wording_keeps_the_place(
+    session: Session, project: Project
+) -> None:
+    service.add_line(session, project.id, LineCreate(title="Trim", place="roof"))
+
+    service.update_line(
+        session, project.id, project.lines[0].id, LineUpdate(reason="Rot")
+    )
+
+    assert project.lines[0].place == "roof"
+
+
+def test_moving_a_placed_line_into_a_room_drops_the_place(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.add_line(session, project.id, LineCreate(title="Trim", place="left_wall"))
+
+    service.update_line(
+        session, project.id, project.lines[0].id, LineUpdate(space=room_id)
+    )
+
+    assert (project.lines[0].space, project.lines[0].place) == (room_id, None)
+
+
+def test_a_place_on_a_line_in_a_room_is_refused(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.add_line(session, project.id, LineCreate(title="Ceiling", space=room_id))
+    service.add_line(session, project.id, LineCreate(title="Trim"))
+    ceiling, trim = project.lines
+
+    with pytest.raises(service.InvalidScope):
+        service.update_line(session, project.id, ceiling.id, LineUpdate(place="roof"))
+    with pytest.raises(service.InvalidScope):
+        service.update_line(
+            session, project.id, trim.id, LineUpdate(space=room_id, place="roof")
+        )
+
+    assert (ceiling.place, trim.space, trim.place) == (None, "exterior", None)
 
 
 def test_line_in_a_room_of_another_project_is_refused(

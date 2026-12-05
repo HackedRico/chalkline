@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react'
 import type { Material } from 'three'
 import { useDisposal } from './disposal.ts'
-import { normalize, offsetRing, ringCentroid, type Point2 } from './footprint.ts'
+import { offsetRing, ringCentroid, type Point2 } from './footprint.ts'
 import { FOUNDATION_TOP_M, PARAPET_M, planHouse, sitePatches, type HousePlan } from './house.ts'
 import { Lawn, Plantings } from './Landscape.tsx'
 import { houseMaterials, type HouseMaterials } from './materials.ts'
@@ -18,8 +18,10 @@ import {
 import type { Opening } from './openings.ts'
 import { profileAlong } from './roof.ts'
 import type { Building } from './schemas.ts'
+import { CORNER_BOARD_M, cornerBoard, DOOR_FACE_INSET_M } from './trim.ts'
 
 const WALL_THICKNESS_M = 0.2
+const DOOR_SLAB_M = 0.05
 const FASCIA_DEPTH_M = 0.24
 const TRIM_M = 0.1
 
@@ -147,8 +149,8 @@ function DoorUnit({ rect, materials }: { rect: Rect; materials: HouseMaterials }
   return (
     <group>
       <Casing rect={rect} materials={materials} width={0.14} />
-      <mesh position={[center, bottom + height / 2, 0.1]} material={materials.frontDoor} castShadow receiveShadow>
-        <boxGeometry args={[width, height, 0.05]} />
+      <mesh position={[center, bottom + height / 2, DOOR_FACE_INSET_M + DOOR_SLAB_M / 2]} material={materials.frontDoor} castShadow receiveShadow>
+        <boxGeometry args={[width, height, DOOR_SLAB_M]} />
       </mesh>
       <mesh position={[center + width / 2 - 0.1, bottom + 1.0, 0.065]} material={materials.hardware}>
         <sphereGeometry args={[0.035, 16, 12]} />
@@ -191,27 +193,26 @@ function GarageUnit({ rect, materials }: { rect: Rect; materials: HouseMaterials
 function CornerBoards({ plan, materials }: { plan: HousePlan; materials: HouseMaterials }) {
   return (
     <>
-      {plan.ring.map((corner, index) => {
+      {plan.ring.map((_, index) => {
         const before = plan.walls[(index + plan.walls.length - 1) % plan.walls.length]
         const after = plan.walls[index]
-        const turn = before.direction[0] * after.direction[1] - before.direction[1] * after.direction[0]
-        if (turn < 0.2) {
+        const board = cornerBoard(before, after)
+        if (board === null) {
           return null
         }
-        const bisector = normalize([before.outward[0] + after.outward[0], before.outward[1] + after.outward[1]])
         const top = plan.wallTops[index][0].y - (plan.roof.shape === 'flat' ? 0 : FASCIA_DEPTH_M)
         const height = top - FOUNDATION_TOP_M + 0.05
         const { rotationY } = wallPlacement(after.start, after.direction)
         return (
           <mesh
             key={index}
-            position={[corner[0] + bisector[0] * 0.05, FOUNDATION_TOP_M - 0.05 + height / 2, corner[1] + bisector[1] * 0.05]}
+            position={[board.center[0], FOUNDATION_TOP_M - 0.05 + height / 2, board.center[1]]}
             rotation-y={rotationY}
             material={materials.trim}
             castShadow
             receiveShadow
           >
-            <boxGeometry args={[0.15, height, 0.15]} />
+            <boxGeometry args={[CORNER_BOARD_M, height, CORNER_BOARD_M]} />
           </mesh>
         )
       })}

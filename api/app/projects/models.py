@@ -69,6 +69,7 @@ class Line(Base):
     price_cents: Mapped[int | None]
     space: Mapped[str]
     anchor: Mapped[dict[str, list[float]] | None] = mapped_column(JSON)
+    place: Mapped[str | None]
     questions: Mapped[list[Question]] = relationship(
         order_by="Question.created_at", cascade="all, delete-orphan"
     )

@@ -15,6 +15,7 @@ from app.projects.models import (
     utc_now,
 )
 from app.projects.schemas import (
+    PLACE_NEEDS_EXTERIOR,
     PRICE_NEEDS_INCLUDED,
     Author,
     LineCreate,
@@ -111,6 +112,7 @@ def add_line(session: Session, project_id: str, draft: LineCreate) -> Project:
             price_cents=draft.price_cents,
             space=draft.space,
             anchor=draft.anchor.model_dump(mode="json") if draft.anchor else None,
+            place=draft.place,
         )
     )
     return _scope_changed(session, project)
@@ -126,9 +128,15 @@ def update_line(
         if fields.get("price_cents") is not None:
             raise InvalidScope(PRICE_NEEDS_INCLUDED)
         fields["price_cents"] = None
-    if "space" in fields and fields["space"] != line.space:
+    moves = "space" in fields and fields["space"] != line.space
+    if moves:
         _check_space(project, fields["space"])
         fields.setdefault("anchor", None)
+    if moves or fields.get("anchor") is not None:
+        fields.setdefault("place", None)
+    stays_outside = fields.get("space", line.space) == EXTERIOR
+    if fields.get("place", line.place) is not None and not stays_outside:
+        raise InvalidScope(PLACE_NEEDS_EXTERIOR)
     for name, value in fields.items():
         setattr(line, name, value)
     return _scope_changed(session, project)

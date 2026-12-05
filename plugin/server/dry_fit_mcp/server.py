@@ -14,6 +14,7 @@ API_TIMEOUT_SECONDS = 30.0
 INSTRUCTIONS = (
     "Dry Fit pins a contractor's scope of work to a 3D model of the customer's building. "
     "Start a project for an address, add one scope line per distinct piece of work, "
+    "name the place on the building for each line the contractor located, "
     "then give the contractor and customer links."
 )
 
@@ -45,6 +46,8 @@ def build_server(tools: DryFitTools) -> MCPServer:
             "Add one line of work to a project's scope. Use one call per distinct piece of work. "
             "Pass the `edit_key` from `start_project`. "
             "Give a price in dollars only for `included` lines, and only a price the contractor stated. "
+            "Give a `place` only when the contractor said where on the building the work is, "
+            "and the line appears pinned there on the 3D model. "
             "Returns the new line and the project's new included total."
         ),
         annotations=ADDS_DATA,

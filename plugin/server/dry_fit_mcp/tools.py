@@ -10,6 +10,7 @@ from dry_fit_mcp.api import (
     DryFitApi,
     EditKeyRejected,
     Line,
+    Place,
     Project,
     Status,
 )
@@ -26,6 +27,7 @@ class ScopeLine(BaseModel):
     status: Status
     price: str | None
     reason: str
+    place: Place | None
 
 
 class StartedProject(BaseModel):
@@ -76,6 +78,7 @@ def scope_line(line: Line) -> ScopeLine:
         status=line.status,
         price=None if line.price_cents is None else as_dollars(line.price_cents),
         reason=line.reason,
+        place=line.place,
     )
 
 
@@ -170,10 +173,19 @@ class DryFitTools:
                 description="Plain reason the customer will read, e.g. 'Rot along the bottom edge'."
             ),
         ] = "",
+        place: Annotated[
+            Place | None,
+            Field(
+                description="The part of the outside of the building the work is on, "
+                "only when the contractor said where. Dry Fit pins the line there on the 3D model. "
+                "Front is the side with the front door. Left and right are as seen from the street, facing the front. "
+                "Leave it out when the contractor did not say where, or named a spot that is not on this list."
+            ),
+        ] = None,
     ) -> AddedLine:
         price_cents = checked_price_cents(status, price_dollars)
         project = self._api.add_line(
-            project_id, edit_key, title, status, price_cents, reason
+            project_id, edit_key, title, status, price_cents, reason, place
         )
         newest = max(project.lines, key=lambda line: line.position)
         return AddedLine(

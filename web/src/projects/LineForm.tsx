@@ -1,18 +1,25 @@
 import { useState, type FormEvent } from 'react'
+import { PLACES, type Place } from '../buildings/index.ts'
 import type { LineDraft } from './lineDraft.ts'
 import { STATUS_LABELS, STATUS_ORDER } from './lineStatus.ts'
 import { formatCents, parseDollars } from './money.ts'
+import { PLACE_LABELS } from './places.ts'
 import type { LineStatus } from './schemas.ts'
+
+const CLICK_THE_SPOT = ''
 
 type Props = {
   initial: LineDraft
-  submitLabel: string
+  outside: boolean
+  submitLabel: (place: Place | null) => string
   onSubmit: (draft: LineDraft) => Promise<boolean>
   onCancel: () => void
 }
 
-export function LineForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
+export function LineForm({ initial, outside, submitLabel, onSubmit, onCancel }: Props) {
   const [title, setTitle] = useState(initial.title)
+  const [chosenPlace, setChosenPlace] = useState(initial.place)
+  const place = outside ? chosenPlace : null
   const [reason, setReason] = useState(initial.reason)
   const [status, setStatus] = useState<LineStatus>(initial.status)
   const [price, setPrice] = useState(
@@ -34,7 +41,7 @@ export function LineForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       return
     }
     setSaving(true)
-    await onSubmit({ title: title.trim(), reason: reason.trim(), status, price_cents: cents })
+    await onSubmit({ title: title.trim(), reason: reason.trim(), status, price_cents: cents, place })
     setSaving(false)
   }
 
@@ -50,6 +57,24 @@ export function LineForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
           autoFocus
         />
       </label>
+      {outside && (
+        <label className="field">
+          <span>Where on the building?</span>
+          <select
+            value={place ?? CLICK_THE_SPOT}
+            onChange={(event) =>
+              setChosenPlace(PLACES.find((known) => known === event.target.value) ?? null)
+            }
+          >
+            <option value={CLICK_THE_SPOT}>I will click the spot</option>
+            {PLACES.map((known) => (
+              <option key={known} value={known}>
+                {PLACE_LABELS[known]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <fieldset className="choice">
         <legend>Is it in the price?</legend>
         {STATUS_ORDER.map((option) => (
@@ -92,7 +117,7 @@ export function LineForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       </label>
       <div className="row-actions">
         <button type="submit" className="button button-primary" disabled={saving}>
-          {saving ? 'Saving' : submitLabel}
+          {saving ? 'Saving' : submitLabel(place)}
         </button>
         <button type="button" className="button" onClick={onCancel}>
           Cancel

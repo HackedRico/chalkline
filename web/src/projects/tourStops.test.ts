@@ -17,6 +17,12 @@ test('the walk through finishes the outside before it goes into a room', () => {
   expect(tourStops(project)).toEqual(['l_1', 'l_3', 'l_2'])
 })
 
+test('the walk through stops at a line placed by name', () => {
+  const project = sampleProject({ lines: [sampleLine({ id: 'l_1', anchor: null, place: 'roof' })] })
+
+  expect(tourStops(project)).toEqual(['l_1'])
+})
+
 test('the walk through skips a line with no pin', () => {
   const project = sampleProject({ lines: [sampleLine({ id: 'l_1', anchor: null }), sampleLine({ id: 'l_2' })] })
 

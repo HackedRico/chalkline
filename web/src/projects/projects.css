@@ -73,11 +73,13 @@
 }
 
 .field input,
-.field textarea {
+.field textarea,
+.field select {
   width: 100%;
   min-height: 44px;
   padding: 8px 12px;
   border: 2px solid var(--ink);
+  border-radius: 0;
   background: var(--paper);
   resize: vertical;
 }

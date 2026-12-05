@@ -3,8 +3,9 @@ import type { LineDraft } from './lineDraft.ts'
 import { LineForm } from './LineForm.tsx'
 import { formatCents } from './money.ts'
 import { awaitsAnswer } from './openQuestions.ts'
+import { PLACE_LABELS, isPinned, placeShown } from './places.ts'
 import { Questions } from './Questions.tsx'
-import type { Role, ScopeLine } from './schemas.ts'
+import { EXTERIOR, type Role, type ScopeLine } from './schemas.ts'
 import { StatusBadge } from './StatusBadge.tsx'
 
 type Props = {
@@ -41,6 +42,8 @@ export function LineRow(props: Props) {
   const rowRef = useRef<HTMLLIElement>(null)
   const canEdit = role === 'contractor'
   const question = questionTag(line, role)
+  const pinned = isPinned(line)
+  const place = placeShown(line)
 
   useEffect(() => {
     if (selected) rowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -62,8 +65,9 @@ export function LineRow(props: Props) {
         <span className="line-title">
           {line.title}
           <span className="line-tags">
-            {props.showSpace && line.anchor !== null && <span>{props.spaceName}</span>}
-            {line.anchor === null && <span className="tag-warn">Not pinned</span>}
+            {props.showSpace && pinned && <span>{props.spaceName}</span>}
+            {place !== null && <span>{PLACE_LABELS[place]}</span>}
+            {!pinned && <span className="tag-warn">Not pinned</span>}
             {question !== null && (
               <span className={awaitsAnswer(line) ? 'tag-warn' : undefined}>{question}</span>
             )}
@@ -79,7 +83,7 @@ export function LineRow(props: Props) {
           {canEdit && (
             <div className="row-actions">
               <button type="button" className="button button-primary" onClick={onPin}>
-                {line.anchor === null ? 'Pin it on the model' : 'Move the pin'}
+                {pinned ? 'Move the pin' : 'Pin it on the model'}
               </button>
               <button type="button" className="button" onClick={() => setMode('editing')}>
                 Edit
@@ -110,8 +114,9 @@ export function LineRow(props: Props) {
       {selected && mode === 'editing' && (
         <div className="line-body">
           <LineForm
-            initial={line}
-            submitLabel="Save the line"
+            initial={{ ...line, place }}
+            outside={line.space === EXTERIOR}
+            submitLabel={() => 'Save the line'}
             onCancel={() => setMode('reading')}
             onSubmit={async (draft) => {
               const saved = await onChange(draft)

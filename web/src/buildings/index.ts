@@ -1,6 +1,8 @@
 export { buildingSchema } from './schemas.ts'
 export type { Building, Pin, PinStatus, Placement, Room, Space, Vec3 } from './schemas.ts'
 export { PIN_COLORS } from './pins.ts'
+export { PLACES, placeOnBuilding } from './places.ts'
+export type { Place } from './places.ts'
 export { SpaceViewer } from './SpaceViewer.tsx'
 export { findBuilding } from './api.ts'
 export { BuildingsPage } from './BuildingsPage.tsx'

@@ -6,6 +6,18 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ValidationError
 
 Status = Literal["included", "excluded", "done"]
+Place = Literal[
+    "front_wall",
+    "back_wall",
+    "left_wall",
+    "right_wall",
+    "front_left_corner",
+    "front_right_corner",
+    "back_left_corner",
+    "back_right_corner",
+    "roof",
+    "front_door",
+]
 EDIT_KEY_HEADER = "X-Edit-Key"
 EDIT_KEY_ADVICE = (
     "Dry Fit did not accept the edit key for this project. "
@@ -20,6 +32,7 @@ class Line(BaseModel):
     reason: str
     status: Status
     price_cents: int | None
+    place: Place | None
 
 
 class Building(BaseModel):
@@ -112,6 +125,7 @@ class DryFitApi:
         status: Status,
         price_cents: int | None,
         reason: str,
+        place: Place | None,
     ) -> Project:
         response = self._send(
             "POST",
@@ -123,6 +137,7 @@ class DryFitApi:
                 "price_cents": price_cents,
                 "space": "exterior",
                 "anchor": None,
+                "place": place,
             },
             edit_key=edit_key,
         )

@@ -21,8 +21,18 @@ Dry Fit puts a contractor's scope of work on a 3D model of the customer's buildi
    - `title`: a short action on a named part, such as "Replace the front left corner board".
    - `price_dollars`: only on `included` lines, and only a price the contractor stated. Leave it out on `excluded` and `done` lines.
    - `reason`: one plain sentence the customer will read, such as "Rot along the bottom edge" or "Not part of this job". Use the contractor's words when they gave a reason.
+   - `place`: only when the contractor said where on the building the work is. Dry Fit pins the line there on the 3D model right away. See "Places" below.
 7. Call `list_scope` and check the included total against any total the contractor stated. If they differ, say so and show both numbers.
-8. Finish with both links from `start_project` or `get_links`: the contractor link for the contractor to pin each line on the model, and the customer link to send to the customer. Say that the contractor link can change the scope, so only the customer link goes to the customer.
+8. Finish with both links from `start_project` or `get_links`: the contractor link for the contractor to check the pins and pin the remaining lines on the model, and the customer link to send to the customer. Name each line you added without a `place` and say it still needs a pin. Say that the contractor link can change the scope, so only the customer link goes to the customer.
+
+## Places
+
+`place` is one of `front_wall`, `back_wall`, `left_wall`, `right_wall`, `front_left_corner`, `front_right_corner`, `back_left_corner`, `back_right_corner`, `roof` and `front_door`. Front is the side with the front door. Left and right are as a person sees them standing in the street, facing the front.
+
+- Set `place` only when the contractor's words say where the work is. "The front left corner board" is `front_left_corner`. "Reshingle the porch side of the roof" is `roof`. "Weatherstrip the entry door" is `front_door`. "Repaint the siding on the back" is `back_wall`.
+- Map the contractor's words to the nearest place on the list. If no place on the list fits, leave `place` out. "The corner by the driveway" is not a place, because nothing says which corner that is. "The garage door" and "the kitchen window" are not on the list either.
+- Never guess. A line with no location in the contractor's words gets no `place`, even when the work is usually in one spot.
+- A line that covers several places, such as "two corner boards" at one price, gets no `place`.
 
 ## Rules
 
@@ -35,12 +45,12 @@ Dry Fit puts a contractor's scope of work on a 3D model of the customer's buildi
 
 ## Example
 
-Contractor: "Start a job at 7400 Baltimore Ave, College Park for trim repair. Replace two corner boards for $450 each, patch the rake board for $300, garage door trim is not included."
+Contractor: "Start a job at 7400 Baltimore Ave, College Park for trim repair. Replace the front left and back left corner boards for $450 each, patch the rake board by the driveway for $300, garage door trim is not included."
 
 1. `start_project(address="7400 Baltimore Ave, College Park", title="Trim repair")` returns `project_id="p_k2m8xq"` and `edit_key="k_3fJq"`. Each call below also passes those two.
-2. `add_scope_line(title="Replace corner board 1", status="included", price_dollars=450, reason="Contractor will replace this corner board.")`
-3. `add_scope_line(title="Replace corner board 2", status="included", price_dollars=450, reason="Contractor will replace this corner board.")`
-4. `add_scope_line(title="Patch the rake board", status="included", price_dollars=300, reason="Contractor will patch the damaged section.")`
-5. `add_scope_line(title="Garage door trim", status="excluded", reason="Not part of this job.")`
+2. `add_scope_line(title="Replace the front left corner board", status="included", price_dollars=450, reason="Contractor will replace this corner board.", place="front_left_corner")`
+3. `add_scope_line(title="Replace the back left corner board", status="included", price_dollars=450, reason="Contractor will replace this corner board.", place="back_left_corner")`
+4. `add_scope_line(title="Patch the rake board by the driveway", status="included", price_dollars=300, reason="Contractor will patch the damaged section.")` has no `place`, because "by the driveway" does not say which part of the building it is.
+5. `add_scope_line(title="Garage door trim", status="excluded", reason="Not part of this job.")` has no `place`, because the garage door is not on the list.
 6. `list_scope` shows an included total of $1,200.00.
-7. Reply with the matched address, the four lines, the $1,200.00 total, the contractor link and the customer link.
+7. Reply with the matched address, the four lines, the $1,200.00 total, the contractor link and the customer link. Say that the two corner boards are already pinned on the model, and that the rake board and the garage door trim still need a pin.

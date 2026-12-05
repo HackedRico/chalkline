@@ -2,6 +2,7 @@ import { displayAddress } from './address.ts'
 import { agreedOn } from './agreement.ts'
 import { STATUS_LABELS, groupByStatus, type LineNumbers } from './lineStatus.ts'
 import { formatCents } from './money.ts'
+import { whereInWords } from './places.ts'
 import type { Project } from './schemas.ts'
 
 type Props = { project: Project; numbers: LineNumbers; spaceNameOf: (spaceId: string) => string }
@@ -39,7 +40,7 @@ export function PrintSheet({ project, numbers, spaceNameOf }: Props) {
                     <br />
                     {line.reason}
                     {line.reason !== '' && ' '}
-                    {`Where: ${spaceNameOf(line.space)}${line.anchor === null ? ', not pinned' : ''}.`}
+                    {`Where: ${whereInWords(line, spaceNameOf(line.space))}.`}
                     {line.questions.map((question) => (
                       <span key={question.id} className="sheet-said">
                         {`${question.author === 'customer' ? 'Customer' : 'Contractor'}: ${question.text}`}

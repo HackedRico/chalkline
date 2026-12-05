@@ -12,10 +12,11 @@ import {
   updateLine,
   type NewRoom,
 } from './api.ts'
-import type { LineDraft } from './lineDraft.ts'
+import { changesToSave, type LineDraft } from './lineDraft.ts'
 import type { ProjectAccess } from './links.ts'
 import { numberLines } from './lineStatus.ts'
 import { pinsInSpace } from './pins.ts'
+import { isPinned } from './places.ts'
 import { PrintSheet } from './PrintSheet.tsx'
 import { RemoveRoomDialog } from './RemoveRoomDialog.tsx'
 import { EXTERIOR, type Project, type Role, type ScopeLine } from './schemas.ts'
@@ -61,7 +62,7 @@ export function Workspace({ project, editKey, apply }: Props) {
   function showLine(lineId: string | null) {
     setSelectedLineId(lineId)
     const line = lineById(lineId)
-    if (line !== null && line.anchor !== null) setOpenSpaceId(line.space)
+    if (line !== null && isPinned(line)) setOpenSpaceId(line.space)
   }
 
   const tour = useTour(tourStops(project), (lineId) => {
@@ -110,9 +111,12 @@ export function Workspace({ project, editKey, apply }: Props) {
 
   async function addNewLine(draft: LineDraft): Promise<boolean> {
     const updated = await apply(addLine(access, { ...draft, space: spaceId, anchor: null }))
-    const created = updated === null ? undefined : newestLine(updated)
-    if (created !== undefined) startPlacing(created.id)
-    return updated !== null
+    if (updated === null) return false
+    const created = newestLine(updated)
+    if (created === undefined) return true
+    if (isPinned(created)) selectLine(created.id)
+    else startPlacing(created.id)
+    return true
   }
 
   async function addNewRoom(room: NewRoom): Promise<boolean> {
@@ -147,7 +151,7 @@ export function Workspace({ project, editKey, apply }: Props) {
         role={role}
         space={space}
         spaceId={spaceId}
-        pins={pinsInSpace(project.lines, spaceId, numbers)}
+        pins={pinsInSpace(project, spaceId, numbers)}
         selectedLineId={selectedLineId}
         hotLineId={hotLineId}
         placing={
@@ -168,6 +172,7 @@ export function Workspace({ project, editKey, apply }: Props) {
         project={project}
         role={role}
         numbers={numbers}
+        outsideOpen={spaceId === EXTERIOR}
         selectedLineId={selectedLineId}
         hotLineId={hotLineId}
         touring={tour.touring}
@@ -175,7 +180,7 @@ export function Workspace({ project, editKey, apply }: Props) {
         onSelectLine={selectLine}
         onHoverLine={setHotLineId}
         onAddLine={addNewLine}
-        onChangeLine={(lineId, draft) => changed(updateLine(access, lineId, draft))}
+        onChangeLine={(lineId, draft) => changed(updateLine(access, lineId, changesToSave(draft)))}
         onRemoveLine={(lineId) => void apply(deleteLine(access, lineId))}
         onPinLine={startPlacing}
         onAsk={(lineId, text) => changed(askQuestion(access, lineId, text))}
