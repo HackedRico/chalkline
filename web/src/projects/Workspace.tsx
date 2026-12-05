@@ -13,6 +13,7 @@ import {
   type NewRoom,
 } from './api.ts'
 import type { LineDraft } from './lineDraft.ts'
+import type { ProjectAccess } from './links.ts'
 import { numberLines } from './lineStatus.ts'
 import { pinsInSpace } from './pins.ts'
 import { PrintSheet } from './PrintSheet.tsx'
@@ -26,7 +27,7 @@ import { tourStops } from './tourStops.ts'
 import { useTour } from './useTour.ts'
 import './projects.css'
 
-type Props = { project: Project; role: Role; apply: ApplyChange }
+type Props = { project: Project; editKey: string | null; apply: ApplyChange }
 
 type OpenDialog = 'none' | 'room' | 'remove-room' | 'sources' | 'agree'
 
@@ -37,7 +38,9 @@ function newestLine(project: Project): ScopeLine | undefined {
   )
 }
 
-export function Workspace({ project, role, apply }: Props) {
+export function Workspace({ project, editKey, apply }: Props) {
+  const access: ProjectAccess = { projectId: project.id, editKey }
+  const role: Role = project.can_edit ? 'contractor' : 'customer'
   const [openSpaceId, setOpenSpaceId] = useState(EXTERIOR)
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null)
   const [hotLineId, setHotLineId] = useState<string | null>(null)
@@ -102,18 +105,18 @@ export function Workspace({ project, role, apply }: Props) {
   async function placePin(placement: Placement) {
     if (placingLine === null) return
     setPlacingLineId(null)
-    await apply(updateLine(project.id, placingLine.id, { anchor: placement, space: spaceId }))
+    await apply(updateLine(access, placingLine.id, { anchor: placement, space: spaceId }))
   }
 
   async function addNewLine(draft: LineDraft): Promise<boolean> {
-    const updated = await apply(addLine(project.id, { ...draft, space: spaceId, anchor: null }))
+    const updated = await apply(addLine(access, { ...draft, space: spaceId, anchor: null }))
     const created = updated === null ? undefined : newestLine(updated)
     if (created !== undefined) startPlacing(created.id)
     return updated !== null
   }
 
   async function addNewRoom(room: NewRoom): Promise<boolean> {
-    const updated = await apply(addRoom(project.id, room))
+    const updated = await apply(addRoom(access, room))
     const created = updated?.rooms.at(-1)
     if (created === undefined) return false
     setOpenDialog('none')
@@ -123,7 +126,7 @@ export function Workspace({ project, role, apply }: Props) {
 
   async function removeOpenRoom(): Promise<boolean> {
     if (openRoom === undefined) return false
-    const removed = await changed(deleteRoom(project.id, openRoom.id))
+    const removed = await changed(deleteRoom(access, openRoom.id))
     if (removed) {
       setOpenDialog('none')
       setOpenSpaceId(EXTERIOR)
@@ -132,7 +135,7 @@ export function Workspace({ project, role, apply }: Props) {
   }
 
   async function agree(): Promise<boolean> {
-    const agreed = await changed(agreeToScope(project.id))
+    const agreed = await changed(agreeToScope(access))
     if (agreed) setOpenDialog('none')
     return agreed
   }
@@ -172,10 +175,10 @@ export function Workspace({ project, role, apply }: Props) {
         onSelectLine={selectLine}
         onHoverLine={setHotLineId}
         onAddLine={addNewLine}
-        onChangeLine={(lineId, draft) => changed(updateLine(project.id, lineId, draft))}
-        onRemoveLine={(lineId) => void apply(deleteLine(project.id, lineId))}
+        onChangeLine={(lineId, draft) => changed(updateLine(access, lineId, draft))}
+        onRemoveLine={(lineId) => void apply(deleteLine(access, lineId))}
         onPinLine={startPlacing}
-        onAsk={(lineId, text) => changed(askQuestion(project.id, lineId, { author: role, text }))}
+        onAsk={(lineId, text) => changed(askQuestion(access, lineId, text))}
         onStartAgreeing={() => setOpenDialog('agree')}
         onToggleTour={tour.touring ? tour.stop : tour.start}
       />

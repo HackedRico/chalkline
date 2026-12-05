@@ -23,6 +23,7 @@ export function sampleProject(changes: Partial<Project> = {}): Project {
     customer_name: 'Sam Rivera',
     created_at: '2026-12-05T21:30:00Z',
     agreed_at: null,
+    can_edit: true,
     building: {
       id: 'b_1',
       address: '7400 BALTIMORE AVE, COLLEGE PARK, MD, 20740',

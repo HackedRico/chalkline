@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { messageOf } from '../shared/http.ts'
 import { getProject } from './api.ts'
+import type { ProjectAccess } from './links.ts'
 import type { Project } from './schemas.ts'
 
 const REFRESH_MS = 4000
 
 export type ApplyChange = (change: Promise<Project>) => Promise<Project | null>
 
-export function useProject(projectId: string): {
+export function useProject({ projectId, editKey }: ProjectAccess): {
   project: Project | null
   failure: string | null
   offline: boolean
@@ -21,7 +22,7 @@ export function useProject(projectId: string): {
   useEffect(() => {
     let watching = true
     const refresh = (firstLoad: boolean) =>
-      getProject(projectId).then(
+      getProject({ projectId, editKey }).then(
         (loaded) => {
           if (!watching) return
           setProject(loaded)
@@ -41,7 +42,7 @@ export function useProject(projectId: string): {
       watching = false
       window.clearInterval(timer)
     }
-  }, [projectId])
+  }, [projectId, editKey])
 
   const apply = useCallback<ApplyChange>(async (change) => {
     try {

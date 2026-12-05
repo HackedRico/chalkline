@@ -1,3 +1,7 @@
+import hashlib
+import hmac
+import secrets
+
 from sqlalchemy.orm import Session
 
 from app.buildings import service as buildings
@@ -12,11 +16,13 @@ from app.projects.models import (
 )
 from app.projects.schemas import (
     PRICE_NEEDS_INCLUDED,
+    Author,
     LineCreate,
     LineUpdate,
-    QuestionCreate,
     RoomCreate,
 )
+
+EDIT_KEY_BYTES = 16
 
 
 class NotFound(LookupError):
@@ -27,15 +33,39 @@ class InvalidScope(ValueError):
     pass
 
 
+class EditNotAllowed(PermissionError):
+    pass
+
+
+def new_edit_key() -> str:
+    return f"k_{secrets.token_urlsafe(EDIT_KEY_BYTES)}"
+
+
+def can_edit(project: Project, edit_key: str | None) -> bool:
+    return edit_key is not None and hmac.compare_digest(
+        project.edit_key_hash, _digest(edit_key)
+    )
+
+
+def require_edit_key(session: Session, project_id: str, edit_key: str | None) -> None:
+    if not can_edit(get_project(session, project_id), edit_key):
+        raise EditNotAllowed(
+            "This link can view the scope but not change it. "
+            "Open the contractor's link to make changes."
+        )
+
+
 def create_project(
     session: Session,
     address: str,
     title: str,
     contractor_name: str,
     customer_name: str,
+    edit_key: str,
 ) -> Project:
     project = Project(
         title=title,
+        edit_key_hash=_digest(edit_key),
         contractor_name=contractor_name,
         customer_name=customer_name,
         building=buildings.find_or_create(session, address),
@@ -113,10 +143,10 @@ def delete_line(session: Session, project_id: str, line_id: str) -> Project:
 
 
 def ask(
-    session: Session, project_id: str, line_id: str, draft: QuestionCreate
+    session: Session, project_id: str, line_id: str, author: Author, text: str
 ) -> Project:
     project = get_project(session, project_id)
-    _line(project, line_id).questions.append(Question(**draft.model_dump()))
+    _line(project, line_id).questions.append(Question(author=author, text=text))
     session.commit()
     return project
 
@@ -126,6 +156,10 @@ def agree(session: Session, project_id: str) -> Project:
     project.agreed_at = utc_now()
     session.commit()
     return project
+
+
+def _digest(edit_key: str) -> str:
+    return hashlib.sha256(edit_key.encode()).hexdigest()
 
 
 def _scope_changed(session: Session, project: Project) -> Project:

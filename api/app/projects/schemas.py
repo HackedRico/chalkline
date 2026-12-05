@@ -82,7 +82,6 @@ class LineUpdate(BaseModel):
 
 
 class QuestionCreate(BaseModel):
-    author: Author
     text: Text
 
 
@@ -132,3 +131,8 @@ class ProjectRead(BaseModel):
     rooms: list[RoomRead]
     lines: list[LineRead]
     included_total_cents: int
+    can_edit: bool = False
+
+
+class ProjectCreated(ProjectRead):
+    edit_key: str

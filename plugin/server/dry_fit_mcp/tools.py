@@ -1,10 +1,18 @@
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
+from urllib.parse import quote
 
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
-from dry_fit_mcp.api import DryFitApi, Line, Project, Status
+from dry_fit_mcp.api import (
+    EDIT_KEY_ADVICE,
+    DryFitApi,
+    EditKeyRejected,
+    Line,
+    Project,
+    Status,
+)
 
 
 class InvalidPrice(ToolError):
@@ -22,6 +30,7 @@ class ScopeLine(BaseModel):
 
 class StartedProject(BaseModel):
     project_id: str
+    edit_key: str
     title: str
     matched_address: str
     contractor_link: str
@@ -114,9 +123,10 @@ class DryFitTools:
         project = self._api.create_project(
             address, title, contractor_name, customer_name
         )
-        links = self._links(project.id)
+        links = self._links(project.id, project.edit_key)
         return StartedProject(
             project_id=project.id,
+            edit_key=project.edit_key,
             title=project.title,
             matched_address=project.building.address,
             contractor_link=links.contractor_link,
@@ -127,6 +137,13 @@ class DryFitTools:
         self,
         project_id: Annotated[
             str, Field(description="Id returned by `start_project`, e.g. 'p_k2m8xq'.")
+        ],
+        edit_key: Annotated[
+            str,
+            Field(
+                description="Edit key returned by `start_project`, e.g. 'k_3fJq...'. "
+                "It is also the `key` in the contractor link."
+            ),
         ],
         title: Annotated[
             str,
@@ -155,7 +172,9 @@ class DryFitTools:
         ] = "",
     ) -> AddedLine:
         price_cents = checked_price_cents(status, price_dollars)
-        project = self._api.add_line(project_id, title, status, price_cents, reason)
+        project = self._api.add_line(
+            project_id, edit_key, title, status, price_cents, reason
+        )
         newest = max(project.lines, key=lambda line: line.position)
         return AddedLine(
             line=scope_line(newest),
@@ -185,14 +204,23 @@ class DryFitTools:
         project_id: Annotated[
             str, Field(description="Id returned by `start_project`.")
         ],
+        edit_key: Annotated[
+            str,
+            Field(
+                description="Edit key returned by `start_project`, e.g. 'k_3fJq...'. "
+                "It is also the `key` in the contractor link."
+            ),
+        ],
     ) -> ProjectLinks:
-        project = self._api.get_project(project_id)
-        return self._links(project.id)
+        project = self._api.get_project(project_id, edit_key)
+        if not project.can_edit:
+            raise EditKeyRejected(EDIT_KEY_ADVICE)
+        return self._links(project.id, edit_key)
 
-    def _links(self, project_id: str) -> ProjectLinks:
-        contractor_link = f"{self._web_url}/p/{project_id}"
+    def _links(self, project_id: str, edit_key: str) -> ProjectLinks:
+        customer_link = f"{self._web_url}/p/{project_id}"
         return ProjectLinks(
             project_id=project_id,
-            contractor_link=contractor_link,
-            customer_link=f"{contractor_link}?as=customer",
+            contractor_link=f"{customer_link}?key={quote(edit_key, safe='')}",
+            customer_link=customer_link,
         )

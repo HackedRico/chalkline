@@ -6,6 +6,7 @@ import { LineRow } from './LineRow.tsx'
 import { STATUS_HINTS, STATUS_LABELS, groupByStatus, type LineNumbers } from './lineStatus.ts'
 import { formatCents } from './money.ts'
 import { countAwaitingAnswer, countOf } from './openQuestions.ts'
+import { customerPath } from './links.ts'
 import type { Project, Role } from './schemas.ts'
 import { StatusBadge } from './StatusBadge.tsx'
 
@@ -77,7 +78,7 @@ export function ScopePanel(props: Props) {
   const includedCount = groups[0]?.lines.length ?? 0
   const unpinned = project.lines.filter((line) => line.anchor === null).length
   const pinned = project.lines.length - unpinned
-  const customerLink = `${window.location.origin}/p/${project.id}?as=customer`
+  const customerLink = `${window.location.origin}${customerPath(project.id)}`
   const from = parties(project, role)
 
   async function copyCustomerLink() {

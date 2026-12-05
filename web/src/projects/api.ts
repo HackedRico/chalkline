@@ -1,5 +1,13 @@
 import { requestJson } from '../shared/http.ts'
-import { projectSchema, type Anchor, type LineStatus, type Project, type Role } from './schemas.ts'
+import type { ProjectAccess } from './links.ts'
+import {
+  createdProjectSchema,
+  projectSchema,
+  type Anchor,
+  type CreatedProject,
+  type LineStatus,
+  type Project,
+} from './schemas.ts'
 
 export type NewProject = {
   address: string
@@ -19,51 +27,54 @@ export type LineFields = {
 
 export type NewRoom = { name: string; width_m: number; depth_m: number; height_m: number }
 
-async function sendForProject(path: string, method: string, body?: unknown): Promise<Project> {
-  const init = body === undefined ? { method } : { method, body: JSON.stringify(body) }
+type Send = { method: string; path?: string; body?: unknown }
+
+async function sendForProject(access: ProjectAccess, send: Send): Promise<Project> {
+  const init: RequestInit = { method: send.method }
+  if (send.body !== undefined) init.body = JSON.stringify(send.body)
+  if (access.editKey !== null) init.headers = { 'X-Edit-Key': access.editKey }
+  const path = `/api/projects/${access.projectId}${send.path ?? ''}`
   return projectSchema.parse(await requestJson(path, init))
 }
 
-export function createProject(project: NewProject): Promise<Project> {
-  return sendForProject('/api/projects', 'POST', project)
+export async function createProject(project: NewProject): Promise<CreatedProject> {
+  const init = { method: 'POST', body: JSON.stringify(project) }
+  return createdProjectSchema.parse(await requestJson('/api/projects', init))
 }
 
-export function getProject(projectId: string): Promise<Project> {
-  return sendForProject(`/api/projects/${projectId}`, 'GET')
+export function getProject(access: ProjectAccess): Promise<Project> {
+  return sendForProject(access, { method: 'GET' })
 }
 
-export function addLine(projectId: string, line: LineFields): Promise<Project> {
-  return sendForProject(`/api/projects/${projectId}/lines`, 'POST', line)
+export function addLine(access: ProjectAccess, line: LineFields): Promise<Project> {
+  return sendForProject(access, { method: 'POST', path: '/lines', body: line })
 }
 
 export function updateLine(
-  projectId: string,
+  access: ProjectAccess,
   lineId: string,
   changes: Partial<LineFields>,
 ): Promise<Project> {
-  return sendForProject(`/api/projects/${projectId}/lines/${lineId}`, 'PATCH', changes)
+  return sendForProject(access, { method: 'PATCH', path: `/lines/${lineId}`, body: changes })
 }
 
-export function deleteLine(projectId: string, lineId: string): Promise<Project> {
-  return sendForProject(`/api/projects/${projectId}/lines/${lineId}`, 'DELETE')
+export function deleteLine(access: ProjectAccess, lineId: string): Promise<Project> {
+  return sendForProject(access, { method: 'DELETE', path: `/lines/${lineId}` })
 }
 
-export function addRoom(projectId: string, room: NewRoom): Promise<Project> {
-  return sendForProject(`/api/projects/${projectId}/rooms`, 'POST', room)
+export function addRoom(access: ProjectAccess, room: NewRoom): Promise<Project> {
+  return sendForProject(access, { method: 'POST', path: '/rooms', body: room })
 }
 
-export function deleteRoom(projectId: string, roomId: string): Promise<Project> {
-  return sendForProject(`/api/projects/${projectId}/rooms/${roomId}`, 'DELETE')
+export function deleteRoom(access: ProjectAccess, roomId: string): Promise<Project> {
+  return sendForProject(access, { method: 'DELETE', path: `/rooms/${roomId}` })
 }
 
-export function askQuestion(
-  projectId: string,
-  lineId: string,
-  question: { author: Role; text: string },
-): Promise<Project> {
-  return sendForProject(`/api/projects/${projectId}/lines/${lineId}/questions`, 'POST', question)
+export function askQuestion(access: ProjectAccess, lineId: string, text: string): Promise<Project> {
+  const path = `/lines/${lineId}/questions`
+  return sendForProject(access, { method: 'POST', path, body: { text } })
 }
 
-export function agreeToScope(projectId: string): Promise<Project> {
-  return sendForProject(`/api/projects/${projectId}/agreement`, 'POST')
+export function agreeToScope(access: ProjectAccess): Promise<Project> {
+  return sendForProject(access, { method: 'POST', path: '/agreement' })
 }

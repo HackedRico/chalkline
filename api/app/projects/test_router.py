@@ -24,8 +24,14 @@ def project(client: TestClient) -> Json:
     return response.json()
 
 
-def add_line(client: TestClient, project_id: str, **fields: Any) -> Json:
-    response = client.post(f"/api/projects/{project_id}/lines", json=fields)
+@pytest.fixture
+def editor(client: TestClient, project: Json) -> TestClient:
+    client.headers["X-Edit-Key"] = project["edit_key"]
+    return client
+
+
+def add_line(editor: TestClient, project_id: str, **fields: Any) -> Json:
+    response = editor.post(f"/api/projects/{project_id}/lines", json=fields)
     assert response.status_code == 201, response.json()
     return response.json()
 
@@ -42,6 +48,8 @@ def test_created_project_has_the_contract_shape(project: Json) -> None:
     assert project["rooms"] == []
     assert project["lines"] == []
     assert project["included_total_cents"] == 0
+    assert project["can_edit"] is True
+    assert project["edit_key"].startswith("k_")
 
 
 def test_unmatched_address_is_422(client: TestClient) -> None:
@@ -54,10 +62,10 @@ def test_unmatched_address_is_422(client: TestClient) -> None:
 
 
 def test_project_round_trip_from_lines_to_agreement(
-    client: TestClient, project: Json
+    editor: TestClient, project: Json
 ) -> None:
     project_id = project["id"]
-    room = client.post(
+    room = editor.post(
         f"/api/projects/{project_id}/rooms",
         json={"name": "Living room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6},
     )
@@ -65,7 +73,7 @@ def test_project_round_trip_from_lines_to_agreement(
     room_id = room.json()["rooms"][0]["id"]
 
     add_line(
-        client,
+        editor,
         project_id,
         title="Replace the corner trim, front left",
         reason="Photo 2 shows rot along the bottom edge.",
@@ -74,16 +82,16 @@ def test_project_round_trip_from_lines_to_agreement(
         anchor=ANCHOR,
     )
     added = add_line(
-        client, project_id, title="Patch the ceiling", price_cents=12000, space=room_id
+        editor, project_id, title="Patch the ceiling", price_cents=12000, space=room_id
     )
     line_id = added["lines"][0]["id"]
 
-    asked = client.post(
+    asked = editor.post(
         f"/api/projects/{project_id}/lines/{line_id}/questions",
-        json={"author": "customer", "text": "Is paint included?"},
+        json={"text": "Is paint included?"},
     )
     assert asked.status_code == 201
-    agreed = client.post(f"/api/projects/{project_id}/agreement")
+    agreed = editor.post(f"/api/projects/{project_id}/agreement")
 
     assert agreed.status_code == 200
     body = agreed.json()
@@ -94,16 +102,16 @@ def test_project_round_trip_from_lines_to_agreement(
     assert first["space"] == "exterior"
     assert first["anchor"] == {"position": [-6.1, 5.9, 4.0], "normal": [0.0, 0.0, 1.0]}
     assert second["space"] == room_id
-    assert first["questions"][0]["author"] == "customer"
+    assert first["questions"][0]["author"] == "contractor"
     assert first["questions"][0]["id"].startswith("q_")
-    assert client.get(f"/api/projects/{project_id}").json() == body
+    assert editor.get(f"/api/projects/{project_id}").json() == body
 
 
 @pytest.mark.parametrize("status", ["excluded", "done"])
 def test_price_on_a_line_that_is_not_included_is_422(
-    client: TestClient, project: Json, status: str
+    editor: TestClient, project: Json, status: str
 ) -> None:
-    response = client.post(
+    response = editor.post(
         f"/api/projects/{project['id']}/lines",
         json={"title": "Paint", "status": status, "price_cents": 100},
     )
@@ -112,21 +120,21 @@ def test_price_on_a_line_that_is_not_included_is_422(
 
 
 def test_patching_a_price_onto_an_excluded_line_is_422(
-    client: TestClient, project: Json
+    editor: TestClient, project: Json
 ) -> None:
-    line_id = add_line(client, project["id"], title="Paint", status="excluded")[
+    line_id = add_line(editor, project["id"], title="Paint", status="excluded")[
         "lines"
     ][0]["id"]
 
-    response = client.patch(
+    response = editor.patch(
         f"/api/projects/{project['id']}/lines/{line_id}", json={"price_cents": 100}
     )
 
     assert response.status_code == 422
 
 
-def test_line_in_an_unknown_space_is_422(client: TestClient, project: Json) -> None:
-    response = client.post(
+def test_line_in_an_unknown_space_is_422(editor: TestClient, project: Json) -> None:
+    response = editor.post(
         f"/api/projects/{project['id']}/lines",
         json={"title": "Paint", "space": "r_nope00"},
     )
@@ -135,11 +143,11 @@ def test_line_in_an_unknown_space_is_422(client: TestClient, project: Json) -> N
 
 
 def test_patch_with_explicit_null_title_is_422(
-    client: TestClient, project: Json
+    editor: TestClient, project: Json
 ) -> None:
-    line_id = add_line(client, project["id"], title="Paint")["lines"][0]["id"]
+    line_id = add_line(editor, project["id"], title="Paint")["lines"][0]["id"]
 
-    response = client.patch(
+    response = editor.patch(
         f"/api/projects/{project['id']}/lines/{line_id}", json={"title": None}
     )
 
@@ -156,9 +164,73 @@ def test_patch_with_explicit_null_title_is_422(
     ],
 )
 def test_missing_resources_are_404(
-    client: TestClient, project: Json, method: str, path: str
+    editor: TestClient, project: Json, method: str, path: str
 ) -> None:
-    response = client.request(method, path.format(id=project["id"]))
+    response = editor.request(method, path.format(id=project["id"]))
 
     assert response.status_code == 404
     assert "not found" in response.json()["detail"]
+
+
+CHANGES = [
+    ("post", "/api/projects/{id}/rooms"),
+    ("delete", "/api/projects/{id}/rooms/r_nope00"),
+    ("post", "/api/projects/{id}/lines"),
+    ("patch", "/api/projects/{id}/lines/l_nope00"),
+    ("delete", "/api/projects/{id}/lines/l_nope00"),
+]
+
+
+@pytest.mark.parametrize(("method", "path"), CHANGES)
+@pytest.mark.parametrize("headers", [{}, {"X-Edit-Key": "k_guess"}])
+def test_changing_the_scope_without_the_edit_key_is_403(
+    client: TestClient, project: Json, method: str, path: str, headers: dict[str, str]
+) -> None:
+    response = client.request(
+        method, path.format(id=project["id"]), json={"title": "Paint"}, headers=headers
+    )
+
+    assert response.status_code == 403
+    assert "contractor's link" in response.json()["detail"]
+    assert client.get(f"/api/projects/{project['id']}").json()["lines"] == []
+
+
+def test_reading_without_the_edit_key_is_view_only(
+    client: TestClient, project: Json
+) -> None:
+    viewed = client.get(f"/api/projects/{project['id']}").json()
+    opened = client.get(
+        f"/api/projects/{project['id']}", headers={"X-Edit-Key": project["edit_key"]}
+    ).json()
+
+    assert viewed["can_edit"] is False
+    assert opened["can_edit"] is True
+    assert "edit_key" not in viewed
+    assert "edit_key" not in opened
+
+
+def test_a_question_without_the_edit_key_is_from_the_customer(
+    client: TestClient, project: Json
+) -> None:
+    key = {"X-Edit-Key": project["edit_key"]}
+    path = f"/api/projects/{project['id']}/lines"
+    line_id = client.post(path, json={"title": "Paint"}, headers=key).json()["lines"][
+        0
+    ]["id"]
+
+    client.post(f"{path}/{line_id}/questions", json={"text": "Is primer included?"})
+    answered = client.post(
+        f"{path}/{line_id}/questions", json={"text": "Yes."}, headers=key
+    )
+
+    authors = [q["author"] for q in answered.json()["lines"][0]["questions"]]
+    assert authors == ["customer", "contractor"]
+
+
+def test_the_customer_agrees_without_the_edit_key(
+    client: TestClient, project: Json
+) -> None:
+    agreed = client.post(f"/api/projects/{project['id']}/agreement")
+
+    assert agreed.status_code == 200
+    assert agreed.json()["agreed_at"] is not None

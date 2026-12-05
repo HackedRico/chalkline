@@ -45,9 +45,13 @@ export const projectSchema = z.object({
   rooms: z.array(roomSchema),
   lines: z.array(lineSchema),
   included_total_cents: z.number(),
+  can_edit: z.boolean(),
 })
 
+export const createdProjectSchema = projectSchema.extend({ edit_key: z.string() })
+
 export type Project = z.infer<typeof projectSchema>
+export type CreatedProject = z.infer<typeof createdProjectSchema>
 export type ScopeLine = z.infer<typeof lineSchema>
 export type LineStatus = z.infer<typeof lineStatusSchema>
 export type Question = z.infer<typeof questionSchema>

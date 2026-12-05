@@ -7,18 +7,20 @@ from app.projects.schemas import (
     Anchor,
     LineCreate,
     LineUpdate,
-    QuestionCreate,
     RoomCreate,
 )
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
+EDIT_KEY = "k_test"
 ANCHOR = Anchor(position=(1.0, 2.0, 3.0), normal=(0.0, 0.0, 1.0))
 LIVING_ROOM = RoomCreate(name="Living room", width_m=5.2, depth_m=4.1, height_m=2.6)
 
 
 @pytest.fixture
 def project(session: Session) -> Project:
-    return service.create_project(session, HOUSE, "Trim repair", "Harlan", "Sam")
+    return service.create_project(
+        session, HOUSE, "Trim repair", "Harlan", "Sam", EDIT_KEY
+    )
 
 
 def agreed(session: Session, project: Project) -> Project:
@@ -32,7 +34,7 @@ def line_titles(project: Project) -> list[tuple[int, str]]:
 def test_projects_at_one_address_share_the_building(
     session: Session, project: Project
 ) -> None:
-    other = service.create_project(session, HOUSE, "Gutters", "", "")
+    other = service.create_project(session, HOUSE, "Gutters", "", "", "k_other")
 
     assert other.building.id == project.building.id
 
@@ -89,7 +91,8 @@ def test_a_question_keeps_the_agreement(session: Session, project: Project) -> N
         session,
         project.id,
         project.lines[0].id,
-        QuestionCreate(author="customer", text="Is paint included?"),
+        "customer",
+        "Is paint included?",
     )
 
     assert asked.agreed_at is not None
@@ -153,7 +156,7 @@ def test_moving_a_line_to_another_space_unpins_it(
 def test_line_in_a_room_of_another_project_is_refused(
     session: Session, project: Project
 ) -> None:
-    other = service.create_project(session, HOUSE, "Gutters", "", "")
+    other = service.create_project(session, HOUSE, "Gutters", "", "", "k_other")
     foreign_room = service.add_room(session, other.id, LIVING_ROOM).rooms[0].id
 
     with pytest.raises(service.InvalidScope, match="not a room of this project"):
@@ -165,3 +168,13 @@ def test_line_in_a_room_of_another_project_is_refused(
 def test_missing_project_raises_not_found(session: Session) -> None:
     with pytest.raises(service.NotFound, match="p_nope00"):
         service.get_project(session, "p_nope00")
+
+
+def test_only_the_key_a_project_was_created_with_can_edit_it(
+    session: Session, project: Project
+) -> None:
+    assert service.can_edit(project, EDIT_KEY)
+    assert not service.can_edit(project, "k_other")
+    assert not service.can_edit(project, None)
+    with pytest.raises(service.EditNotAllowed, match="contractor's link"):
+        service.require_edit_key(session, project.id, None)

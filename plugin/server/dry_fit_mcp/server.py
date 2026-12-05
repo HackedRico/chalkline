@@ -32,7 +32,8 @@ def build_server(tools: DryFitTools) -> MCPServer:
         description=(
             "Create a Dry Fit project for a building address and a job title. "
             "Dry Fit looks the address up in public data and builds the 3D model. "
-            "Returns the project id, the address Dry Fit matched, and the contractor and customer links."
+            "Returns the project id, the edit key that later changes need, the address Dry Fit matched, "
+            "and the contractor and customer links."
         ),
         annotations=ADDS_DATA,
     )
@@ -42,6 +43,7 @@ def build_server(tools: DryFitTools) -> MCPServer:
         title="Add a scope line",
         description=(
             "Add one line of work to a project's scope. Use one call per distinct piece of work. "
+            "Pass the `edit_key` from `start_project`. "
             "Give a price in dollars only for `included` lines, and only a price the contractor stated. "
             "Returns the new line and the project's new included total."
         ),
@@ -62,7 +64,8 @@ def build_server(tools: DryFitTools) -> MCPServer:
         name="get_links",
         title="Get project links",
         description=(
-            "Get the contractor's workspace link and the customer's review link for a project. "
+            "Get the contractor's edit link and the customer's view-only link for a project. "
+            "Pass the `edit_key` from `start_project`. "
             "Give both to the contractor when the scope is set."
         ),
         annotations=READ_ONLY,

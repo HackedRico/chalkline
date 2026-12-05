@@ -3,7 +3,12 @@ import { z } from 'zod'
 const STORAGE_KEY = 'dryfit.recentJobs'
 const KEPT_JOBS = 6
 
-const jobSchema = z.object({ id: z.string(), title: z.string(), address: z.string() })
+const jobSchema = z.object({
+  id: z.string(),
+  editKey: z.string(),
+  title: z.string(),
+  address: z.string(),
+})
 const jobsSchema = z.array(jobSchema)
 
 export type RecentJob = z.infer<typeof jobSchema>

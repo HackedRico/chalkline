@@ -1,25 +1,22 @@
 import { useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router'
+import type { ProjectAccess } from './links.ts'
 import { rememberJob } from './recentJobs.ts'
-import type { Role } from './schemas.ts'
 import { useProject } from './useProject.ts'
 import { Workspace } from './Workspace.tsx'
 import './projects.css'
 
-function roleFrom(searchParams: URLSearchParams): Role {
-  return searchParams.get('as') === 'customer' ? 'customer' : 'contractor'
-}
-
-function LoadedProject({ projectId, role }: { projectId: string; role: Role }) {
-  const { project, failure, offline, apply, dismissFailure } = useProject(projectId)
+function LoadedProject({ projectId, editKey }: ProjectAccess) {
+  const { project, failure, offline, apply, dismissFailure } = useProject({ projectId, editKey })
   const title = project?.title
   const address = project?.building.address
+  const canEdit = project?.can_edit === true
 
   useEffect(() => {
-    if (role === 'contractor' && title !== undefined && address !== undefined) {
-      rememberJob({ id: projectId, title, address })
+    if (canEdit && editKey !== null && title !== undefined && address !== undefined) {
+      rememberJob({ id: projectId, editKey, title, address })
     }
-  }, [role, projectId, title, address])
+  }, [canEdit, projectId, editKey, title, address])
 
   if (project === null) {
     return (
@@ -48,7 +45,13 @@ function LoadedProject({ projectId, role }: { projectId: string; role: Role }) {
           No connection to Dry Fit right now. What you see may be out of date.
         </p>
       )}
-      <Workspace project={project} role={role} apply={apply} />
+      {failure === null && !offline && editKey !== null && !canEdit && (
+        <p className="failure" role="status">
+          This edit link is not complete, so you can view the scope but not change it. Copy the
+          whole link again.
+        </p>
+      )}
+      <Workspace project={project} editKey={editKey} apply={apply} />
     </>
   )
 }
@@ -64,5 +67,5 @@ export function ProjectsPage() {
       </main>
     )
   }
-  return <LoadedProject key={projectId} projectId={projectId} role={roleFrom(searchParams)} />
+  return <LoadedProject key={projectId} projectId={projectId} editKey={searchParams.get('key')} />
 }

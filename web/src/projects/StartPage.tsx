@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { messageOf } from '../shared/http.ts'
 import { displayAddress } from './address.ts'
 import { createProject } from './api.ts'
+import { contractorPath } from './links.ts'
 import { recentJobs } from './recentJobs.ts'
 import './projects.css'
 
@@ -29,7 +30,7 @@ export function StartPage() {
         contractor_name: contractorName.trim(),
         customer_name: customerName.trim(),
       })
-      await navigate(`/p/${project.id}`)
+      await navigate(contractorPath(project.id, project.edit_key))
     } catch (error) {
       setFailure(messageOf(error))
       setFinding(false)
@@ -108,7 +109,7 @@ export function StartPage() {
             <ul>
               {jobs.map((job) => (
                 <li key={job.id}>
-                  <a href={`/p/${job.id}`}>{job.title}</a>
+                  <a href={contractorPath(job.id, job.editKey)}>{job.title}</a>
                   <span>{displayAddress(job.address)}</span>
                 </li>
               ))}

@@ -6,6 +6,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ValidationError
 
 Status = Literal["included", "excluded", "done"]
+EDIT_KEY_HEADER = "X-Edit-Key"
+EDIT_KEY_ADVICE = (
+    "Dry Fit did not accept the edit key for this project. "
+    "Pass the `edit_key` that `start_project` returned, or copy it from the contractor link after `key=`."
+)
 
 
 class Line(BaseModel):
@@ -28,6 +33,11 @@ class Project(BaseModel):
     building: Building
     lines: list[Line]
     included_total_cents: int
+    can_edit: bool
+
+
+class CreatedProject(Project):
+    edit_key: str
 
 
 class ApiUnreachable(ToolError):
@@ -39,6 +49,10 @@ class ProjectNotFound(ToolError):
 
 
 class RequestRejected(ToolError):
+    pass
+
+
+class EditKeyRejected(ToolError):
     pass
 
 
@@ -73,33 +87,36 @@ class DryFitApi:
 
     def create_project(
         self, address: str, title: str, contractor_name: str, customer_name: str
-    ) -> Project:
-        return self._send(
+    ) -> CreatedProject:
+        response = self._send(
             "POST",
             "/api/projects",
-            {
+            body={
                 "address": address,
                 "title": title,
                 "contractor_name": contractor_name,
                 "customer_name": customer_name,
             },
         )
+        return _parsed(CreatedProject, response)
 
-    def get_project(self, project_id: str) -> Project:
-        return self._send("GET", project_path(project_id))
+    def get_project(self, project_id: str, edit_key: str | None = None) -> Project:
+        response = self._send("GET", project_path(project_id), edit_key=edit_key)
+        return _parsed(Project, response)
 
     def add_line(
         self,
         project_id: str,
+        edit_key: str,
         title: str,
         status: Status,
         price_cents: int | None,
         reason: str,
     ) -> Project:
-        return self._send(
+        response = self._send(
             "POST",
             f"{project_path(project_id)}/lines",
-            {
+            body={
                 "title": title,
                 "reason": reason,
                 "status": status,
@@ -107,13 +124,20 @@ class DryFitApi:
                 "space": "exterior",
                 "anchor": None,
             },
+            edit_key=edit_key,
         )
+        return _parsed(Project, response)
 
     def _send(
-        self, method: str, path: str, body: dict[str, Any] | None = None
-    ) -> Project:
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        edit_key: str | None = None,
+    ) -> httpx.Response:
+        headers = {} if edit_key is None else {EDIT_KEY_HEADER: edit_key}
         try:
-            response = self._http.request(method, path, json=body)
+            response = self._http.request(method, path, json=body, headers=headers)
         except httpx.TransportError as exc:
             raise ApiUnreachable(
                 f"The Dry Fit API is not running at {self._http.base_url}. "
@@ -124,6 +148,8 @@ class DryFitApi:
                 f"{error_detail(response)}. Check the project id, "
                 "or call `start_project` to make a new project."
             )
+        if response.status_code == 403:
+            raise EditKeyRejected(EDIT_KEY_ADVICE)
         if response.status_code == 422:
             raise RequestRejected(
                 f"Dry Fit rejected the request: {error_detail(response)}."
@@ -133,10 +159,14 @@ class DryFitApi:
                 f"The Dry Fit API answered {response.status_code}: "
                 f"{error_detail(response)}. Check the API log and retry."
             )
-        try:
-            return Project.model_validate_json(response.content)
-        except ValidationError as exc:
-            raise UnexpectedResponse(
-                "The Dry Fit API sent a project this plugin cannot read. "
-                "Check that `DRYFIT_API_URL` points at the Dry Fit API."
-            ) from exc
+        return response
+
+
+def _parsed[P: Project](shape: type[P], response: httpx.Response) -> P:
+    try:
+        return shape.model_validate_json(response.content)
+    except ValidationError as exc:
+        raise UnexpectedResponse(
+            "The Dry Fit API sent a project this plugin cannot read. "
+            "Check that `DRYFIT_API_URL` points at the Dry Fit API."
+        ) from exc

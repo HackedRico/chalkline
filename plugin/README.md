@@ -43,8 +43,10 @@ codex exec "Start a job at 7400 Baltimore Ave, College Park for trim repair. Rep
 
 Codex starts the project, adds four lines, and replies with a $1,200.00 included total and two links:
 
-- `http://localhost:5173/p/<id>` for the contractor, to pin each line on the model.
-- `http://localhost:5173/p/<id>?as=customer` for the customer.
+- `http://localhost:5173/p/<id>?key=<edit key>` for the contractor, to pin each line on the model. This link can change the scope.
+- `http://localhost:5173/p/<id>` for the customer. This link can view, ask and agree.
+
+`start_project` returns the edit key. `add_scope_line` and `get_links` need it, and the API answers 403 without it.
 
 In the interactive CLI, run `codex` and type the same request. Codex lists the skill as `dry-fit:scope-a-job`. To call it by name, start the message with `$dry-fit:scope-a-job`.
 

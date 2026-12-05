@@ -1,16 +1,21 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { sampleProject } from './sampleProject.ts'
 import { StartPage } from './StartPage.tsx'
+
+function OpenedLink() {
+  const { pathname, search } = useLocation()
+  return <p>{`Opened ${pathname}${search}`}</p>
+}
 
 function openStartPage() {
   render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
         <Route path="/" element={<StartPage />} />
-        <Route path="/p/:projectId" element={<p>The project workspace</p>} />
+        <Route path="/p/:projectId" element={<OpenedLink />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -31,16 +36,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('an address and a job title open the new project', async () => {
+test('an address and a job title open the new project on its edit link', async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue(new Response(JSON.stringify(sampleProject()), { status: 201 })),
+    vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ ...sampleProject(), edit_key: 'k_1' }), { status: 201 }),
+      ),
   )
   openStartPage()
 
   await fillAndSubmit()
 
-  expect(await screen.findByText('The project workspace')).toBeDefined()
+  expect(await screen.findByText('Opened /p/p_1?key=k_1')).toBeDefined()
 })
 
 test('an address no source can match shows what to check', async () => {
@@ -60,11 +69,13 @@ test('an address no source can match shows what to check', async () => {
 test('lists the jobs this browser opened before', () => {
   window.localStorage.setItem(
     'dryfit.recentJobs',
-    JSON.stringify([{ id: 'p_9', title: 'Kitchen remodel', address: '12 MAIN ST, LAUREL, MD, 20707' }]),
+    JSON.stringify([
+      { id: 'p_9', editKey: 'k_9', title: 'Kitchen remodel', address: '12 MAIN ST, LAUREL, MD, 20707' },
+    ]),
   )
 
   openStartPage()
 
-  expect(screen.getByRole('link', { name: 'Kitchen remodel' }).getAttribute('href')).toBe('/p/p_9')
+  expect(screen.getByRole('link', { name: 'Kitchen remodel' }).getAttribute('href')).toBe('/p/p_9?key=k_9')
   expect(screen.getByText('12 Main St, Laurel, MD 20707')).toBeDefined()
 })

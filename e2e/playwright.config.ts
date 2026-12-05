@@ -5,7 +5,7 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:5173' },
   webServer: [
     {
-      command: 'uv run fastapi dev app/main.py',
+      command: 'rm -f e2e.db && uv run fastapi dev app/main.py',
       cwd: '../api',
       env: {
         DATABASE_URL: 'sqlite:///./e2e.db',

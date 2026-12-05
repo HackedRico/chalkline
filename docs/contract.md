@@ -86,7 +86,8 @@ Routes:
       ]
     }
   ],
-  "included_total_cents": 45000
+  "included_total_cents": 45000,
+  "can_edit": false
 }
 ```
 
@@ -97,17 +98,22 @@ Routes:
 - `position` starts at 1 and follows creation order. The web app shows a line's number in the grouped list instead.
 - `included_total_cents` is the sum of `price_cents` over `included` lines.
 - `author` is `customer` or `contractor`.
+- `can_edit` is true when the request carries the project's edit key.
+
+### Edit key
+
+Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line or a room needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, asking and agreeing need no key.
 
 Routes:
 
-- `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 as above.
+- `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 as above.
 - `GET /api/projects/{id}`
 - `POST /api/projects/{id}/rooms` with `{"name", "width_m", "depth_m", "height_m"}` returns 201 and the Project.
 - `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor.
 - `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` may be null.
 - `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project.
 - `DELETE /api/projects/{id}/lines/{line_id}` returns the Project.
-- `POST /api/projects/{id}/lines/{line_id}/questions` with `{"author", "text"}` returns 201 and the Project.
+- `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
 - `POST /api/projects/{id}/agreement` sets `agreed_at` to now and returns the Project.
 
 Every route that adds, changes or removes a line or a room sets `agreed_at` back to null. A question does not.
@@ -163,8 +169,10 @@ export const PIN_COLORS: Record<PinStatus, string>
 ### Pages, owned by `projects`
 
 - `/` asks for an address and a job title, creates the project and goes to `/p/{id}`.
-- `/p/{id}` is the contractor's workspace.
-- `/p/{id}?as=customer` is the customer's view of the same project.
+- `/p/{id}?key={edit_key}` is the contractor's workspace.
+- `/p/{id}` is the customer's view of the same project. It can ask and agree, and cannot change the scope.
+
+The page shows the contractor's workspace when the API answers `can_edit: true`, so a link with a wrong key opens the customer's view.
 
 The 3D model is the main thing on both pages. It fills the window, and the scope list, the totals and the line details sit around it without covering the building.
 

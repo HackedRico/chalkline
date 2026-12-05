@@ -8,7 +8,7 @@ test('a contractor scopes a job on the model and the customer agrees to it', asy
   await page.getByLabel('What is the job?').fill('Trim and porch repair')
   await page.getByRole('button', { name: 'Build the model' }).click()
 
-  await expect(page).toHaveURL(/\/p\/p_/)
+  await expect(page).toHaveURL(/\/p\/p_\w+\?key=k_/)
   const model = page.locator('canvas')
   await expect(model).toBeVisible()
 
@@ -22,7 +22,7 @@ test('a contractor scopes a job on the model and the customer agrees to it', asy
   const pin = page.getByRole('button', { name: 'Line 1, In the price: Replace the corner trim' })
   await expect(pin).toBeVisible()
 
-  await page.goto(`${new URL(page.url()).pathname}?as=customer`)
+  await page.goto(new URL(page.url()).pathname)
   await expect(pin).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add a line' })).toHaveCount(0)
 

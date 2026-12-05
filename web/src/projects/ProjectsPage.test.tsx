@@ -41,6 +41,18 @@ function sentBody(fetchMock: ReturnType<typeof vi.fn>, call: number): unknown {
   return typeof init.body === 'string' ? JSON.parse(init.body) : undefined
 }
 
+function sentEditKey(fetchMock: ReturnType<typeof vi.fn>, call: number): unknown {
+  const init: unknown = fetchMock.mock.calls[call]?.[1]
+  if (typeof init !== 'object' || init === null || !('headers' in init)) return undefined
+  const headers: unknown = init.headers
+  if (typeof headers !== 'object' || headers === null || !('X-Edit-Key' in headers)) return undefined
+  return headers['X-Edit-Key']
+}
+
+function customerView(changes: Parameters<typeof sampleProject>[0] = {}) {
+  return sampleProject({ can_edit: false, ...changes })
+}
+
 function openProject(url: string) {
   render(
     <MemoryRouter initialEntries={[url]}>
@@ -77,7 +89,7 @@ test('shows each line under its status, with the price the included lines add up
     }),
   )
 
-  openProject('/p/p_1')
+  openProject('/p/p_1?key=k_1')
 
   expect(await screen.findByRole('heading', { name: /In the price/ })).toBeDefined()
   expect(screen.getByRole('heading', { name: /Not in the price/ })).toBeDefined()
@@ -97,7 +109,7 @@ test('numbers lines in the order the list shows them, on the list and on the mod
     }),
   )
 
-  openProject('/p/p_1')
+  openProject('/p/p_1?key=k_1')
 
   expect(
     await screen.findByRole('button', { name: 'Pin: Line 1, In the price: New corner trim' }),
@@ -112,7 +124,7 @@ test('a new line is pinned where the contractor clicks the model', async () => {
     sampleProject({ lines: [unpinned] }),
     sampleProject(),
   )
-  openProject('/p/p_1')
+  openProject('/p/p_1?key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
   await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
@@ -128,11 +140,12 @@ test('a new line is pinned where the contractor clicks the model', async () => {
     space: 'exterior',
   })
   expect(sentBody(fetchMock, 2)).toEqual({ anchor: CLICKED_SPOT, space: 'exterior' })
+  expect(sentEditKey(fetchMock, 1)).toBe('k_1')
 })
 
 test('clicking a pin shows that line and its reason', async () => {
-  apiResponds(sampleProject())
-  openProject('/p/p_1?as=customer')
+  apiResponds(customerView())
+  openProject('/p/p_1')
 
   await userEvent.click(await screen.findByRole('button', { name: /^Pin: Line 1/ }))
 
@@ -145,7 +158,7 @@ test('a line that failed to save keeps what the contractor typed', async () => {
   fetchMock.mockResolvedValueOnce(
     new Response(JSON.stringify({ detail: 'The server is busy.' }), { status: 503 }),
   )
-  openProject('/p/p_1')
+  openProject('/p/p_1?key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
   await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
@@ -160,7 +173,7 @@ test('a line that failed to save keeps what the contractor typed', async () => {
 
 test('removing a line asks first', async () => {
   const fetchMock = apiResponds(sampleProject(), sampleProject({ lines: [], included_total_cents: 0 }))
-  openProject('/p/p_1')
+  openProject('/p/p_1?key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
@@ -180,7 +193,7 @@ test('tells the contractor when a customer question is waiting', async () => {
   })
   apiResponds(sampleProject({ lines: [asked] }))
 
-  openProject('/p/p_1')
+  openProject('/p/p_1?key=k_1')
 
   expect(await screen.findByText(/1 question is waiting for your answer/)).toBeDefined()
   expect(screen.getByText('Question waiting')).toBeDefined()
@@ -188,10 +201,10 @@ test('tells the contractor when a customer question is waiting', async () => {
 
 test('the customer agrees to the scope', async () => {
   const fetchMock = apiResponds(
-    sampleProject(),
-    sampleProject({ agreed_at: '2026-12-05T22:00:00Z' }),
+    customerView(),
+    customerView({ agreed_at: '2026-12-05T22:00:00Z' }),
   )
-  openProject('/p/p_1?as=customer')
+  openProject('/p/p_1')
 
   await userEvent.click(
     await screen.findByRole('button', { name: 'Agree to this work and price' }),
@@ -207,8 +220,8 @@ test('the customer agrees to the scope', async () => {
 })
 
 test('the customer cannot change the scope', async () => {
-  apiResponds(sampleProject())
-  openProject('/p/p_1?as=customer')
+  apiResponds(customerView())
+  openProject('/p/p_1')
 
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
 
@@ -216,6 +229,24 @@ test('the customer cannot change the scope', async () => {
   expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Add a room' })).toBeNull()
   expect(screen.queryByRole('link', { name: /contractor/ })).toBeNull()
+})
+
+test('a link without the edit key sends none', async () => {
+  const fetchMock = apiResponds(customerView())
+
+  openProject('/p/p_1')
+
+  expect(await screen.findByRole('button', { name: 'Agree to this work and price' })).toBeDefined()
+  expect(sentEditKey(fetchMock, 0)).toBeUndefined()
+})
+
+test('a link whose edit key the API does not accept opens view only and says so', async () => {
+  apiResponds(customerView())
+
+  openProject('/p/p_1?key=k_cut_short')
+
+  expect((await screen.findByRole('status')).textContent).toContain('This edit link is not complete')
+  expect(screen.queryByRole('button', { name: 'Add a line' })).toBeNull()
 })
 
 test('says so when the project cannot be opened', async () => {
