@@ -1,0 +1,265 @@
+.sv {
+  --sv-ground: #f3f4f1;
+  --sv-ink: #17201c;
+  --sv-soft-ink: #55605a;
+  --sv-rule: #c9cec8;
+  --sv-blue: #1b5fc1;
+  --sv-tape: #f5c518;
+  --sv-dock-height: 112px;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--sv-ground);
+  font-family: Barlow, system-ui, sans-serif;
+  color: var(--sv-ink);
+  touch-action: none;
+}
+
+.sv-canvas {
+  position: absolute !important;
+  inset: 0;
+}
+
+.sv[data-placing] .sv-canvas {
+  cursor: crosshair;
+}
+
+.sv-dock {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+}
+
+.sv-views {
+  display: flex;
+  background: rgb(243 244 241 / 0.92);
+  border: 2px solid var(--sv-ink);
+  pointer-events: auto;
+}
+
+.sv-view {
+  appearance: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-left: 2px solid var(--sv-ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--sv-ink);
+  font: 600 15px/1 'Barlow Semi Condensed', Barlow, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.sv-view:first-child {
+  border-left: 0;
+}
+
+.sv-view:hover {
+  background: var(--sv-ink);
+  color: var(--sv-ground);
+}
+
+.sv-view:focus-visible {
+  outline: 3px solid var(--sv-tape);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+
+.sv-hint {
+  margin: 0;
+  padding: 6px 10px;
+  background: rgb(243 244 241 / 0.88);
+  color: var(--sv-soft-ink);
+  font: 500 13px/1.3 Barlow, system-ui, sans-serif;
+  transition: opacity 600ms ease;
+}
+
+.sv-hint[data-faded] {
+  opacity: 0;
+}
+
+.sv[data-placing] .sv-hint {
+  background: var(--sv-tape);
+  color: var(--sv-ink);
+  font-weight: 600;
+}
+
+.sv-pins {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sv-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+}
+
+.sv-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: var(--sv-blue);
+  color: #ffffff;
+  font: 700 14px/1 'Barlow Semi Condensed', Barlow, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 2px rgb(23 32 28 / 0.35), 0 4px 10px rgb(23 32 28 / 0.25);
+  cursor: pointer;
+  transition: width 160ms ease, height 160ms ease, font-size 160ms ease, opacity 200ms ease, box-shadow 160ms ease;
+  user-select: none;
+}
+
+.sv-pin::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.sv-pin[data-status='done'] {
+  background: var(--sv-ink);
+}
+
+.sv-pin[data-status='excluded'] {
+  background: #ffffff;
+  border: 2px dashed var(--sv-ink);
+  color: var(--sv-ink);
+}
+
+.sv-marker[data-facing='away'] .sv-pin {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.sv-marker[data-hot] .sv-pin {
+  width: 38px;
+  height: 38px;
+  font-size: 17px;
+  opacity: 1;
+  box-shadow: 0 0 0 3px var(--sv-tape), 0 6px 16px rgb(23 32 28 / 0.35);
+}
+
+.sv-marker[data-selected] .sv-pin {
+  width: 44px;
+  height: 44px;
+  font-size: 19px;
+  opacity: 1;
+  box-shadow: 0 0 0 3px var(--sv-tape), 0 6px 16px rgb(23 32 28 / 0.35);
+}
+
+.sv-pin:focus-visible {
+  outline: 3px solid var(--sv-tape);
+  outline-offset: 3px;
+}
+
+.sv-callout {
+  position: absolute;
+  top: 0;
+  left: 30px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 260px;
+  padding: 7px 10px;
+  background: #ffffff;
+  border: 2px solid var(--sv-ink);
+  color: var(--sv-ink);
+  font-family: Barlow, system-ui, sans-serif;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgb(23 32 28 / 0.2);
+}
+
+.sv-marker[data-flip='left'] .sv-callout {
+  left: auto;
+  right: 30px;
+}
+
+.sv-callout-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.sv-callout-price {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.sv[data-placing] .sv-pin:not(.sv-pin--ghost) {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.sv-pin--ghost {
+  pointer-events: none;
+  background: rgb(27 95 193 / 0.85);
+  border-style: dashed;
+  font-size: 20px;
+  cursor: crosshair;
+}
+
+.sv-attribution {
+  font: 500 11px/1.3 Barlow, system-ui, sans-serif !important;
+  color: var(--sv-soft-ink) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-pin,
+  .sv-hint {
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .sv {
+    --sv-dock-height: 0px;
+  }
+
+  .sv-dock {
+    display: none;
+  }
+}

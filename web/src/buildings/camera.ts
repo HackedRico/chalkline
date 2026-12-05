@@ -1,0 +1,125 @@
+import type { Point2 } from './footprint.ts'
+import type { Vec3 } from './schemas.ts'
+
+export type ViewName = 'front' | 'back' | 'left' | 'right' | 'top'
+
+export type CameraPose = { position: Vec3; target: Vec3 }
+
+export type Bounds = { center: Vec3; size: Vec3 }
+
+export const VIEW_NAMES: readonly ViewName[] = ['front', 'back', 'left', 'right', 'top']
+
+const DEGREE = Math.PI / 180
+const SIDE_VIEW_ELEVATION = 16 * DEGREE
+const TOP_VIEW_ELEVATION = 88 * DEGREE
+const THREE_QUARTER_TURN = 28 * DEGREE
+const FIT_MARGIN = 0.92
+const MIN_PIN_ELEVATION = 22 * DEGREE
+const MAX_PIN_ELEVATION = 42 * DEGREE
+const MIN_EXTERIOR_PIN_DISTANCE_M = 16
+const EXTERIOR_PIN_FIT_SHARE = 0.6
+const ROOM_PIN_FIT_SHARE = 0.75
+const PIN_AIM_PULL = 0.25
+
+const VIEW_AZIMUTHS: Record<ViewName, number> = {
+  front: 0,
+  right: 90 * DEGREE,
+  back: 180 * DEGREE,
+  left: 270 * DEGREE,
+  top: 0,
+}
+
+export function boundingRadius(bounds: Bounds): number {
+  const [x, y, z] = bounds.size
+  return Math.hypot(x, y, z) / 2
+}
+
+export function fitDistance(bounds: Bounds, fovDegrees: number, aspect: number): number {
+  const halfVertical = (fovDegrees * DEGREE) / 2
+  const halfHorizontal = Math.atan(Math.tan(halfVertical) * aspect)
+  const limitingHalfAngle = Math.min(halfVertical, halfHorizontal)
+  return (boundingRadius(bounds) / Math.sin(limitingHalfAngle)) * FIT_MARGIN
+}
+
+export function viewPose(input: { view: ViewName; bounds: Bounds; fovDegrees: number; aspect: number }): CameraPose {
+  const { view, bounds, fovDegrees, aspect } = input
+  const distance = fitDistance(bounds, fovDegrees, aspect)
+  const target: Vec3 = [bounds.center[0], bounds.size[1] * 0.4, bounds.center[2]]
+  const elevation = view === 'top' ? TOP_VIEW_ELEVATION : SIDE_VIEW_ELEVATION
+  const azimuth = VIEW_AZIMUTHS[view] + (view === 'top' ? 0 : THREE_QUARTER_TURN)
+  return { position: orbitPoint(target, azimuth, elevation, distance), target }
+}
+
+function orbitPoint(target: Vec3, azimuth: number, elevation: number, distance: number): Vec3 {
+  const horizontal = Math.cos(elevation) * distance
+  return [
+    target[0] + Math.sin(azimuth) * horizontal,
+    target[1] + Math.sin(elevation) * distance,
+    target[2] + Math.cos(azimuth) * horizontal,
+  ]
+}
+
+export function poseFacingPin(input: {
+  position: Vec3
+  normal: Vec3
+  distance: number
+  fallbackHeading: Point2
+}): CameraPose {
+  const { position, normal, distance, fallbackHeading } = input
+  const horizontalLength = Math.hypot(normal[0], normal[2])
+  const heading: Point2 =
+    horizontalLength >= 0.3 ? [normal[0] / horizontalLength, normal[2] / horizontalLength] : fallbackHeading
+  const elevation = clamp(Math.asin(clamp(normal[1], -1, 1)), MIN_PIN_ELEVATION, MAX_PIN_ELEVATION)
+  const horizontal = Math.cos(elevation) * distance
+  return {
+    position: [
+      position[0] + heading[0] * horizontal,
+      Math.max(position[1] + Math.sin(elevation) * distance, 0.6),
+      position[2] + heading[1] * horizontal,
+    ],
+    target: position,
+  }
+}
+
+export function poseForPin(input: {
+  pin: { position: Vec3; normal: Vec3 }
+  bounds: Bounds
+  isRoom: boolean
+  fovDegrees: number
+  aspect: number
+  fallbackHeading: Point2
+}): CameraPose {
+  const { pin, bounds, isRoom, fovDegrees, aspect, fallbackHeading } = input
+  const fit = fitDistance(bounds, fovDegrees, aspect)
+  const distance = isRoom ? fit * ROOM_PIN_FIT_SHARE : Math.max(MIN_EXTERIOR_PIN_DISTANCE_M, fit * EXTERIOR_PIN_FIT_SHARE)
+  const aim: Vec3 = [
+    pin.position[0] + (bounds.center[0] - pin.position[0]) * PIN_AIM_PULL,
+    pin.position[1] + (bounds.center[1] - pin.position[1]) * PIN_AIM_PULL,
+    pin.position[2] + (bounds.center[2] - pin.position[2]) * PIN_AIM_PULL,
+  ]
+  return poseFacingPin({ position: aim, normal: pin.normal, distance, fallbackHeading })
+}
+
+export function headingFrom(from: Vec3, to: Vec3): Point2 {
+  const dx = from[0] - to[0]
+  const dz = from[2] - to[2]
+  const length = Math.hypot(dx, dz)
+  return length < 1e-6 ? [0, 1] : [dx / length, dz / length]
+}
+
+export function blocksView(input: { eye: Vec3; focus: Vec3; center: Vec3; radius: number }): boolean {
+  const { eye, focus, center, radius } = input
+  const sight: Vec3 = [focus[0] - eye[0], focus[1] - eye[1], focus[2] - eye[2]]
+  const toCenter: Vec3 = [center[0] - eye[0], center[1] - eye[1], center[2] - eye[2]]
+  const sightLengthSquared = sight[0] ** 2 + sight[1] ** 2 + sight[2] ** 2
+  const along = (sight[0] * toCenter[0] + sight[1] * toCenter[1] + sight[2] * toCenter[2]) / sightLengthSquared
+  if (along <= 0 || along >= 1) {
+    return false
+  }
+  const closest: Vec3 = [eye[0] + sight[0] * along, eye[1] + sight[1] * along, eye[2] + sight[2] * along]
+  return Math.hypot(center[0] - closest[0], center[1] - closest[1], center[2] - closest[2]) < radius
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
+}

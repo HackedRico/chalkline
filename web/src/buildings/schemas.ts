@@ -1,0 +1,39 @@
+import { z } from 'zod'
+
+const sourceSchema = z.object({
+  name: z.string(),
+  url: z.string().nullable(),
+  license: z.string().nullable(),
+  used_for: z.string(),
+})
+
+export const buildingSchema = z.object({
+  id: z.string(),
+  address: z.string(),
+  lat: z.number(),
+  lon: z.number(),
+  footprint: z.array(z.tuple([z.number(), z.number()])).min(3),
+  levels: z.number().int().min(1),
+  height_m: z.number().positive(),
+  roof_shape: z.enum(['gable', 'hip', 'flat']),
+  year_built: z.number().int().nullable(),
+  living_area_sqft: z.number().nullable(),
+  sources: z.array(sourceSchema),
+})
+
+export type Vec3 = [number, number, number]
+export type Building = z.infer<typeof buildingSchema>
+export type Room = { id: string; name: string; width_m: number; depth_m: number; height_m: number }
+export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
+export type PinStatus = 'included' | 'excluded' | 'done'
+export type Pin = {
+  id: string
+  label: string
+  status: PinStatus
+  position: Vec3
+  normal: Vec3
+  title: string
+  price: string | null
+  description: string
+}
+export type Placement = { position: Vec3; normal: Vec3 }

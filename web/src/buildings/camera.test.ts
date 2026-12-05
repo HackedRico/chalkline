@@ -1,0 +1,123 @@
+import { expect, test } from 'vitest'
+import { blocksView, fitDistance, headingFrom, poseFacingPin, poseForPin, viewPose, type Bounds } from './camera.ts'
+import type { Vec3 } from './schemas.ts'
+
+const house: Bounds = { center: [0, 4, 0], size: [13, 9, 9] }
+
+function distance(a: Vec3, b: Vec3): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+}
+
+test('each named view looks from its own side of the building', () => {
+  const pose = (view: 'front' | 'back' | 'left' | 'right') =>
+    viewPose({ view, bounds: house, fovDegrees: 35, aspect: 1.6 }).position
+
+  expect(pose('front')[2]).toBeGreaterThan(0)
+  expect(pose('back')[2]).toBeLessThan(0)
+  expect(pose('left')[0]).toBeLessThan(0)
+  expect(pose('right')[0]).toBeGreaterThan(0)
+})
+
+test('the top view looks down from above the building', () => {
+  const { position, target } = viewPose({ view: 'top', bounds: house, fovDegrees: 35, aspect: 1.6 })
+
+  expect(position[1] - target[1]).toBeGreaterThan(0.99 * distance(position, target))
+})
+
+test('a view stands far enough back to keep every corner of the building in frame', () => {
+  const { position, target } = viewPose({ view: 'front', bounds: house, fovDegrees: 35, aspect: 1.6 })
+  const look = unit(subtract(target, position))
+  const corners = [-1, 1].flatMap((sx) =>
+    [0, 1].flatMap((sy) =>
+      [-1, 1].map((sz): Vec3 => [house.center[0] + (sx * house.size[0]) / 2, sy * house.size[1], house.center[2] + (sz * house.size[2]) / 2]),
+    ),
+  )
+
+  const right = unit(cross(look, [0, 1, 0]))
+  const up = cross(right, look)
+  const tanHalfVertical = Math.tan((35 / 2) * (Math.PI / 180))
+
+  for (const corner of corners) {
+    const toCorner = subtract(corner, position)
+    const depth = dotProduct(toCorner, look)
+    expect(Math.abs(dotProduct(toCorner, up) / depth)).toBeLessThanOrEqual(tanHalfVertical)
+    expect(Math.abs(dotProduct(toCorner, right) / depth)).toBeLessThanOrEqual(tanHalfVertical * 1.6)
+  }
+})
+
+function dotProduct(a: Vec3, b: Vec3): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+function subtract(a: Vec3, b: Vec3): Vec3 {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+function unit(vector: Vec3): Vec3 {
+  const length = Math.hypot(...vector)
+  return [vector[0] / length, vector[1] / length, vector[2] / length]
+}
+
+test('a narrow viewport stands further back than a wide one', () => {
+  const wide = viewPose({ view: 'front', bounds: house, fovDegrees: 35, aspect: 2 })
+  const narrow = viewPose({ view: 'front', bounds: house, fovDegrees: 35, aspect: 0.5 })
+
+  expect(distance(narrow.position, narrow.target)).toBeGreaterThan(distance(wide.position, wide.target))
+})
+
+test('flying to a wall pin faces the wall from outside and a little above', () => {
+  const pose = poseFacingPin({ position: [-6.1, 3, 0], normal: [-1, 0, 0], distance: 8, fallbackHeading: [0, 1] })
+
+  expect(pose.target).toEqual([-6.1, 3, 0])
+  expect(pose.position[0]).toBeLessThan(-12)
+  expect(pose.position[1]).toBeGreaterThan(3)
+  expect(distance(pose.position, pose.target)).toBeCloseTo(8)
+})
+
+test('flying to a floor or ceiling pin keeps the heading the viewer already had', () => {
+  const floor = poseFacingPin({ position: [0, 0, 0], normal: [0, 1, 0], distance: 4, fallbackHeading: [1, 0] })
+  const ceiling = poseFacingPin({ position: [0, 2.6, 0], normal: [0, -1, 0], distance: 4, fallbackHeading: [0, 1] })
+
+  expect(floor.position[0]).toBeGreaterThan(0)
+  expect(floor.position[1]).toBeGreaterThan(2)
+  expect(ceiling.position[2]).toBeGreaterThan(0)
+  expect(ceiling.position[1]).toBeGreaterThan(2.6)
+})
+
+test('a selected outside pin is framed from its own side with most of the building in view', () => {
+  const fit = fitDistance(house, 35, 1.6)
+  const pin: { position: Vec3; normal: Vec3 } = { position: [-6.5, 3, 0], normal: [-1, 0, 0] }
+  const pose = poseForPin({ pin, bounds: house, isRoom: false, fovDegrees: 35, aspect: 1.6, fallbackHeading: [0, 1] })
+
+  expect(pose.position[0]).toBeLessThan(-6.5)
+  expect(distance(pose.position, pose.target)).toBeGreaterThanOrEqual(Math.max(16, 0.6 * fit) - 1e-6)
+  expect(pose.target[0]).toBeCloseTo(-6.5 * 0.75)
+  expect(pose.position[1] - pose.target[1]).toBeGreaterThanOrEqual(Math.sin((22 * Math.PI) / 180) * distance(pose.position, pose.target) - 1e-6)
+})
+
+test('a selected room pin stands back three quarters of the way that fits the room', () => {
+  const room: Bounds = { center: [0, 1.3, 0], size: [5.5, 2.6, 4.4] }
+  const pin: { position: Vec3; normal: Vec3 } = { position: [0, 1.3, -2.2], normal: [0, 0, 1] }
+  const pose = poseForPin({ pin, bounds: room, isRoom: true, fovDegrees: 35, aspect: 1.6, fallbackHeading: [0, 1] })
+
+  expect(pose.position[2]).toBeGreaterThan(0)
+  expect(distance(pose.position, pose.target)).toBeCloseTo(0.75 * fitDistance(room, 35, 1.6))
+})
+
+test('a tree between the eye and the building blocks the view and one beside or behind it does not', () => {
+  const eye: Vec3 = [0, 2, 30]
+  const focus: Vec3 = [0, 2, 0]
+
+  expect(blocksView({ eye, focus, center: [1, 3, 15], radius: 2.5 })).toBe(true)
+  expect(blocksView({ eye, focus, center: [8, 3, 15], radius: 2.5 })).toBe(false)
+  expect(blocksView({ eye, focus, center: [0, 3, -10], radius: 2.5 })).toBe(false)
+})
+
+test('the heading points from the target toward the camera on the ground plane', () => {
+  expect(headingFrom([10, 5, 0], [0, 0, 0])).toEqual([1, 0])
+  expect(headingFrom([0, 9, 0], [0, 0, 0])).toEqual([0, 1])
+})

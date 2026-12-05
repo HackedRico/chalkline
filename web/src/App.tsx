@@ -1,7 +1,7 @@
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router'
-import { NotesPage } from './notes/index.ts'
+import { BuildingsPage } from './buildings/index.ts'
 
-const pages = [{ path: '/notes', label: 'Notes', element: <NotesPage /> }]
+const pages = [{ path: '/buildings', label: 'Buildings', element: <BuildingsPage /> }]
 
 function App() {
   return (

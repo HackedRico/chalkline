@@ -1,0 +1,103 @@
+.bp {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: #f3f4f1;
+  color: #17201c;
+  font-family: Barlow, system-ui, sans-serif;
+  text-align: left;
+  color-scheme: light;
+}
+
+.bp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 10px 16px;
+  border-bottom: 2px solid #17201c;
+}
+
+.bp-title {
+  margin: 0 auto 0 0;
+  font: 600 20px/1 'Barlow Semi Condensed', Barlow, system-ui, sans-serif;
+  letter-spacing: 0;
+  color: #17201c;
+}
+
+.bp-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #55605a;
+}
+
+.bp-bar select,
+.bp-bar button {
+  appearance: none;
+  border: 2px solid #17201c;
+  border-radius: 0;
+  background: #ffffff;
+  color: #17201c;
+  font: 600 14px/1 Barlow, system-ui, sans-serif;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.bp-toggle {
+  display: flex;
+}
+
+.bp-toggle button + button {
+  border-left: 0;
+}
+
+.bp-bar button[aria-pressed='true'] {
+  background: #17201c;
+  color: #f3f4f1;
+}
+
+.bp-bar .bp-place[aria-pressed='true'] {
+  background: #f5c518;
+  color: #17201c;
+}
+
+.bp-bar select:focus-visible,
+.bp-bar button:focus-visible {
+  outline: 3px solid #f5c518;
+  outline-offset: 2px;
+}
+
+.bp-stage {
+  position: relative;
+  min-height: 0;
+}
+
+.bp-readout {
+  position: absolute;
+  top: 70px;
+  left: 16px;
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 2px solid #17201c;
+  background: rgb(243 244 241 / 0.92);
+  font-size: 13px;
+}
+
+.bp-readout p {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+
+.bp-readout span {
+  min-width: 96px;
+  color: #55605a;
+}
+
+.bp-readout code {
+  font: 500 12px/1.4 ui-monospace, Menlo, monospace;
+}
