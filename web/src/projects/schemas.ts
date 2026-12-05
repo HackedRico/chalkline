@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { buildingSchema } from '../buildings/index.ts'
+import { PLACES, buildingSchema } from '../buildings/index.ts'
 
 const vec3Schema = z.tuple([z.number(), z.number(), z.number()])
 
@@ -31,6 +31,7 @@ const lineSchema = z.object({
   price_cents: z.number().nullable(),
   space: z.string(),
   anchor: anchorSchema.nullable(),
+  place: z.enum(PLACES).nullable(),
   questions: z.array(questionSchema),
 })
 

@@ -103,6 +103,40 @@ def test_add_scope_line_keeps_excluded_and_done_lines_out_of_the_total(
     assert added.included_total == "$900.00"
 
 
+def test_add_scope_line_pins_the_line_to_the_place_the_contractor_named(
+    tools: DryFitTools, fake_api: FakeDryFitApi, project_id: str, edit_key: str
+) -> None:
+    added = tools.add_scope_line(
+        project_id,
+        edit_key,
+        "Replace the front left corner board",
+        "included",
+        450,
+        place="front_left_corner",
+    )
+
+    sent = fake_api.projects[project_id]["lines"][0]
+    assert (sent["place"], sent["space"], sent["anchor"]) == (
+        "front_left_corner",
+        "exterior",
+        None,
+    )
+    assert added.line.place == "front_left_corner"
+
+
+def test_a_line_with_no_named_place_is_left_for_the_contractor_to_pin(
+    tools: DryFitTools, fake_api: FakeDryFitApi, project_id: str, edit_key: str
+) -> None:
+    tools.add_scope_line(
+        project_id, edit_key, "Flash the chimney", "included", 600, place="roof"
+    )
+    added = tools.add_scope_line(project_id, edit_key, "Patch the rake board", "done")
+
+    assert fake_api.projects[project_id]["lines"][1]["place"] is None
+    assert added.line.place is None
+    assert [line.place for line in tools.list_scope(project_id).included] == ["roof"]
+
+
 @pytest.mark.parametrize("status", ["excluded", "done"])
 def test_add_scope_line_refuses_a_price_on_a_line_outside_the_price(
     tools: DryFitTools,
@@ -210,3 +244,17 @@ def test_the_server_offers_the_four_tools_with_typed_arguments(
     add_line = listed["add_scope_line"].input_schema
     assert add_line["required"] == ["project_id", "edit_key", "title", "status"]
     assert add_line["properties"]["status"]["enum"] == ["included", "excluded", "done"]
+    named_place, no_place = add_line["properties"]["place"]["anyOf"]
+    assert no_place == {"type": "null"}
+    assert named_place["enum"] == [
+        "front_wall",
+        "back_wall",
+        "left_wall",
+        "right_wall",
+        "front_left_corner",
+        "front_right_corner",
+        "back_left_corner",
+        "back_right_corner",
+        "roof",
+        "front_door",
+    ]

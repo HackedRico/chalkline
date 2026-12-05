@@ -1,10 +1,10 @@
 # Dry Fit plugin for Codex
 
-The `dry-fit` plugin lets a contractor set up a Dry Fit job from Codex in plain words. Codex reads the job description, starts a project for the address, adds one scope line per piece of work, and replies with the contractor link and the customer link.
+The `dry-fit` plugin lets a contractor set up a Dry Fit job from Codex in plain words. Codex reads the job description, starts a project for the address, adds one scope line per piece of work, and replies with the contractor link and the customer link. When the contractor says where on the building a piece of work is, such as "the front left corner board", Codex pins that line there, and the pin is on the 3D model as soon as the line is added.
 
 The plugin has two parts:
 
-- `skills/scope-a-job/SKILL.md` tells the model how to split a description or a pasted quote into scope lines.
+- `skills/scope-a-job/SKILL.md` tells the model how to split a description or a pasted quote into scope lines, and when to give a line a place on the building.
 - `server/` is a local MCP server in Python. It offers four tools, `start_project`, `add_scope_line`, `list_scope` and `get_links`, and calls the Dry Fit API over HTTP.
 
 ## Requirements
@@ -38,13 +38,17 @@ The first command shows `dry-fit@dry-fit-local` as `installed, enabled`. The sec
 Start the app with `scripts/dev`, then in another terminal:
 
 ```sh
-codex exec "Start a job at 7400 Baltimore Ave, College Park for trim repair. Replace two corner boards for \$450 each, patch the rake board for \$300, garage door trim is not included."
+codex exec "Start a job at 7400 Baltimore Ave, College Park for trim repair. Replace the front left and back left corner boards for \$450 each, patch the rake board by the driveway for \$300, garage door trim is not included."
 ```
 
 Codex starts the project, adds four lines, and replies with a $1,200.00 included total and two links:
 
-- `http://localhost:5173/p/<id>?key=<edit key>` for the contractor, to pin each line on the model. This link can change the scope.
+- `http://localhost:5173/p/<id>?key=<edit key>` for the contractor, to check the pins and pin the remaining lines on the model. This link can change the scope.
 - `http://localhost:5173/p/<id>` for the customer. This link can view, ask and agree.
+
+The two corner boards are pinned when you open either link, because the contractor named those corners. The rake board and the garage door trim are not, because "by the driveway" and "garage door" are not places Dry Fit knows. Codex says which lines still need a pin.
+
+`add_scope_line` takes an optional `place`: `front_wall`, `back_wall`, `left_wall`, `right_wall`, `front_left_corner`, `front_right_corner`, `back_left_corner`, `back_right_corner`, `roof` or `front_door`. Front is the side with the front door. Left and right are as seen from the street, facing the front.
 
 `start_project` returns the edit key. `add_scope_line` and `get_links` need it, and the API answers 403 without it.
 

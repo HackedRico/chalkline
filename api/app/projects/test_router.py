@@ -142,6 +142,68 @@ def test_line_in_an_unknown_space_is_422(editor: TestClient, project: Json) -> N
     assert response.status_code == 422
 
 
+def test_a_line_carries_the_place_the_contractor_named(
+    editor: TestClient, project: Json
+) -> None:
+    add_line(editor, project["id"], title="Replace the trim", place="front_left_corner")
+    placed, clicked = add_line(editor, project["id"], title="Paint", anchor=ANCHOR)[
+        "lines"
+    ]
+
+    assert (placed["place"], placed["anchor"]) == ("front_left_corner", None)
+    assert clicked["place"] is None
+
+
+def test_clicking_a_spot_replaces_the_named_place(
+    editor: TestClient, project: Json
+) -> None:
+    line_id = add_line(editor, project["id"], title="Reshingle", place="roof")["lines"][
+        0
+    ]["id"]
+
+    response = editor.patch(
+        f"/api/projects/{project['id']}/lines/{line_id}", json={"anchor": ANCHOR}
+    )
+
+    line = response.json()["lines"][0]
+    assert line["place"] is None
+    assert line["anchor"]["position"] == ANCHOR["position"]
+
+
+def test_a_place_dry_fit_does_not_know_is_422(
+    editor: TestClient, project: Json
+) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/lines",
+        json={"title": "Paint", "place": "the corner by the driveway"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_a_place_in_a_room_is_422_and_names_the_fix(
+    editor: TestClient, project: Json
+) -> None:
+    room = editor.post(
+        f"/api/projects/{project['id']}/rooms",
+        json={"name": "Living room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6},
+    )
+    room_id = room.json()["rooms"][0]["id"]
+    lines = f"/api/projects/{project['id']}/lines"
+    line_id = add_line(editor, project["id"], title="Ceiling", space=room_id)["lines"][
+        0
+    ]["id"]
+
+    created = editor.post(
+        lines, json={"title": "Paint", "space": room_id, "place": "roof"}
+    )
+    patched = editor.patch(f"{lines}/{line_id}", json={"place": "roof"})
+
+    assert (created.status_code, patched.status_code) == (422, 422)
+    assert '`space` to "exterior"' in str(created.json()["detail"])
+    assert '`space` to "exterior"' in patched.json()["detail"]
+
+
 def test_patch_with_explicit_null_title_is_422(
     editor: TestClient, project: Json
 ) -> None:

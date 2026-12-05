@@ -261,3 +261,104 @@ test('says so when the project cannot be opened', async () => {
 
   expect((await screen.findByRole('alert')).textContent).toContain('No project has that id.')
 })
+
+test('a line placed by name is added already pinned, with no click on the model', async () => {
+  const placed = sampleLine({ anchor: null, place: 'front_left_corner' })
+  const fetchMock = apiResponds(
+    sampleProject({ lines: [], included_total_cents: 0 }),
+    sampleProject({ lines: [placed] }),
+  )
+  openProject('/p/p_1?key=k_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
+  await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
+  await userEvent.selectOptions(screen.getByLabelText('Where on the building?'), 'Front left corner')
+  await userEvent.click(screen.getByRole('button', { name: 'Add the line' }))
+
+  expect(await screen.findByRole('button', { name: /^Pin: Line 1/ })).toBeDefined()
+  expect(sentBody(fetchMock, 1)).toMatchObject({
+    place: 'front_left_corner',
+    anchor: null,
+    space: 'exterior',
+  })
+  expect(screen.queryByRole('button', { name: 'Model surface' })).toBeNull()
+  expect(screen.getByRole('button', { name: /^Replace the corner trim/ }).textContent).toContain(
+    'Front left corner',
+  )
+  expect(screen.queryByText('Not pinned')).toBeNull()
+  expect(screen.queryByText(/not pinned to the model yet/)).toBeNull()
+})
+
+test('a line with no clicked spot and no named place is called out as not pinned', async () => {
+  apiResponds(sampleProject({ lines: [sampleLine({ anchor: null })] }))
+
+  openProject('/p/p_1?key=k_1')
+
+  expect(await screen.findByText('Not pinned')).toBeDefined()
+  expect(screen.getByText(/1 line is not pinned to the model yet/)).toBeDefined()
+})
+
+test('moving the pin of a line placed by name swaps the place for the clicked spot', async () => {
+  const placed = sampleLine({ anchor: null, place: 'front_left_corner' })
+  const fetchMock = apiResponds(sampleProject({ lines: [placed] }), sampleProject())
+  openProject('/p/p_1?key=k_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Move the pin' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Model surface' }))
+
+  expect(sentBody(fetchMock, 1)).toEqual({ anchor: CLICKED_SPOT, space: 'exterior' })
+  expect(
+    (await screen.findByRole('button', { name: /^Replace the corner trim/ })).textContent,
+  ).not.toContain('Front left corner')
+})
+
+test('editing a line can move its pin to a named place', async () => {
+  const fetchMock = apiResponds(
+    sampleProject(),
+    sampleProject({ lines: [sampleLine({ anchor: null, place: 'roof' })] }),
+  )
+  openProject('/p/p_1?key=k_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  await userEvent.selectOptions(screen.getByLabelText('Where on the building?'), 'Roof')
+  await userEvent.click(screen.getByRole('button', { name: 'Save the line' }))
+
+  expect(
+    (await screen.findByRole('button', { name: /^Replace the corner trim/ })).textContent,
+  ).toContain('Roof')
+  expect(sentBody(fetchMock, 1)).toMatchObject({ place: 'roof', anchor: null })
+})
+
+test('a line in a room is pinned by a click, with no place to choose', async () => {
+  const kitchen = { id: 'r_1', name: 'Kitchen', width_m: 4, depth_m: 3, height_m: 2.6 }
+  apiResponds(sampleProject({ rooms: [kitchen] }))
+  openProject('/p/p_1?key=k_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Kitchen' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Add a line' }))
+
+  expect(screen.getByLabelText('What is the work?')).toBeDefined()
+  expect(screen.queryByLabelText('Where on the building?')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Add, then pin it' })).toBeDefined()
+})
+
+test('a place chosen outside is dropped when the contractor walks into a room before adding', async () => {
+  const kitchen = { id: 'r_1', name: 'Kitchen', width_m: 4, depth_m: 3, height_m: 2.6 }
+  const inKitchen = sampleLine({ id: 'l_2', position: 2, space: kitchen.id, anchor: null })
+  const fetchMock = apiResponds(
+    sampleProject({ rooms: [kitchen] }),
+    sampleProject({ rooms: [kitchen], lines: [sampleLine(), inKitchen] }),
+  )
+  openProject('/p/p_1?key=k_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
+  await userEvent.type(screen.getByLabelText('What is the work?'), 'Patch the ceiling')
+  await userEvent.selectOptions(screen.getByLabelText('Where on the building?'), 'Roof')
+  await userEvent.click(screen.getByRole('button', { name: 'Kitchen' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Add, then pin it' }))
+
+  expect(await screen.findByRole('button', { name: 'Model surface' })).toBeDefined()
+  expect(sentBody(fetchMock, 1)).toMatchObject({ space: 'r_1', place: null })
+})

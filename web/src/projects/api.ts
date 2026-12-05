@@ -1,3 +1,4 @@
+import type { Place } from '../buildings/index.ts'
 import { requestJson } from '../shared/http.ts'
 import type { ProjectAccess } from './links.ts'
 import {
@@ -23,6 +24,7 @@ export type LineFields = {
   price_cents: number | null
   space: string
   anchor: Anchor | null
+  place: Place | null
 }
 
 export type NewRoom = { name: string; width_m: number; depth_m: number; height_m: number }

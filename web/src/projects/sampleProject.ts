@@ -10,6 +10,7 @@ export function sampleLine(changes: Partial<ScopeLine> = {}): ScopeLine {
     price_cents: 45000,
     space: 'exterior',
     anchor: { position: [-6.1, 5.9, 4], normal: [0, 0, 1] },
+    place: null,
     questions: [],
     ...changes,
   }
