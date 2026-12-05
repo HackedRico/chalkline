@@ -20,3 +20,8 @@ jobs:
       - run: scripts/test
       - run: cd e2e && npm ci && npx playwright install --with-deps --only-shell chromium
       - run: scripts/e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-test-results
+          path: e2e/test-results
