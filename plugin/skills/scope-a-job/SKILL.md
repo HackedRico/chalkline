@@ -42,6 +42,7 @@ Dry Fit puts a contractor's scope of work on a 3D model of the customer's buildi
 - Keep tax, discounts and payment terms out of the scope lines. Mention them in your reply instead.
 - The `edit_key` lets its holder change the scope. Show it only inside the contractor link.
 - If a tool returns an error, read its message and do what it says. If it says the Dry Fit API is not running, tell the contractor that and stop.
+- If a tool says the Dry Fit API took too long to answer, the API is running and slow. Do not tell the contractor it is down. Looking up a new address can take a couple of minutes. For `start_project`, wait a minute and call it once more with the same address and title. For `add_scope_line`, call `list_scope` first and add the line again only if it is missing. If the second try is slow too, tell the contractor the lookup is slow right now and stop.
 
 ## Example
 

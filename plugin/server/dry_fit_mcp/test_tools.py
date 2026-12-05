@@ -3,6 +3,7 @@ import httpx
 import pytest
 
 from dry_fit_mcp.api import (
+    ApiTimedOut,
     ApiUnreachable,
     EditKeyRejected,
     ProjectNotFound,
@@ -10,7 +11,7 @@ from dry_fit_mcp.api import (
     UnexpectedResponse,
 )
 from dry_fit_mcp.fake_api import API_URL, UNMATCHED_ADDRESS, FakeDryFitApi, tools_over
-from dry_fit_mcp.server import build_server
+from dry_fit_mcp.server import API_TIMEOUT_SECONDS, build_server
 from dry_fit_mcp.tools import DryFitTools, InvalidPrice, StartedProject
 
 
@@ -217,6 +218,49 @@ def test_a_stopped_api_names_the_url_and_how_to_start_it() -> None:
 
     assert API_URL in str(error.value)
     assert "DRYFIT_API_URL" in str(error.value)
+
+
+def test_a_slow_address_lookup_is_reported_as_slow_with_advice_to_try_once_more() -> (
+    None
+):
+    def stall(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("The read operation timed out", request=request)
+
+    with pytest.raises(ApiTimedOut, match="call `start_project` once more") as error:
+        tools_over(stall).start_project("7400 Baltimore Ave", "Trim repair")
+
+    assert "may still have been created" in str(error.value)
+    assert "not running" not in str(error.value)
+
+
+def test_a_slow_answer_to_a_new_line_says_to_check_before_adding_it_again(
+    fake_api: FakeDryFitApi, project_id: str, edit_key: str
+) -> None:
+    def stall_on_lines(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/lines"):
+            raise httpx.ReadTimeout("The read operation timed out", request=request)
+        return fake_api.handle(request)
+
+    with pytest.raises(ApiTimedOut, match="Call `list_scope` to check") as error:
+        tools_over(stall_on_lines).add_scope_line(
+            project_id, edit_key, "Paint", "included"
+        )
+
+    assert "not running" not in str(error.value)
+
+
+def test_the_plugin_waits_longer_than_the_slowest_address_lookup() -> None:
+    census, nominatim_wait, nominatim, overpass_mirrors, maryland = (
+        15,
+        1,
+        10,
+        2 * 40,
+        15,
+    )
+
+    assert API_TIMEOUT_SECONDS > (
+        census + nominatim_wait + nominatim + overpass_mirrors + maryland
+    )
 
 
 def test_a_server_error_reports_the_status_and_detail() -> None:
