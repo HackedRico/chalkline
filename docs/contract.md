@@ -177,7 +177,7 @@ export const PIN_COLORS: Record<PinStatus, string>
 - `buildingSchema` reads a missing `street_direction` or `aerial_url` as null.
 - The front wall is the longest wall that faces `street_direction`, or south when it is null. The front door, the walk and the garage go on that wall.
 - The camera views are named from the street. "Front" looks at the front wall, "Back" at the wall behind it, and "Left" and "Right" at the sides as a person standing in the street sees them. "Top" looks down with the front wall at the bottom. The viewer opens on "Front", turned to a three quarter angle.
-- When `aerial_url` is set and the photo loads, the viewer lays it on the ground, north toward -Z, at its real size of 200 m, and fades its edge into the haze. It then draws no lawn, street, sidewalk, trees or shrubs. When there is no photo or it fails to load, the viewer draws those.
+- The viewer draws a lawn, street, sidewalk, trees and shrubs around the building. When `aerial_url` is set, the photo has loaded and the camera looks down at 62 degrees or steeper, as in the top view, the viewer lays the photo on the ground instead, north toward -Z, at its real size of 200 m, with its edge faded into the haze.
 - `label` is the line's number in the scope list, as text such as `"3"`. The list groups lines by status, and numbers run from the top of the list down. The viewer draws the label on the pin.
 - `description` is the pin's accessible name, such as `"Line 4, Not in the price: Garage door trim"`.
 - The selected pin shows `title` and `price` in a label beside it. No other pin shows them.

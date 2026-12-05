@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { blocksView, fitDistance, headingFrom, poseFacingPin, poseForPin, viewPose, type Bounds } from './camera.ts'
+import { blocksView, fitDistance, headingFrom, looksStraightDown, poseFacingPin, poseForPin, viewPose, type Bounds } from './camera.ts'
 import type { Vec3 } from './schemas.ts'
 
 const house: Bounds = { center: [0, 4, 0], size: [13, 9, 9] }
@@ -140,4 +140,15 @@ test('a tree between the eye and the building blocks the view and one beside or 
 test('the heading points from the target toward the camera on the ground plane', () => {
   expect(headingFrom([10, 5, 0], [0, 0, 0])).toEqual([1, 0])
   expect(headingFrom([0, 9, 0], [0, 0, 0])).toEqual([0, 1])
+})
+
+test('the top view looks straight down and the side views do not', () => {
+  const look = (view: 'front' | 'top') => {
+    const { position, target } = viewPose({ view, bounds: house, front: [0, 1], fovDegrees: 35, aspect: 1.6 })
+    return subtract(target, position)
+  }
+
+  expect(looksStraightDown(look('top'))).toBe(true)
+  expect(looksStraightDown(look('front'))).toBe(false)
+  expect(looksStraightDown([0, -1, 1])).toBe(false)
 })

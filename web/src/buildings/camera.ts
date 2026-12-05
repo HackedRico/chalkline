@@ -12,6 +12,7 @@ export const VIEW_NAMES: readonly ViewName[] = ['front', 'back', 'left', 'right'
 const DEGREE = Math.PI / 180
 const SIDE_VIEW_ELEVATION = 16 * DEGREE
 const TOP_VIEW_ELEVATION = 88 * DEGREE
+const PLAN_VIEW_MIN_ELEVATION = 62 * DEGREE
 const THREE_QUARTER_TURN = 28 * DEGREE
 const FIT_MARGIN = 0.92
 const MIN_PIN_ELEVATION = 22 * DEGREE
@@ -31,6 +32,10 @@ const TURN_FROM_FRONT: Record<ViewName, number> = {
 
 export function azimuthOf(heading: Point2): number {
   return Math.atan2(heading[0], heading[1])
+}
+
+export function looksStraightDown(lookDirection: Vec3): boolean {
+  return -lookDirection[1] >= Math.sin(PLAN_VIEW_MIN_ELEVATION) * Math.hypot(...lookDirection)
 }
 
 export function boundingRadius(bounds: Bounds): number {
