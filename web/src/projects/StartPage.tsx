@@ -7,6 +7,12 @@ import { contractorPath } from './links.ts'
 import { recentJobs } from './recentJobs.ts'
 import './projects.css'
 
+const LOOKUP_STEPS = [
+  'The US Census matches the address.',
+  'OpenStreetMap gives the outline of the building.',
+  'The Maryland property record gives the floors and the year built.',
+]
+
 const SAMPLE = { address: '7403 Dartmouth Ave, College Park, MD', title: 'Trim and porch repair' }
 
 export function StartPage() {
@@ -97,8 +103,19 @@ export function StartPage() {
           </details>
           {failure !== null && <p role="alert">{failure}</p>}
           <button type="submit" className="button button-primary button-big" disabled={finding}>
-            {finding ? 'Finding the building. This can take a minute.' : 'Build the model'}
+            {finding ? 'Building the model' : 'Build the model'}
           </button>
+          {finding && (
+            <div className="start-progress" role="status">
+              <span className="start-progress-bar" aria-hidden="true" />
+              <p>This can take up to a minute. Dry Fit is reading public records:</p>
+              <ul>
+                {LOOKUP_STEPS.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <button type="button" className="link" onClick={useSample}>
             Fill in a sample address
           </button>
