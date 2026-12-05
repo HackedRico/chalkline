@@ -111,6 +111,10 @@ class QuestionCreate(BaseModel):
     text: Text
 
 
+class AgreementCreate(BaseModel):
+    revision: int
+
+
 class QuestionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -155,6 +159,7 @@ class ProjectRead(BaseModel):
     customer_name: str
     created_at: UtcDateTime
     agreed_at: UtcDateTime | None
+    revision: int
     building: BuildingRead
     rooms: list[RoomRead]
     lines: list[LineRead]

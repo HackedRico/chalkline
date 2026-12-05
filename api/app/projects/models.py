@@ -27,6 +27,7 @@ class Project(Base):
         DateTime(timezone=True), default=utc_now
     )
     agreed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revision: Mapped[int] = mapped_column(default=0)
     edit_key_hash: Mapped[str]
     building_id: Mapped[str] = mapped_column(ForeignKey("buildings.id"))
     building: Mapped[Building] = relationship()

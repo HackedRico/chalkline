@@ -24,6 +24,7 @@ export function sampleProject(changes: Partial<Project> = {}): Project {
     customer_name: 'Sam Rivera',
     created_at: '2026-12-05T21:30:00Z',
     agreed_at: null,
+    revision: 0,
     can_edit: true,
     building: {
       id: 'b_1',

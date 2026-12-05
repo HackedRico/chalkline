@@ -77,6 +77,6 @@ export function askQuestion(access: ProjectAccess, lineId: string, text: string)
   return sendForProject(access, { method: 'POST', path, body: { text } })
 }
 
-export function agreeToScope(access: ProjectAccess): Promise<Project> {
-  return sendForProject(access, { method: 'POST', path: '/agreement' })
+export function agreeToScope(access: ProjectAccess, revision: number): Promise<Project> {
+  return sendForProject(access, { method: 'POST', path: '/agreement', body: { revision } })
 }

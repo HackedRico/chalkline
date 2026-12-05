@@ -2,12 +2,25 @@ import { useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import type { ProjectAccess } from './links.ts'
 import { rememberJob } from './recentJobs.ts'
-import { useProject } from './useProject.ts'
+import { useProject, type Notice } from './useProject.ts'
 import { Workspace } from './Workspace.tsx'
 import './projects.css'
 
+function NoticeBanner({ notice, onDismiss }: { notice: Notice; onDismiss: () => void }) {
+  if (notice.kind === 'none') return null
+  return (
+    <p className="failure" role="alert">
+      {notice.kind === 'not-saved' ? `That did not save. ${notice.reason}` : notice.message}
+      <button type="button" className="link" onClick={onDismiss}>
+        Dismiss
+      </button>
+    </p>
+  )
+}
+
 function LoadedProject({ projectId, editKey }: ProjectAccess) {
-  const { project, failure, offline, apply, dismissFailure } = useProject({ projectId, editKey })
+  const { view, apply, dismissNotice } = useProject({ projectId, editKey })
+  const project = view.status === 'open' ? view.project : null
   const title = project?.title
   const address = project?.building.address
   const canEdit = project?.can_edit === true
@@ -18,40 +31,34 @@ function LoadedProject({ projectId, editKey }: ProjectAccess) {
     }
   }, [canEdit, projectId, editKey, title, address])
 
-  if (project === null) {
+  if (view.status !== 'open') {
     return (
       <main className="notice">
-        {failure === null ? (
+        {view.status === 'opening' ? (
           <p>Opening the project.</p>
         ) : (
-          <p role="alert">{`This project could not be opened. ${failure}`}</p>
+          <p role="alert">{`This project could not be opened. ${view.reason}`}</p>
         )}
       </main>
     )
   }
 
+  const quiet = view.notice.kind === 'none'
   return (
     <>
-      {failure !== null && (
-        <p className="failure" role="alert">
-          {`That did not save. ${failure}`}
-          <button type="button" className="link" onClick={dismissFailure}>
-            Dismiss
-          </button>
-        </p>
-      )}
-      {failure === null && offline && (
+      <NoticeBanner notice={view.notice} onDismiss={dismissNotice} />
+      {quiet && view.offline && (
         <p className="failure" role="status">
           No connection to Dry Fit right now. What you see may be out of date.
         </p>
       )}
-      {failure === null && !offline && editKey !== null && !canEdit && (
+      {quiet && !view.offline && editKey !== null && !canEdit && (
         <p className="failure" role="status">
           This edit link is not complete, so you can view the scope but not change it. Copy the
           whole link again.
         </p>
       )}
-      <Workspace project={project} editKey={editKey} apply={apply} />
+      <Workspace project={view.project} editKey={editKey} apply={apply} />
     </>
   )
 }
@@ -67,5 +74,8 @@ export function ProjectsPage() {
       </main>
     )
   }
-  return <LoadedProject key={projectId} projectId={projectId} editKey={searchParams.get('key')} />
+  const editKey = searchParams.get('key')
+  return (
+    <LoadedProject key={`${projectId}?${editKey}`} projectId={projectId} editKey={editKey} />
+  )
 }

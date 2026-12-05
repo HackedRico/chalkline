@@ -30,7 +30,14 @@ import './projects.css'
 
 type Props = { project: Project; editKey: string | null; apply: ApplyChange }
 
-type OpenDialog = 'none' | 'room' | 'remove-room' | 'sources' | 'agree'
+type OpenDialog =
+  | { kind: 'none' }
+  | { kind: 'room' }
+  | { kind: 'remove-room' }
+  | { kind: 'sources' }
+  | { kind: 'agree'; scope: Project }
+
+const NO_DIALOG: OpenDialog = { kind: 'none' }
 
 function newestLine(project: Project): ScopeLine | undefined {
   return project.lines.reduce<ScopeLine | undefined>(
@@ -46,7 +53,7 @@ export function Workspace({ project, editKey, apply }: Props) {
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null)
   const [hotLineId, setHotLineId] = useState<string | null>(null)
   const [placingLineId, setPlacingLineId] = useState<string | null>(null)
-  const [openDialog, setOpenDialog] = useState<OpenDialog>('none')
+  const [openDialog, setOpenDialog] = useState<OpenDialog>(NO_DIALOG)
 
   const openRoom = project.rooms.find((room) => room.id === openSpaceId)
   const spaceId = openRoom === undefined ? EXTERIOR : openRoom.id
@@ -84,7 +91,16 @@ export function Workspace({ project, editKey, apply }: Props) {
   }
 
   async function changed(change: Promise<Project>): Promise<boolean> {
-    return (await apply(change)) !== null
+    return (await apply(change)).status === 'saved'
+  }
+
+  function showDialog(dialog: OpenDialog) {
+    tour.stop()
+    setOpenDialog(dialog)
+  }
+
+  function closeDialog() {
+    setOpenDialog(NO_DIALOG)
   }
 
   function selectLine(lineId: string | null) {
@@ -110,9 +126,9 @@ export function Workspace({ project, editKey, apply }: Props) {
   }
 
   async function addNewLine(draft: LineDraft): Promise<boolean> {
-    const updated = await apply(addLine(access, { ...draft, space: spaceId, anchor: null }))
-    if (updated === null) return false
-    const created = newestLine(updated)
+    const applied = await apply(addLine(access, { ...draft, space: spaceId, anchor: null }))
+    if (applied.status !== 'saved') return false
+    const created = newestLine(applied.project)
     if (created === undefined) return true
     if (isPinned(created)) selectLine(created.id)
     else startPlacing(created.id)
@@ -120,10 +136,10 @@ export function Workspace({ project, editKey, apply }: Props) {
   }
 
   async function addNewRoom(room: NewRoom): Promise<boolean> {
-    const updated = await apply(addRoom(access, room))
-    const created = updated?.rooms.at(-1)
+    const applied = await apply(addRoom(access, room))
+    const created = applied.status === 'saved' ? applied.project.rooms.at(-1) : undefined
     if (created === undefined) return false
-    setOpenDialog('none')
+    closeDialog()
     setOpenSpaceId(created.id)
     return true
   }
@@ -132,16 +148,16 @@ export function Workspace({ project, editKey, apply }: Props) {
     if (openRoom === undefined) return false
     const removed = await changed(deleteRoom(access, openRoom.id))
     if (removed) {
-      setOpenDialog('none')
+      closeDialog()
       setOpenSpaceId(EXTERIOR)
     }
     return removed
   }
 
-  async function agree(): Promise<boolean> {
-    const agreed = await changed(agreeToScope(access))
-    if (agreed) setOpenDialog('none')
-    return agreed
+  async function agreeTo(scope: Project): Promise<boolean> {
+    const applied = await apply(agreeToScope(access, scope.revision))
+    if (applied.status !== 'not-saved') closeDialog()
+    return applied.status === 'saved'
   }
 
   return (
@@ -164,9 +180,9 @@ export function Workspace({ project, editKey, apply }: Props) {
         onPlace={placePin}
         onCancelPlacing={() => setPlacingLineId(null)}
         onOpenSpace={openSpace}
-        onAddRoom={() => setOpenDialog('room')}
-        onRemoveRoom={() => setOpenDialog('remove-room')}
-        onShowSources={() => setOpenDialog('sources')}
+        onAddRoom={() => showDialog({ kind: 'room' })}
+        onRemoveRoom={() => showDialog({ kind: 'remove-room' })}
+        onShowSources={() => showDialog({ kind: 'sources' })}
       />
       <ScopePanel
         project={project}
@@ -184,30 +200,27 @@ export function Workspace({ project, editKey, apply }: Props) {
         onRemoveLine={(lineId) => void apply(deleteLine(access, lineId))}
         onPinLine={startPlacing}
         onAsk={(lineId, text) => changed(askQuestion(access, lineId, text))}
-        onStartAgreeing={() => setOpenDialog('agree')}
+        onStartAgreeing={() => showDialog({ kind: 'agree', scope: project })}
         onToggleTour={tour.touring ? tour.stop : tour.start}
       />
       <PrintSheet project={project} numbers={numbers} spaceNameOf={spaceNameOf} />
-      {openDialog === 'room' && (
-        <AddRoomDialog onAdd={addNewRoom} onClose={() => setOpenDialog('none')} />
-      )}
-      {openDialog === 'remove-room' && openRoom !== undefined && (
+      {openDialog.kind === 'room' && <AddRoomDialog onAdd={addNewRoom} onClose={closeDialog} />}
+      {openDialog.kind === 'remove-room' && openRoom !== undefined && (
         <RemoveRoomDialog
           roomName={openRoom.name}
           lineCount={project.lines.filter((line) => line.space === openRoom.id).length}
           onRemove={removeOpenRoom}
-          onClose={() => setOpenDialog('none')}
+          onClose={closeDialog}
         />
       )}
-      {openDialog === 'sources' && (
-        <SourcesDialog building={project.building} onClose={() => setOpenDialog('none')} />
+      {openDialog.kind === 'sources' && (
+        <SourcesDialog building={project.building} onClose={closeDialog} />
       )}
-      {openDialog === 'agree' && (
+      {openDialog.kind === 'agree' && (
         <AgreeDialog
-          project={project}
-          numbers={numbers}
-          onAgree={agree}
-          onClose={() => setOpenDialog('none')}
+          project={openDialog.scope}
+          onAgree={() => agreeTo(openDialog.scope)}
+          onClose={closeDialog}
         />
       )}
     </div>

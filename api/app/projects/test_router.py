@@ -43,6 +43,7 @@ def test_created_project_has_the_contract_shape(project: Json) -> None:
     assert project["customer_name"] == ""
     assert project["created_at"].endswith("Z")
     assert project["agreed_at"] is None
+    assert project["revision"] == 0
     assert (
         project["building"]["address"] == "7403 DARTMOUTH AVE, COLLEGE PARK, MD, 20740"
     )
@@ -92,11 +93,15 @@ def test_project_round_trip_from_lines_to_agreement(
         json={"text": "Is paint included?"},
     )
     assert asked.status_code == 201
-    agreed = editor.post(f"/api/projects/{project_id}/agreement")
+    agreed = editor.post(
+        f"/api/projects/{project_id}/agreement",
+        json={"revision": asked.json()["revision"]},
+    )
 
     assert agreed.status_code == 200
     body = agreed.json()
     assert body["agreed_at"].endswith("Z")
+    assert body["revision"] == 3
     assert body["included_total_cents"] == 57000
     first, second = body["lines"]
     assert (first["position"], second["position"]) == (1, 2)
@@ -250,7 +255,9 @@ def test_patch_with_explicit_null_title_is_422(
 def test_missing_resources_are_404(
     editor: TestClient, project: Json, method: str, path: str
 ) -> None:
-    response = editor.request(method, path.format(id=project["id"]))
+    response = editor.request(
+        method, path.format(id=project["id"]), json={"revision": 0}
+    )
 
     assert response.status_code == 404
     assert "not found" in response.json()["detail"]
@@ -314,7 +321,42 @@ def test_a_question_without_the_edit_key_is_from_the_customer(
 def test_the_customer_agrees_without_the_edit_key(
     client: TestClient, project: Json
 ) -> None:
-    agreed = client.post(f"/api/projects/{project['id']}/agreement")
+    agreed = client.post(
+        f"/api/projects/{project['id']}/agreement",
+        json={"revision": project["revision"]},
+    )
 
     assert agreed.status_code == 200
     assert agreed.json()["agreed_at"] is not None
+
+
+def test_agreeing_to_a_scope_the_customer_never_saw_is_409(
+    client: TestClient, project: Json
+) -> None:
+    key = {"X-Edit-Key": project["edit_key"]}
+    lines = f"/api/projects/{project['id']}/lines"
+    read = client.post(
+        lines, json={"title": "Trim", "price_cents": 155000}, headers=key
+    ).json()
+    client.post(lines, json={"title": "Roof", "price_cents": 500000}, headers=key)
+
+    refused = client.post(
+        f"/api/projects/{project['id']}/agreement", json={"revision": read["revision"]}
+    )
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "The scope changed while you were reading it. Read it again, then agree."
+    )
+    now = client.get(f"/api/projects/{project['id']}").json()
+    assert now["agreed_at"] is None
+    assert now["included_total_cents"] == 655000
+
+
+def test_agreeing_without_saying_which_revision_is_422(
+    client: TestClient, project: Json
+) -> None:
+    response = client.post(f"/api/projects/{project['id']}/agreement")
+
+    assert response.status_code == 422
+    assert client.get(f"/api/projects/{project['id']}").json()["agreed_at"] is None

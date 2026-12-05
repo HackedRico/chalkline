@@ -74,6 +74,7 @@ Routes:
   "customer_name": "Sam Rivera",
   "created_at": "2026-12-05T21:30:00Z",
   "agreed_at": null,
+  "revision": 3,
   "building": { "...": "a Building" },
   "rooms": [
     {"id": "r_1", "name": "Living room", "kind": "living_room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6}
@@ -110,6 +111,7 @@ Routes:
 - `included_total_cents` is the sum of `price_cents` over `included` lines.
 - `author` is `customer` or `contractor`.
 - `can_edit` is true when the request carries the project's edit key.
+- `revision` counts the scope changes. It starts at 0, and every route that adds, changes or removes a line or a room adds 1. A question and an agreement leave it as it is. Two responses with the same `revision` hold the same lines, rooms and prices, and the one with more questions or a later `agreed_at` is the newer one.
 
 ### Edit key
 
@@ -125,9 +127,9 @@ Routes:
 - `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project. A PATCH that sets an `anchor` clears the `place`, because the contractor picked the exact spot by hand, unless the same PATCH sets a `place` too. A PATCH that moves the line to another `space` clears both. A `place` on a line that ends up in a room returns 422 as above.
 - `DELETE /api/projects/{id}/lines/{line_id}` returns the Project.
 - `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
-- `POST /api/projects/{id}/agreement` sets `agreed_at` to now and returns the Project.
+- `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing.
 
-Every route that adds, changes or removes a line or a room sets `agreed_at` back to null. A question does not.
+Every route that adds, changes or removes a line or a room sets `agreed_at` back to null and adds 1 to `revision`. A question does neither.
 
 ## Web
 

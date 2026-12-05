@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import secrets
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.buildings import service as buildings
@@ -35,6 +36,10 @@ class InvalidScope(ValueError):
 
 
 class EditNotAllowed(PermissionError):
+    pass
+
+
+class ScopeChanged(Exception):
     pass
 
 
@@ -159,10 +164,19 @@ def ask(
     return project
 
 
-def agree(session: Session, project_id: str) -> Project:
+def agree(session: Session, project_id: str, revision: int) -> Project:
     project = get_project(session, project_id)
-    project.agreed_at = utc_now()
+    agreed = session.execute(
+        update(Project)
+        .where(Project.id == project.id, Project.revision == revision)
+        .values(agreed_at=utc_now())
+    )
     session.commit()
+    if agreed.rowcount == 0:
+        raise ScopeChanged(
+            "The scope changed while you were reading it. Read it again, then agree."
+        )
+    session.refresh(project)
     return project
 
 
@@ -172,6 +186,7 @@ def _digest(edit_key: str) -> str:
 
 def _scope_changed(session: Session, project: Project) -> Project:
     project.agreed_at = None
+    project.revision = Project.revision + 1
     session.commit()
     return project
 

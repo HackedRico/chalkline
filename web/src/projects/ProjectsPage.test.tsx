@@ -1,12 +1,21 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Placement, SpaceViewer } from '../buildings/index.ts'
 import { ProjectsPage } from './ProjectsPage.tsx'
 import { sampleLine, sampleProject } from './sampleProject.ts'
+import type { Question } from './schemas.ts'
 
 const CLICKED_SPOT = vi.hoisted((): Placement => ({ position: [1, 2, 3], normal: [0, 0, 1] }))
+const SCOPE_CHANGED = 'The scope changed while you were reading it. Read it again, then agree.'
+const ROOF = { id: 'l_2', position: 2, title: 'Reshingle the roof', price_cents: 500000 }
+const PAINT_QUESTION: Question = {
+  id: 'q_1',
+  author: 'customer',
+  text: 'Is paint included?',
+  created_at: '2026-12-05T21:40:00Z',
+}
 
 vi.mock(import('../buildings/index.ts'), async (importOriginal) => {
   const FakeSpaceViewer: typeof SpaceViewer = ({ pins, placing, onPlace, onSelectPin }) => (
@@ -16,9 +25,13 @@ vi.mock(import('../buildings/index.ts'), async (importOriginal) => {
           {`Pin: ${pin.description}`}
         </button>
       ))}
-      {placing && (
+      {placing ? (
         <button type="button" onClick={() => onPlace(CLICKED_SPOT)}>
           Model surface
+        </button>
+      ) : (
+        <button type="button" onClick={() => onSelectPin(null)}>
+          Empty space
         </button>
       )}
     </div>
@@ -33,6 +46,18 @@ function apiResponds(...bodies: unknown[]) {
   }
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
+}
+
+function apiRefuses(fetchMock: ReturnType<typeof vi.fn>, status: number, detail: unknown) {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail }), { status }))
+}
+
+function tabBecomesVisible() {
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+function lateResponsesSettle(): Promise<void> {
+  return act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 }
 
 function sentBody(fetchMock: ReturnType<typeof vi.fn>, call: number): unknown {
@@ -217,6 +242,129 @@ test('the customer agrees to the scope', async () => {
 
   expect(await screen.findByText('Agreed on December 5')).toBeDefined()
   expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/projects/p_1/agreement')
+  expect(sentBody(fetchMock, 1)).toEqual({ revision: 0 })
+})
+
+test('a scope that changed while the customer was reading is not agreed to, and the page says why', async () => {
+  const withRoof = customerView({
+    revision: 4,
+    lines: [sampleLine(), sampleLine(ROOF)],
+    included_total_cents: 545000,
+  })
+  const fetchMock = apiResponds(customerView({ revision: 3 }))
+  apiRefuses(fetchMock, 409, SCOPE_CHANGED)
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(withRoof)))
+  openProject('/p/p_1')
+
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Agree to this work and price' }),
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'I agree to $450' }))
+
+  const notice = await screen.findByRole('alert')
+  expect(notice.textContent).toContain(SCOPE_CHANGED)
+  expect(notice.textContent).not.toContain('did not save')
+  expect(sentBody(fetchMock, 1)).toEqual({ revision: 3 })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('button', { name: /^Reshingle the roof/ })).toBeDefined()
+  expect(screen.queryByText(/^Agreed on/)).toBeNull()
+})
+
+test('the agree dialog keeps the scope it opened on and agrees to that one only', async () => {
+  const withRoof = customerView({
+    revision: 4,
+    lines: [sampleLine(), sampleLine(ROOF)],
+    included_total_cents: 545000,
+  })
+  const fetchMock = apiResponds(customerView({ revision: 3 }), withRoof)
+  apiRefuses(fetchMock, 409, SCOPE_CHANGED)
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(withRoof)))
+  openProject('/p/p_1')
+
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Agree to this work and price' }),
+  )
+  tabBecomesVisible()
+  expect(await screen.findByRole('button', { name: /^Reshingle the roof/ })).toBeDefined()
+  const recap = screen.getByRole('dialog', { name: 'Agree to this work and price' })
+  expect(recap.textContent).not.toContain('Reshingle the roof')
+  await userEvent.click(screen.getByRole('button', { name: 'I agree to $450' }))
+
+  expect((await screen.findByRole('alert')).textContent).toContain(SCOPE_CHANGED)
+  expect(sentBody(fetchMock, 2)).toEqual({ revision: 3 })
+})
+
+test('the page loads the project again when the tab comes back into view', async () => {
+  apiResponds(customerView(), customerView({ revision: 1, lines: [sampleLine(), sampleLine(ROOF)] }))
+  openProject('/p/p_1')
+  expect(await screen.findByRole('button', { name: /^Replace the corner trim/ })).toBeDefined()
+
+  tabBecomesVisible()
+
+  expect(await screen.findByRole('button', { name: /^Reshingle the roof/ })).toBeDefined()
+})
+
+test('a refresh sent before a question does not take the question off the page', async () => {
+  const fetchMock = apiResponds(customerView())
+  let answerRefresh: (response: Response) => void = () => {}
+  fetchMock.mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      answerRefresh = resolve
+    }),
+  )
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify(customerView({ lines: [sampleLine({ questions: [PAINT_QUESTION] })] }))),
+  )
+  openProject('/p/p_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+
+  tabBecomesVisible()
+  await userEvent.type(screen.getByLabelText('Ask about this line'), 'Is paint included?')
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByText('Is paint included?')).toBeDefined()
+  answerRefresh(new Response(JSON.stringify(customerView())))
+  await lateResponsesSettle()
+
+  expect(screen.getByText('Is paint included?')).toBeDefined()
+})
+
+test('a refresh sent before a scope change does not undo the change', async () => {
+  const fetchMock = apiResponds(sampleProject({ revision: 1 }))
+  let answerRefresh: (response: Response) => void = () => {}
+  fetchMock.mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      answerRefresh = resolve
+    }),
+  )
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify(sampleProject({ revision: 2, lines: [], included_total_cents: 0 }))),
+  )
+  openProject('/p/p_1?key=k_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+
+  tabBecomesVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Yes, remove it' }))
+  expect(await screen.findByText(/No lines yet/)).toBeDefined()
+  answerRefresh(new Response(JSON.stringify(sampleProject({ revision: 1 }))))
+  await lateResponsesSettle()
+
+  expect(screen.getByText(/No lines yet/)).toBeDefined()
+})
+
+test('a project that opens on a later try shows no save error', async () => {
+  const fetchMock = vi.fn()
+  apiRefuses(fetchMock, 503, 'The server is busy.')
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(customerView())))
+  vi.stubGlobal('fetch', fetchMock)
+  openProject('/p/p_1')
+  expect((await screen.findByRole('alert')).textContent).toContain('could not be opened')
+
+  tabBecomesVisible()
+
+  expect(await screen.findByRole('button', { name: 'Agree to this work and price' })).toBeDefined()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(/did not save/)).toBeNull()
 })
 
 test('the customer cannot change the scope', async () => {

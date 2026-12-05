@@ -24,7 +24,7 @@ def project(session: Session) -> Project:
 
 
 def agreed(session: Session, project: Project) -> Project:
-    return service.agree(session, project.id)
+    return service.agree(session, project.id, project.revision)
 
 
 def line_titles(project: Project) -> list[tuple[int, str]]:
@@ -83,9 +83,31 @@ def test_every_scope_change_clears_the_agreement(
         assert change().agreed_at is None
 
 
-def test_a_question_keeps_the_agreement(session: Session, project: Project) -> None:
+def test_every_scope_change_makes_a_new_revision(
+    session: Session, project: Project
+) -> None:
+    seen = [project.revision]
+    seen.append(service.add_room(session, project.id, LIVING_ROOM).revision)
+    seen.append(
+        service.add_line(session, project.id, LineCreate(title="Trim")).revision
+    )
+    line_id = project.lines[0].id
+    seen.append(
+        service.update_line(
+            session, project.id, line_id, LineUpdate(reason="Rot")
+        ).revision
+    )
+    seen.append(service.delete_line(session, project.id, line_id).revision)
+    seen.append(service.delete_room(session, project.id, project.rooms[0].id).revision)
+
+    assert seen == sorted(set(seen))
+
+
+def test_a_question_keeps_the_agreement_and_the_revision(
+    session: Session, project: Project
+) -> None:
     service.add_line(session, project.id, LineCreate(title="Trim"))
-    agreed(session, project)
+    revision = agreed(session, project).revision
 
     asked = service.ask(
         session,
@@ -96,6 +118,7 @@ def test_a_question_keeps_the_agreement(session: Session, project: Project) -> N
     )
 
     assert asked.agreed_at is not None
+    assert asked.revision == revision
     assert asked.lines[0].questions[0].text == "Is paint included?"
 
 
@@ -110,6 +133,26 @@ def test_a_room_keeps_its_kind_and_is_other_when_none_is_given(
     service.add_room(session, project.id, kitchen)
 
     assert [room.kind for room in project.rooms] == ["other", "kitchen"]
+
+
+def test_agreeing_keeps_the_revision(session: Session, project: Project) -> None:
+    service.add_line(session, project.id, LineCreate(title="Trim"))
+    revision = project.revision
+
+    assert agreed(session, project).revision == revision
+
+
+def test_agreeing_to_a_scope_that_changed_since_is_refused(
+    session: Session, project: Project
+) -> None:
+    service.add_line(session, project.id, LineCreate(title="Trim", price_cents=155000))
+    revision_the_customer_read = project.revision
+    service.add_line(session, project.id, LineCreate(title="Roof", price_cents=500000))
+
+    with pytest.raises(service.ScopeChanged, match="Read it again, then agree"):
+        service.agree(session, project.id, revision_the_customer_read)
+
+    assert service.get_project(session, project.id).agreed_at is None
 
 
 def test_deleting_a_room_moves_its_lines_outside_unpinned(
