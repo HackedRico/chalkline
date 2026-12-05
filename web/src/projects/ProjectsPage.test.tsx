@@ -98,6 +98,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   vi.useRealTimers()
 })
 
@@ -227,10 +228,11 @@ test('tells the contractor when a customer question is waiting', async () => {
   expect(screen.getByText('Question waiting')).toBeDefined()
 })
 
-test('the customer agrees to the scope', async () => {
+test('the customer agrees to the scope and sees the date it was where they are', async () => {
+  vi.stubEnv('TZ', 'America/New_York')
   const fetchMock = apiResponds(
     customerView(),
-    customerView({ agreed_at: '2026-12-05T22:00:00Z' }),
+    customerView({ agreed_at: '2026-12-06T00:30:00Z' }),
   )
   openProject('/p/p_1')
 
