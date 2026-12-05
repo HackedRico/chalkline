@@ -727,6 +727,44 @@
   justify-self: start;
 }
 
+.start-progress {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--soft-ink);
+}
+
+.start-progress p {
+  margin: 10px 0 4px;
+}
+
+.start-progress ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.start-progress-bar {
+  display: block;
+  height: 6px;
+  background: linear-gradient(90deg, var(--tape) 0 40%, var(--rule) 40% 100%);
+  background-size: 250% 100%;
+  animation: start-progress-slide 1.6s linear infinite;
+}
+
+@keyframes start-progress-slide {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -66% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-progress-bar {
+    animation: none;
+  }
+}
+
 .start-names summary {
   min-height: 32px;
   color: var(--blue);

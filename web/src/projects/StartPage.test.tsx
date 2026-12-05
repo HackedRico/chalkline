@@ -79,3 +79,13 @@ test('lists the jobs this browser opened before', () => {
   expect(screen.getByRole('link', { name: 'Kitchen remodel' }).getAttribute('href')).toBe('/p/p_9?key=k_9')
   expect(screen.getByText('12 Main St, Laurel, MD 20707')).toBeDefined()
 })
+
+test('says what it is reading while the model is being built', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => {})))
+  openStartPage()
+
+  await fillAndSubmit()
+
+  expect(screen.getByRole('status').textContent).toContain('This can take up to a minute')
+  expect(screen.getByRole('button', { name: 'Building the model' })).toHaveProperty('disabled', true)
+})
