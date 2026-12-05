@@ -1,0 +1,6 @@
+{
+ "request": "GET https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=7403+Dartmouth+Ave%2C+College+Park%2C+MD&benchmark=Public_AR_Current&format=json ",
+ "status": 200,
+ "content_type": "application/json",
+ "body": "{\"result\":{\"input\":{\"address\":{\"address\":\"7403 Dartmouth Ave, College Park, MD\"},\"benchmark\":{\"isDefault\":true,\"benchmarkDescription\":\"Public Address Ranges - Current Benchmark\",\"id\":\"4\",\"benchmarkName\":\"Public_AR_Current\"}},\"addressMatches\":[{\"tigerLine\":{\"side\":\"R\",\"tigerLineId\":\"76305178\"},\"coordinates\":{\"x\":-76.930669226443,\"y\":38.979307301809},\"addressComponents\":{\"zip\":\"20740\",\"streetName\":\"DARTMOUTH\",\"preType\":\"\",\"city\":\"COLLEGE PARK\",\"preDirection\":\"\",\"suffixDirection\":\"\",\"fromAddress\":\"7401\",\"state\":\"MD\",\"suffixType\":\"AVE\",\"toAddress\":\"7499\",\"suffixQualifier\":\"\",\"preQualifier\":\"\"},\"matchedAddress\":\"7403 DARTMOUTH AVE, COLLEGE PARK, MD, 20740\"}]}}"
+}

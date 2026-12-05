@@ -1,0 +1,6 @@
+{
+ "request": "GET https://nominatim.openstreetmap.org/search?q=7403+Dartmouth+Ave%2C+College+Park%2C+MD&format=jsonv2&polygon_geojson=1&extratags=1&limit=1 ",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "body": "[{\"place_id\":348561203,\"licence\":\"Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright\",\"osm_type\":\"way\",\"osm_id\":613049869,\"lat\":\"38.9796660\",\"lon\":\"-76.9303154\",\"category\":\"building\",\"type\":\"yes\",\"place_rank\":30,\"importance\":6.485313191419879e-05,\"addresstype\":\"building\",\"name\":\"\",\"display_name\":\"7403, Dartmouth Avenue, Old Town, College Park, Prince George's County, Maryland, 20740, United States\",\"extratags\":{\"height\": \"8.93318702755\", \"roof:shape\": \"gabled\"},\"boundingbox\":[\"38.9796104\",\"38.9797456\",\"-76.9303792\",\"-76.9302438\"],\"geojson\":{\"type\":\"Polygon\",\"coordinates\":[[[-76.9303792,38.9796862],[-76.9303589,38.9796815],[-76.9303707,38.9796505],[-76.9303592,38.9796479],[-76.9303677,38.9796256],[-76.9303021,38.9796104],[-76.9302935,38.979633],[-76.9302798,38.9796299],[-76.9302438,38.9797243],[-76.9303358,38.9797456],[-76.9303474,38.979715],[-76.9303666,38.9797195],[-76.9303792,38.9796862]]]}}]"
+}

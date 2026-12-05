@@ -1,0 +1,342 @@
+import logging
+import re
+import threading
+import time
+from dataclasses import dataclass
+from typing import Literal
+
+import httpx
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+
+from app.buildings.geometry import LonLat
+
+logger = logging.getLogger(__name__)
+
+USER_AGENT = "DryFit/0.1 (hackathon prototype, building lookup)"
+DEFAULT_TIMEOUT_S = 15.0
+
+CENSUS_URL = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
+CENSUS_TIMEOUT_S = 15.0
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_TIMEOUT_S = 10.0
+NOMINATIM_INTERVAL_S = 1.0
+
+OVERPASS_URLS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+)
+OVERPASS_TIMEOUT_S = 40.0
+MIN_CLOSED_WAY_NODES = 4
+
+MARYLAND_URL = "https://opendata.maryland.gov/resource/ed4q-f8tm.json"
+MARYLAND_TIMEOUT_S = 15.0
+MD_NUMBER = "premise_address_number_mdp_field_premsnum_sdat_field_20"
+MD_STREET = "premise_address_name_mdp_field_premsnam_sdat_field_23"
+MD_ZIP = "premise_address_zip_code_mdp_field_premzip_sdat_field_26"
+MD_YEAR_BUILT = "c_a_m_a_system_data_year_built_yyyy_mdp_field_yearblt_sdat_field_235"
+MD_AREA = "c_a_m_a_system_data_structure_area_sq_ft_mdp_field_sqftstrc_sdat_field_241"
+MD_STYLE = (
+    "additional_c_a_m_a_data_building_style_code_and_description"
+    "_mdp_field_strustyl_descstyl_sdat_field_264"
+)
+MD_STORIES = re.compile(r"^STRY\b.*?(\d+)( 1/2)? Story")
+MD_DWELLING_PREFIX = "STRY"
+
+
+@dataclass(frozen=True)
+class AddressMatch:
+    address: str
+    lon: float
+    lat: float
+
+
+@dataclass(frozen=True)
+class CensusMatch(AddressMatch):
+    house_number: str
+    street_name: str
+    zip_code: str
+    state: str
+
+
+@dataclass(frozen=True)
+class OsmBuilding:
+    url: str
+    ring: list[LonLat]
+    tags: dict[str, str]
+
+
+@dataclass(frozen=True)
+class NominatimMatch(AddressMatch):
+    building: OsmBuilding | None
+
+
+@dataclass(frozen=True)
+class Assessment:
+    year_built: int | None
+    living_area_sqft: int | None
+    levels: int | None
+    is_dwelling: bool
+
+
+class Throttle:
+    def __init__(self, interval_s: float) -> None:
+        self._interval_s = interval_s
+        self._lock = threading.Lock()
+        self._last_call = float("-inf")
+
+    def wait(self) -> None:
+        with self._lock:
+            delay = self._last_call + self._interval_s - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            self._last_call = time.monotonic()
+
+
+nominatim_throttle = Throttle(NOMINATIM_INTERVAL_S)
+
+
+def open_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
+    return httpx.Client(
+        transport=transport,
+        headers={"User-Agent": USER_AGENT},
+        timeout=DEFAULT_TIMEOUT_S,
+        follow_redirects=True,
+    )
+
+
+class _CensusCoordinates(BaseModel):
+    x: float
+    y: float
+
+
+class _CensusComponents(BaseModel):
+    street_name: str = Field(alias="streetName")
+    zip: str
+    state: str
+
+
+class _CensusAddressMatch(BaseModel):
+    matched_address: str = Field(alias="matchedAddress")
+    coordinates: _CensusCoordinates
+    components: _CensusComponents = Field(alias="addressComponents")
+
+
+class _CensusResult(BaseModel):
+    address_matches: list[_CensusAddressMatch] = Field(alias="addressMatches")
+
+
+class _CensusResponse(BaseModel):
+    result: _CensusResult
+
+
+class _Polygon(BaseModel):
+    type: Literal["Polygon"]
+    coordinates: list[list[tuple[float, float]]]
+
+
+class _MultiPolygon(BaseModel):
+    type: Literal["MultiPolygon"]
+    coordinates: list[list[list[tuple[float, float]]]]
+
+
+class _OtherGeometry(BaseModel):
+    type: str
+
+
+class _NominatimHit(BaseModel):
+    lat: float
+    lon: float
+    display_name: str
+    category: str
+    type: str
+    osm_type: str
+    osm_id: int
+    extratags: dict[str, str] | None = None
+    geojson: _Polygon | _MultiPolygon | _OtherGeometry | None = None
+
+
+class _OverpassPoint(BaseModel):
+    lat: float
+    lon: float
+
+
+class _OverpassElement(BaseModel):
+    type: str
+    id: int
+    geometry: list[_OverpassPoint] = []
+    tags: dict[str, str] = {}
+
+
+class _OverpassResponse(BaseModel):
+    elements: list[_OverpassElement]
+    remark: str | None = None
+
+
+class _MarylandRecord(BaseModel):
+    year_built: str = Field(default="0", alias=MD_YEAR_BUILT)
+    area: str = Field(default="0", alias=MD_AREA)
+    style: str = Field(default="", alias=MD_STYLE)
+
+
+_CENSUS = TypeAdapter(_CensusResponse)
+_NOMINATIM = TypeAdapter(list[_NominatimHit])
+_OVERPASS = TypeAdapter(_OverpassResponse)
+_MARYLAND = TypeAdapter(list[_MarylandRecord])
+
+
+def census_match(client: httpx.Client, address: str) -> CensusMatch | None:
+    params = {
+        "address": address,
+        "benchmark": "Public_AR_Current",
+        "format": "json",
+    }
+    request = client.build_request(
+        "GET", CENSUS_URL, params=params, timeout=CENSUS_TIMEOUT_S
+    )
+    response = _parse(_CENSUS, _fetch(client, request), "US Census geocoder")
+    if response is None or not response.result.address_matches:
+        return None
+    match = response.result.address_matches[0]
+    return CensusMatch(
+        address=match.matched_address,
+        lon=match.coordinates.x,
+        lat=match.coordinates.y,
+        house_number=match.matched_address.split(" ", 1)[0],
+        street_name=match.components.street_name,
+        zip_code=match.components.zip,
+        state=match.components.state,
+    )
+
+
+def nominatim_search(client: httpx.Client, address: str) -> NominatimMatch | None:
+    params = {
+        "q": address,
+        "format": "jsonv2",
+        "polygon_geojson": "1",
+        "extratags": "1",
+        "limit": "1",
+    }
+    nominatim_throttle.wait()
+    request = client.build_request(
+        "GET", NOMINATIM_URL, params=params, timeout=NOMINATIM_TIMEOUT_S
+    )
+    hits = _parse(_NOMINATIM, _fetch(client, request), "Nominatim")
+    if not hits:
+        return None
+    hit = hits[0]
+    return NominatimMatch(
+        address=hit.display_name,
+        lon=hit.lon,
+        lat=hit.lat,
+        building=_nominatim_building(hit),
+    )
+
+
+def overpass_buildings(
+    client: httpx.Client, lon: float, lat: float, radius_m: int
+) -> list[OsmBuilding] | None:
+    query = (
+        "[out:json][timeout:25];"
+        f'way(around:{radius_m},{lat},{lon})["building"];'
+        "out tags geom;"
+    )
+    for url in OVERPASS_URLS:
+        request = client.build_request(
+            "POST", url, data={"data": query}, timeout=OVERPASS_TIMEOUT_S
+        )
+        response = _parse(_OVERPASS, _fetch(client, request), "Overpass")
+        if response is None:
+            continue
+        if response.remark is not None and not response.elements:
+            logger.warning("Overpass at %s failed: %s", url, response.remark)
+            continue
+        return [
+            OsmBuilding(
+                url=f"https://www.openstreetmap.org/way/{element.id}",
+                ring=[(point.lon, point.lat) for point in element.geometry],
+                tags=element.tags,
+            )
+            for element in response.elements
+            if element.type == "way" and len(element.geometry) >= MIN_CLOSED_WAY_NODES
+        ]
+    return None
+
+
+def maryland_assessment(client: httpx.Client, match: CensusMatch) -> Assessment | None:
+    if match.state != "MD" or not match.house_number.isdigit():
+        return None
+    street = match.street_name.replace("'", "''")
+    params = {
+        "$select": f"{MD_YEAR_BUILT},{MD_AREA},{MD_STYLE}",
+        "$where": (
+            f"{MD_NUMBER}='{int(match.house_number):05d}' "
+            f"AND {MD_STREET}='{street}' AND {MD_ZIP}='{match.zip_code}'"
+        ),
+        "$limit": "2",
+    }
+    request = client.build_request(
+        "GET", MARYLAND_URL, params=params, timeout=MARYLAND_TIMEOUT_S
+    )
+    records = _parse(_MARYLAND, _fetch(client, request), "Maryland real property")
+    if not records:
+        return None
+    if len(records) > 1:
+        logger.warning(
+            "Maryland real property has several records for %s, skipping it.",
+            match.address,
+        )
+        return None
+    record = records[0]
+    stories = MD_STORIES.match(record.style)
+    return Assessment(
+        year_built=_positive_int(record.year_built),
+        living_area_sqft=_positive_int(record.area),
+        levels=int(stories[1]) + (1 if stories[2] else 0) if stories else None,
+        is_dwelling=record.style.startswith(MD_DWELLING_PREFIX),
+    )
+
+
+def _nominatim_building(hit: _NominatimHit) -> OsmBuilding | None:
+    tags = dict(hit.extratags or {})
+    if hit.category == "building":
+        tags.setdefault("building", hit.type)
+    if "building" not in tags:
+        return None
+    match hit.geojson:
+        case _Polygon(coordinates=rings):
+            outer = rings[0]
+        case _MultiPolygon(coordinates=polygons):
+            outer = max((polygon[0] for polygon in polygons), key=len)
+        case _:
+            return None
+    return OsmBuilding(
+        url=f"https://www.openstreetmap.org/{hit.osm_type}/{hit.osm_id}",
+        ring=outer,
+        tags=tags,
+    )
+
+
+def _positive_int(text: str) -> int | None:
+    value = int(text) if text.isdigit() else 0
+    return value if value > 0 else None
+
+
+def _fetch(client: httpx.Client, request: httpx.Request) -> object | None:
+    try:
+        response = client.send(request)
+        response.raise_for_status()
+        return response.json()
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("%s failed, skipping it: %r", request.url.host, error)
+        return None
+
+
+def _parse[T](adapter: TypeAdapter[T], body: object | None, source: str) -> T | None:
+    if body is None:
+        return None
+    try:
+        return adapter.validate_python(body)
+    except ValidationError as error:
+        logger.warning("%s sent an unexpected shape, skipping it: %s", source, error)
+        return None

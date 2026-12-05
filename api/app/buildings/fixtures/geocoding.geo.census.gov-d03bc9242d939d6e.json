@@ -1,0 +1,6 @@
+{
+ "request": "GET https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=7400+Baltimore+Ave%2C+College+Park%2C+MD&benchmark=Public_AR_Current&format=json ",
+ "status": 200,
+ "content_type": "application/json",
+ "body": "{\"result\":{\"input\":{\"address\":{\"address\":\"7400 Baltimore Ave, College Park, MD\"},\"benchmark\":{\"isDefault\":true,\"benchmarkDescription\":\"Public Address Ranges - Current Benchmark\",\"id\":\"4\",\"benchmarkName\":\"Public_AR_Current\"}},\"addressMatches\":[{\"tigerLine\":{\"side\":\"L\",\"tigerLineId\":\"657168820\"},\"coordinates\":{\"x\":-76.938028645714,\"y\":38.980929557662},\"addressComponents\":{\"zip\":\"20740\",\"streetName\":\"BALTIMORE\",\"preType\":\"\",\"city\":\"COLLEGE PARK\",\"preDirection\":\"\",\"suffixDirection\":\"\",\"fromAddress\":\"7400\",\"state\":\"MD\",\"suffixType\":\"AVE\",\"toAddress\":\"7420\",\"suffixQualifier\":\"\",\"preQualifier\":\"\"},\"matchedAddress\":\"7400 BALTIMORE AVE, COLLEGE PARK, MD, 20740\"}]}}"
+}

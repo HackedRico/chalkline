@@ -1,0 +1,230 @@
+import logging
+import math
+import re
+from dataclasses import dataclass
+
+from app.buildings import sources
+from app.buildings.geometry import (
+    DegenerateFootprint,
+    LocalFootprint,
+    localize,
+    rectangle,
+)
+from app.buildings.models import Building
+
+logger = logging.getLogger(__name__)
+
+METERS_PER_LEVEL = 3.2
+SMALL_BUILDING_M2 = 250.0
+FALLBACK_WIDTH_M = 12.0
+FALLBACK_DEPTH_M = 9.0
+FEET_TO_METERS = 0.3048
+HOUSE_TYPES = frozenset(
+    {
+        "house",
+        "detached",
+        "semidetached_house",
+        "terrace",
+        "bungalow",
+        "residential",
+        "cabin",
+        "farm",
+    }
+)
+UNTYPED_BUILDING = frozenset({None, "yes"})
+ROOF_SHAPES = {
+    "gabled": "gable",
+    "gambrel": "gable",
+    "saltbox": "gable",
+    "hipped": "hip",
+    "half-hipped": "hip",
+    "pyramidal": "hip",
+    "mansard": "hip",
+    "flat": "flat",
+    "skillion": "flat",
+}
+LEVELS_TAG = re.compile(r"^\s*(\d+(?:\.\d+)?)")
+HEIGHT_TAG = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(m|ft|')?\s*$")
+OSM_LICENSE = "ODbL 1.0"
+
+
+@dataclass(frozen=True)
+class MissingBuilding:
+    reason: str
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    url: str | None
+    license: str | None
+
+
+CENSUS = Source(
+    "US Census Geocoder", "https://geocoding.geo.census.gov", "Public domain"
+)
+NOMINATIM = Source(
+    "OpenStreetMap Nominatim", "https://nominatim.openstreetmap.org", OSM_LICENSE
+)
+MARYLAND = Source(
+    "Maryland Real Property Assessments",
+    "https://opendata.maryland.gov/d/ed4q-f8tm",
+    "Public domain",
+)
+ESTIMATE = Source("Dry Fit estimate", None, None)
+
+
+class Credits:
+    def __init__(self, osm: Source) -> None:
+        self._osm = osm
+        self._uses: dict[Source, list[str]] = {}
+
+    def add(self, source: Source, use: str) -> None:
+        self._uses.setdefault(source, []).append(use)
+
+    def add_osm(self, use: str) -> None:
+        self.add(self._osm, use)
+
+    def entries(self) -> list[dict[str, str | None]]:
+        return [
+            {
+                "name": source.name,
+                "url": source.url,
+                "license": source.license,
+                "used_for": used_for,
+            }
+            for source, uses in self._uses.items()
+            for used_for in (uses if source == ESTIMATE else [_join(uses)])
+        ]
+
+
+def describe(
+    match: sources.AddressMatch,
+    osm: sources.OsmBuilding | MissingBuilding,
+    assessment: sources.Assessment | None,
+    geocoder: Source,
+) -> Building:
+    osm_url = osm.url if isinstance(osm, sources.OsmBuilding) else None
+    credits = Credits(osm=Source("OpenStreetMap", osm_url, OSM_LICENSE))
+    credits.add(geocoder, "address match and coordinates")
+    tags = osm.tags if isinstance(osm, sources.OsmBuilding) else {}
+    footprint = _footprint(match, osm, credits)
+    house = _looks_like_house(tags.get("building"), assessment, footprint.area_m2)
+    tagged_height = _parse_height(tags.get("height"))
+    levels = _levels(tags, tagged_height, assessment, house, credits)
+    year_built = assessment.year_built if assessment else None
+    living_area_sqft = assessment.living_area_sqft if assessment else None
+    if year_built is not None:
+        credits.add(MARYLAND, "year built")
+    if living_area_sqft is not None:
+        credits.add(MARYLAND, "living area")
+    return Building(
+        address=match.address,
+        lat=round(footprint.lat, 7),
+        lon=round(footprint.lon, 7),
+        footprint=[list(point) for point in footprint.ring],
+        levels=levels,
+        height_m=_height(tagged_height, levels, credits),
+        roof_shape=_roof_shape(tags, house, credits),
+        year_built=year_built,
+        living_area_sqft=living_area_sqft,
+        sources=credits.entries(),
+    )
+
+
+def _footprint(
+    match: sources.AddressMatch,
+    osm: sources.OsmBuilding | MissingBuilding,
+    credits: Credits,
+) -> LocalFootprint:
+    reason = osm.reason if isinstance(osm, MissingBuilding) else ""
+    if isinstance(osm, sources.OsmBuilding):
+        try:
+            footprint = localize(osm.ring)
+        except DegenerateFootprint as error:
+            logger.warning("Footprint of %s is unusable: %s", osm.url, error)
+            reason = "the OpenStreetMap footprint has no area"
+        else:
+            credits.add_osm("footprint")
+            return footprint
+    credits.add(
+        ESTIMATE,
+        f"footprint as a {FALLBACK_WIDTH_M:g} m by {FALLBACK_DEPTH_M:g} m "
+        f"rectangle because {reason}",
+    )
+    return LocalFootprint(
+        lat=match.lat,
+        lon=match.lon,
+        ring=rectangle(FALLBACK_WIDTH_M, FALLBACK_DEPTH_M),
+        area_m2=FALLBACK_WIDTH_M * FALLBACK_DEPTH_M,
+    )
+
+
+def _levels(
+    tags: dict[str, str],
+    tagged_height: float | None,
+    assessment: sources.Assessment | None,
+    house: bool,
+    credits: Credits,
+) -> int:
+    tagged_levels = _parse_levels(tags.get("building:levels"))
+    if tagged_levels is not None:
+        credits.add_osm("levels")
+        return tagged_levels
+    if assessment is not None and assessment.levels is not None:
+        credits.add(MARYLAND, "levels")
+        return assessment.levels
+    if tagged_height is not None:
+        credits.add(ESTIMATE, f"levels from height at {METERS_PER_LEVEL:g} m per level")
+        return max(1, round(tagged_height / METERS_PER_LEVEL))
+    credits.add(ESTIMATE, "levels as 2 for a house and 1 otherwise")
+    return 2 if house else 1
+
+
+def _height(tagged_height: float | None, levels: int, credits: Credits) -> float:
+    if tagged_height is not None:
+        credits.add_osm("height")
+        return tagged_height
+    credits.add(ESTIMATE, f"height from levels at {METERS_PER_LEVEL:g} m per level")
+    return round(levels * METERS_PER_LEVEL, 2)
+
+
+def _roof_shape(tags: dict[str, str], house: bool, credits: Credits) -> str:
+    tagged_shape = ROOF_SHAPES.get(tags.get("roof:shape", ""))
+    if tagged_shape is not None:
+        credits.add_osm("roof shape")
+        return tagged_shape
+    credits.add(ESTIMATE, "roof shape gable for a house and flat otherwise")
+    return "gable" if house else "flat"
+
+
+def _looks_like_house(
+    building_type: str | None, assessment: sources.Assessment | None, area_m2: float
+) -> bool:
+    if assessment is not None:
+        return assessment.is_dwelling
+    if building_type in HOUSE_TYPES:
+        return True
+    return building_type in UNTYPED_BUILDING and area_m2 < SMALL_BUILDING_M2
+
+
+def _parse_levels(tag: str | None) -> int | None:
+    found = LEVELS_TAG.match(tag or "")
+    return max(1, math.ceil(float(found[1]))) if found else None
+
+
+def _parse_height(tag: str | None) -> float | None:
+    found = HEIGHT_TAG.match(tag or "")
+    if found is None:
+        return None
+    value = float(found[1])
+    if value <= 0:
+        return None
+    in_feet = found[2] in ("ft", "'")
+    return round(value * FEET_TO_METERS if in_feet else value, 2)
+
+
+def _join(uses: list[str]) -> str:
+    if len(uses) == 1:
+        return uses[0]
+    return f"{', '.join(uses[:-1])} and {uses[-1]}"

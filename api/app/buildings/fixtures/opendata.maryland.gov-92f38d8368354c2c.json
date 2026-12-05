@@ -1,0 +1,6 @@
+{
+ "request": "GET https://opendata.maryland.gov/resource/ed4q-f8tm.json?%24select=c_a_m_a_system_data_year_built_yyyy_mdp_field_yearblt_sdat_field_235%2Cc_a_m_a_system_data_structure_area_sq_ft_mdp_field_sqftstrc_sdat_field_241%2Cadditional_c_a_m_a_data_building_style_code_and_description_mdp_field_strustyl_descstyl_sdat_field_264&%24where=premise_address_number_mdp_field_premsnum_sdat_field_20%3D%2707400%27+AND+premise_address_name_mdp_field_premsnam_sdat_field_23%3D%27BALTIMORE%27+AND+premise_address_zip_code_mdp_field_premzip_sdat_field_26%3D%2720740%27&%24limit=2 ",
+ "status": 200,
+ "content_type": "application/json;charset=utf-8",
+ "body": "[]\n"
+}

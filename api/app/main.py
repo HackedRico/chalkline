@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.notes.router import router as notes_router
+from app.buildings.router import router as buildings_router
 from app.shared.db import Base, engine
 
 
@@ -14,4 +14,4 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(lifespan=lifespan)
-app.include_router(notes_router)
+app.include_router(buildings_router)

@@ -1,0 +1,6 @@
+{
+ "request": "GET https://nominatim.openstreetmap.org/search?q=7505+Princeton+Ave%2C+College+Park%2C+MD&format=jsonv2&polygon_geojson=1&extratags=1&limit=1 ",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "body": "[{\"place_id\":395712126,\"licence\":\"Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright\",\"osm_type\":\"way\",\"osm_id\":682588736,\"lat\":\"38.9815781\",\"lon\":\"-76.9346121\",\"category\":\"place\",\"type\":\"house\",\"place_rank\":30,\"importance\":9.99999999995449e-06,\"addresstype\":\"place\",\"name\":\"\",\"display_name\":\"7505, Princeton Avenue, Lord Calvert Manor, Old Town, College Park, Prince George's County, Maryland, 20740, United States\",\"extratags\":null,\"boundingbox\":[\"38.9815281\",\"38.9816281\",\"-76.9346621\",\"-76.9345621\"],\"geojson\":{\"type\":\"Point\",\"coordinates\":[-76.9346121,38.9815781]}}]"
+}
