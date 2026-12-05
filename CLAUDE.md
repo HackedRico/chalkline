@@ -12,10 +12,10 @@ Dry Fit puts a contractor's scope of work on a 3D model of the customer's buildi
 
 ## Where things go
 
-- A feature has one name, used for `api/app/<feature>/`, `web/src/<feature>/` and `e2e/<feature>.spec.ts`. To add a feature, copy `notes` on each side, then add its router to `api/app/main.py` and its page to `pages` in `web/src/App.tsx`.
-- Keep the file names `notes` uses. API: `router.py`, `schemas.py`, `models.py`, `service.py`, `test_router.py`, `test_service.py`. Web: `api.ts`, `schemas.ts`, `<Feature>Page.tsx`, `<Feature>Page.test.tsx`, `index.ts`.
+- A feature has one name, used for `api/app/<feature>/`, `web/src/<feature>/` and `e2e/<feature>.spec.ts`. To add a feature, copy `projects` on each side, then add its router to `api/app/main.py` and its page as a route in `web/src/App.tsx`.
+- Keep the file names `projects` uses. API: `router.py`, `schemas.py`, `models.py`, `service.py`, `test_router.py`, `test_service.py`. Web: `api.ts`, `schemas.ts`, `<Feature>Page.tsx`, `<Feature>Page.test.tsx`, `index.ts`.
 - A feature reaches another feature only through its `service.py` on the API and its `index.ts` on the web. Code that two features need moves to `shared/`, and `shared/` imports no feature. `scripts/check` fails an import that breaks this and names the fix.
 - A test sits beside the file it tests. A flow that crosses features goes in `api/tests/`. A test that drives the browser goes in `e2e/`, and nothing else does. A browser flow that crosses features goes in the spec of the feature it starts in.
 - A command you run twice becomes a script in `scripts/`. Plans, specs and throwaway output go in `.scratch/`, which git ignores. A decision that is hard to reverse gets an ADR in `docs/adr/`.
 
-`notes` is the reference feature. Once the first real feature exists, delete `notes` and put that feature's name in its place in these rules.
+`projects` is the reference feature. `docs/contract.md` holds the API shapes and what each feature's `index.ts` exports.
