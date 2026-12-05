@@ -1,4 +1,4 @@
-from sqlalchemy import JSON
+from sqlalchemy import JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.db import Base
@@ -18,4 +18,19 @@ class Building(Base):
     roof_shape: Mapped[str]
     year_built: Mapped[int | None]
     living_area_sqft: Mapped[int | None]
+    street_direction: Mapped[list[float] | None] = mapped_column(JSON)
+    has_aerial: Mapped[bool] = mapped_column(default=False)
     sources: Mapped[list[dict[str, str | None]]] = mapped_column(JSON)
+
+    @property
+    def aerial_url(self) -> str | None:
+        return f"/api/buildings/{self.id}/aerial.jpg" if self.has_aerial else None
+
+
+class BuildingAerial(Base):
+    __tablename__ = "building_aerials"
+
+    building_id: Mapped[str] = mapped_column(
+        ForeignKey("buildings.id"), primary_key=True
+    )
+    jpeg: Mapped[bytes]

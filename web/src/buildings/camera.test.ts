@@ -3,14 +3,16 @@ import { blocksView, fitDistance, headingFrom, poseFacingPin, poseForPin, viewPo
 import type { Vec3 } from './schemas.ts'
 
 const house: Bounds = { center: [0, 4, 0], size: [13, 9, 9] }
+const SOUTH: [number, number] = [0, 1]
+const WEST: [number, number] = [-1, 0]
 
 function distance(a: Vec3, b: Vec3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 }
 
-test('each named view looks from its own side of the building', () => {
+test('with the street to the south each named view looks from its own side of the building', () => {
   const pose = (view: 'front' | 'back' | 'left' | 'right') =>
-    viewPose({ view, bounds: house, fovDegrees: 35, aspect: 1.6 }).position
+    viewPose({ view, bounds: house, front: SOUTH, fovDegrees: 35, aspect: 1.6 }).position
 
   expect(pose('front')[2]).toBeGreaterThan(0)
   expect(pose('back')[2]).toBeLessThan(0)
@@ -18,14 +20,32 @@ test('each named view looks from its own side of the building', () => {
   expect(pose('right')[0]).toBeGreaterThan(0)
 })
 
+test('with the street to the west the front view stands in the street and left and right are the sides seen from there', () => {
+  const pose = (view: 'front' | 'back' | 'left' | 'right') =>
+    viewPose({ view, bounds: house, front: WEST, fovDegrees: 35, aspect: 1.6 }).position
+
+  expect(pose('front')[0]).toBeLessThan(0)
+  expect(pose('back')[0]).toBeGreaterThan(0)
+  expect(pose('left')[2]).toBeLessThan(0)
+  expect(pose('right')[2]).toBeGreaterThan(0)
+})
+
+test('the front view shows the front wall at a three quarter angle', () => {
+  const { position, target } = viewPose({ view: 'front', bounds: house, front: WEST, fovDegrees: 35, aspect: 1.6 })
+  const turn = Math.atan2(Math.abs(position[2] - target[2]), Math.abs(position[0] - target[0]))
+
+  expect(turn).toBeGreaterThan((20 * Math.PI) / 180)
+  expect(turn).toBeLessThan((40 * Math.PI) / 180)
+})
+
 test('the top view looks down from above the building', () => {
-  const { position, target } = viewPose({ view: 'top', bounds: house, fovDegrees: 35, aspect: 1.6 })
+  const { position, target } = viewPose({ view: 'top', bounds: house, front: SOUTH, fovDegrees: 35, aspect: 1.6 })
 
   expect(position[1] - target[1]).toBeGreaterThan(0.99 * distance(position, target))
 })
 
 test('a view stands far enough back to keep every corner of the building in frame', () => {
-  const { position, target } = viewPose({ view: 'front', bounds: house, fovDegrees: 35, aspect: 1.6 })
+  const { position, target } = viewPose({ view: 'front', bounds: house, front: SOUTH, fovDegrees: 35, aspect: 1.6 })
   const look = unit(subtract(target, position))
   const corners = [-1, 1].flatMap((sx) =>
     [0, 1].flatMap((sy) =>
@@ -63,8 +83,8 @@ function unit(vector: Vec3): Vec3 {
 }
 
 test('a narrow viewport stands further back than a wide one', () => {
-  const wide = viewPose({ view: 'front', bounds: house, fovDegrees: 35, aspect: 2 })
-  const narrow = viewPose({ view: 'front', bounds: house, fovDegrees: 35, aspect: 0.5 })
+  const wide = viewPose({ view: 'front', bounds: house, front: SOUTH, fovDegrees: 35, aspect: 2 })
+  const narrow = viewPose({ view: 'front', bounds: house, front: SOUTH, fovDegrees: 35, aspect: 0.5 })
 
   expect(distance(narrow.position, narrow.target)).toBeGreaterThan(distance(wide.position, wide.target))
 })

@@ -21,12 +21,16 @@ const EXTERIOR_PIN_FIT_SHARE = 0.85
 const ROOM_PIN_FIT_SHARE = 0.75
 const PIN_AIM_PULL = 0.4
 
-const VIEW_AZIMUTHS: Record<ViewName, number> = {
+const TURN_FROM_FRONT: Record<ViewName, number> = {
   front: 0,
   right: 90 * DEGREE,
   back: 180 * DEGREE,
   left: 270 * DEGREE,
   top: 0,
+}
+
+export function azimuthOf(heading: Point2): number {
+  return Math.atan2(heading[0], heading[1])
 }
 
 export function boundingRadius(bounds: Bounds): number {
@@ -41,12 +45,12 @@ export function fitDistance(bounds: Bounds, fovDegrees: number, aspect: number):
   return (boundingRadius(bounds) / Math.sin(limitingHalfAngle)) * FIT_MARGIN
 }
 
-export function viewPose(input: { view: ViewName; bounds: Bounds; fovDegrees: number; aspect: number }): CameraPose {
-  const { view, bounds, fovDegrees, aspect } = input
+export function viewPose(input: { view: ViewName; bounds: Bounds; front: Point2; fovDegrees: number; aspect: number }): CameraPose {
+  const { view, bounds, front, fovDegrees, aspect } = input
   const distance = fitDistance(bounds, fovDegrees, aspect)
   const target: Vec3 = [bounds.center[0], bounds.size[1] * 0.4, bounds.center[2]]
   const elevation = view === 'top' ? TOP_VIEW_ELEVATION : SIDE_VIEW_ELEVATION
-  const azimuth = VIEW_AZIMUTHS[view] + (view === 'top' ? 0 : THREE_QUARTER_TURN)
+  const azimuth = azimuthOf(front) + TURN_FROM_FRONT[view] + (view === 'top' ? 0 : THREE_QUARTER_TURN)
   return { position: orbitPoint(target, azimuth, elevation, distance), target }
 }
 

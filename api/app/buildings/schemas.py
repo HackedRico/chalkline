@@ -29,4 +29,6 @@ class BuildingRead(BaseModel):
     roof_shape: Literal["gable", "hip", "flat"]
     year_built: int | None
     living_area_sqft: int | None
+    street_direction: tuple[float, float] | None
+    aerial_url: str | None
     sources: list[SourceRead]

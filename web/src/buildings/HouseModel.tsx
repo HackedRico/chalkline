@@ -1,5 +1,7 @@
 import { memo, useMemo } from 'react'
 import type { Material } from 'three'
+import { useAerialPhoto } from './aerial.ts'
+import { AerialGround } from './AerialGround.tsx'
 import { useDisposal } from './disposal.ts'
 import { offsetRing, ringCentroid, type Point2 } from './footprint.ts'
 import { FOUNDATION_TOP_M, PARAPET_M, planHouse, sitePatches, type HousePlan } from './house.ts'
@@ -36,7 +38,7 @@ export const HouseModel = memo(function HouseModel({ building }: { building: Bui
       ))}
       <CornerBoards plan={plan} materials={materials} />
       {plan.roof.shape === 'flat' ? <FlatRoof plan={plan} materials={materials} /> : <PitchedRoof plan={plan} materials={materials} />}
-      <Site plan={plan} materials={materials} />
+      <Site plan={plan} materials={materials} aerialUrl={building.aerial_url ?? null} />
     </group>
   )
 })
@@ -326,7 +328,18 @@ function FlatRoof({ plan, materials }: { plan: HousePlan; materials: HouseMateri
   )
 }
 
-function Site({ plan, materials }: { plan: HousePlan; materials: HouseMaterials }) {
+function Site({ plan, materials, aerialUrl }: { plan: HousePlan; materials: HouseMaterials; aerialUrl: string | null }) {
+  const aerial = useAerialPhoto(aerialUrl)
+  if (aerial.status === 'ready') {
+    return <AerialGround photo={aerial.texture} />
+  }
+  if (aerial.status === 'loading') {
+    return <Lawn material={materials.lawn} />
+  }
+  return <InventedSite plan={plan} materials={materials} />
+}
+
+function InventedSite({ plan, materials }: { plan: HousePlan; materials: HouseMaterials }) {
   const patches = useMemo(() => sitePatches(plan), [plan])
   return (
     <group>

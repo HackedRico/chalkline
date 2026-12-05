@@ -6,7 +6,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.buildings import service, sources
+from app.buildings.geometry import METERS_PER_DEGREE, to_lon_lat
 from app.buildings.models import Building
+from app.buildings.survey import StreetSide
 from conftest import RECORDED, FakeNetwork, Handler
 
 RESTAURANT = "7400 Baltimore Ave, College Park, MD"
@@ -16,11 +18,27 @@ HOUSE_WITHOUT_NOMINATIM_POLYGON = "7505 Princeton Ave, College Park, MD"
 
 MAIN_OVERPASS = "overpass-api.de"
 MIRROR_OVERPASS = "overpass.kumi.systems"
+NAIP_HOST = "imagery.nationalmap.gov"
+NAIP_CREDIT = "USGS, USDA, The National Map: Orthoimagery"
+JPEG = b"\xff\xd8\xff\xe0 aerial"
+ORIGIN = (-76.93, 38.98)
+PRINCETON = sources.CensusMatch(
+    address="7503 PRINCETON AVE, COLLEGE PARK, MD, 20740",
+    lon=-76.93,
+    lat=38.98,
+    house_number="7503",
+    street_name="PRINCETON",
+    zip_code="20740",
+    state="MD",
+)
 
 
-def recorded_overpass_body() -> str:
-    path = next(RECORDED.glob(f"{MAIN_OVERPASS}-*.json"))
-    return json.loads(path.read_text())["body"]
+def recorded_buildings_body() -> str:
+    records = (
+        json.loads(path.read_text())
+        for path in RECORDED.glob(f"{MAIN_OVERPASS}-*.json")
+    )
+    return next(record["body"] for record in records if "building" in record["request"])
 
 
 def respond(status: int, body: str = "") -> Handler:
@@ -29,6 +47,31 @@ def respond(status: int, body: str = "") -> Handler:
 
 def unreachable(request: httpx.Request) -> httpx.Response:
     raise httpx.ConnectTimeout("timed out", request=request)
+
+
+def photo(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(
+        200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
+    )
+
+
+def building_queries(network: FakeNetwork, host: str) -> list[httpx.Request]:
+    return [
+        request
+        for request in network.requests
+        if request.url.host == host and b"building" in request.content
+    ]
+
+
+def road(
+    way: int, kind: str, name: str | None, line: list[tuple[float, float]]
+) -> sources.OsmRoad:
+    tags = {"highway": kind} | ({"name": name} if name else {})
+    return sources.OsmRoad(
+        url=f"https://www.openstreetmap.org/way/{way}",
+        line=[to_lon_lat(point, ORIGIN) for point in line],
+        tags=tags,
+    )
 
 
 def used_for(building: Building, name: str) -> list[str]:
@@ -124,11 +167,11 @@ def test_overpass_mirror_answers_when_the_main_instance_is_busy(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(MAIN_OVERPASS, respond(502, "server at capacity"))
-    network.override(MIRROR_OVERPASS, respond(200, recorded_overpass_body()))
+    network.override(MIRROR_OVERPASS, respond(200, recorded_buildings_body()))
 
     building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
-    assert network.hosts().count(MIRROR_OVERPASS) == 1
+    assert len(building_queries(network, MIRROR_OVERPASS)) == 1
     assert building.sources[1]["url"] == "https://www.openstreetmap.org/way/613050344"
 
 
@@ -174,15 +217,7 @@ def test_maryland_outage_leaves_year_and_area_null(
 
 
 def test_overpass_prefers_the_building_tagged_with_the_address() -> None:
-    match = sources.CensusMatch(
-        address="7503 PRINCETON AVE, COLLEGE PARK, MD, 20740",
-        lon=-76.93,
-        lat=38.98,
-        house_number="7503",
-        street_name="PRINCETON",
-        zip_code="20740",
-        state="MD",
-    )
+    match = PRINCETON
     near = square_building("way/1", {"addr:housenumber": "7501"}, east_m=0)
     tagged = square_building(
         "way/2",
@@ -201,3 +236,113 @@ def square_building(
     corners = [(east_m, 0), (east_m + 10, 0), (east_m + 10, 10), (east_m, 10)]
     ring = [(-76.93 + e / lon_scale, 38.98 + n / meters_per_degree) for e, n in corners]
     return sources.OsmBuilding(url=url, ring=ring, tags=tags)
+
+
+def test_sample_house_faces_its_street_to_the_west(session: Session) -> None:
+    building = service.find_or_create(session, HOUSE)
+
+    assert building.street_direction is not None
+    x, z = building.street_direction
+    assert x < -0.9
+    assert abs(z) < 0.45
+    assert used_for(building, "OpenStreetMap roads") == ["which side faces the street"]
+
+
+def test_restaurant_faces_the_avenue_in_its_address(session: Session) -> None:
+    building = service.find_or_create(session, RESTAURANT)
+
+    assert building.street_direction == [1.0, -0.0076]
+    assert building.sources[-1] == {
+        "name": "OpenStreetMap roads",
+        "url": "https://www.openstreetmap.org/way/699897713",
+        "license": "ODbL 1.0",
+        "used_for": "which side faces the street",
+    }
+
+
+def test_without_a_census_match_the_nearest_street_gives_the_side(
+    session: Session,
+) -> None:
+    building = service.find_or_create(session, CAMPUS)
+
+    assert building.street_direction == [0.0102, 0.9999]
+
+
+def test_unreachable_overpass_leaves_the_street_side_unknown(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    network.override(MIRROR_OVERPASS, unreachable)
+
+    building = service.find_or_create(session, HOUSE)
+
+    assert building.street_direction is None
+    assert used_for(building, "OpenStreetMap roads") == []
+    assert len(building.footprint) == 12
+
+
+def test_street_named_in_the_address_outranks_a_nearer_street() -> None:
+    nearer = road(1, "residential", "Knox Road", [(-50, 12), (50, 12)])
+    named = road(2, "residential", "Princeton Avenue", [(30, -50), (30, 50)])
+
+    side = service.street_side([nearer, named], ORIGIN, PRINCETON)
+
+    assert side == StreetSide(
+        direction=(1, 0), road_url="https://www.openstreetmap.org/way/2"
+    )
+
+
+def test_nearest_street_outranks_a_nearer_path_or_driveway() -> None:
+    footway = road(1, "footway", None, [(-50, 5), (50, 5)])
+    driveway = road(2, "service", None, [(8, -50), (8, 50)])
+    street = road(3, "residential", "Knox Road", [(-50, -20), (50, -20)])
+
+    side = service.street_side([footway, driveway, street], ORIGIN, census=None)
+
+    assert side == StreetSide(
+        direction=(0, 1), road_url="https://www.openstreetmap.org/way/3"
+    )
+
+
+def test_a_path_gives_the_street_side_when_no_street_is_near() -> None:
+    footway = road(1, "footway", None, [(-50, 5), (50, 5)])
+
+    side = service.street_side([footway], ORIGIN, census=None)
+
+    assert side is not None
+    assert side.direction == (0, -1)
+
+
+def test_no_road_nearby_leaves_the_street_side_unknown() -> None:
+    assert service.street_side([], ORIGIN, PRINCETON) is None
+
+
+def test_aerial_photo_covers_a_square_around_the_building_and_is_credited(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, photo)
+
+    building = service.find_or_create(session, HOUSE)
+
+    assert building.aerial_url == f"/api/buildings/{building.id}/aerial.jpg"
+    assert service.aerial_jpeg(session, building.id) == JPEG
+    assert used_for(building, NAIP_CREDIT) == ["aerial photo of the site"]
+    bbox = network.requests[-1].url.params["bbox"]
+    west, south, east, north = (float(degrees) for degrees in bbox.split(","))
+    assert (west + east) / 2 == pytest.approx(building.lon, abs=1e-6)
+    assert (south + north) / 2 == pytest.approx(building.lat, abs=1e-6)
+    assert (north - south) * METERS_PER_DEGREE == pytest.approx(
+        service.AERIAL_SIDE_M, abs=0.1
+    )
+
+
+def test_imagery_outage_leaves_the_building_without_a_photo(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, respond(504))
+
+    building = service.find_or_create(session, HOUSE)
+
+    assert building.aerial_url is None
+    assert service.aerial_jpeg(session, building.id) is None
+    assert used_for(building, NAIP_CREDIT) == []

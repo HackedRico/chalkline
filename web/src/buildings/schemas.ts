@@ -18,6 +18,8 @@ export const buildingSchema = z.object({
   roof_shape: z.enum(['gable', 'hip', 'flat']),
   year_built: z.number().int().nullable(),
   living_area_sqft: z.number().nullable(),
+  street_direction: z.tuple([z.number(), z.number()]).nullish(),
+  aerial_url: z.string().nullish(),
   sources: z.array(sourceSchema),
 })
 

@@ -17,15 +17,16 @@ export type HousePlan = {
   bounds: Bounds
 }
 
-export const STREET_DIRECTION: Point2 = [0, 1]
 export const FOUNDATION_TOP_M = 0.35
 export const PARAPET_M = 0.9
 export const SITE_SIZE_M = 400
 const MIN_EAVE_M = 2.6
 const YARD_DEPTH_M = 7
 const WALL_UNDER_ROOF_M = 0.04
+export const SOUTH: Point2 = [0, 1]
 
 export function planHouse(building: Building): HousePlan {
+  const streetDirection = building.street_direction ?? SOUTH
   const ring = normalizedRing(building.footprint)
   const walls = wallSegments(ring)
   const eaveHeight = Math.max(building.height_m, MIN_EAVE_M)
@@ -36,8 +37,8 @@ export function planHouse(building: Building): HousePlan {
       ? [{ t: 0, y: eaveHeight + PARAPET_M }, { t: 1, y: eaveHeight + PARAPET_M }]
       : profileAlong(roof.planes, wall.start, wall.end).map((point) => ({ ...point, y: point.y - WALL_UNDER_ROOF_M })),
   )
-  const openings = planOpenings({ walls, levels: building.levels, wallBase: FOUNDATION_TOP_M, levelHeight, frontDirection: STREET_DIRECTION })
-  const frontWall = frontWallIndex(walls, STREET_DIRECTION)
+  const openings = planOpenings({ walls, levels: building.levels, wallBase: FOUNDATION_TOP_M, levelHeight, frontDirection: streetDirection })
+  const frontWall = frontWallIndex(walls, streetDirection)
   const front = walls[frontWall]
   const deepestReach = Math.max(...ring.map((point) => dot(subtract(point, front.start), front.outward)))
   return {
@@ -52,6 +53,10 @@ export function planHouse(building: Building): HousePlan {
     eaveHeight,
     bounds: houseBounds(roof, Math.max(roof.peakHeight, eaveHeight + (roof.shape === 'flat' ? PARAPET_M : 0))),
   }
+}
+
+export function frontHeading(plan: HousePlan): Point2 {
+  return plan.walls[plan.frontWall].outward
 }
 
 export type SitePatch = { polygon: Point2[]; height: number; surface: 'asphalt' | 'concrete' }

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from app.buildings import sources
 from app.buildings.geometry import (
+    XZ,
     DegenerateFootprint,
     LocalFootprint,
     localize,
@@ -54,6 +55,12 @@ class MissingBuilding:
 
 
 @dataclass(frozen=True)
+class StreetSide:
+    direction: XZ
+    road_url: str
+
+
+@dataclass(frozen=True)
 class Source:
     name: str
     url: str | None
@@ -71,7 +78,13 @@ MARYLAND = Source(
     "https://opendata.maryland.gov/d/ed4q-f8tm",
     "Public domain",
 )
+NAIP = Source(
+    "USGS, USDA, The National Map: Orthoimagery",
+    "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer",
+    "Public domain",
+)
 ESTIMATE = Source("Dry Fit estimate", None, None)
+OSM_ROADS = "OpenStreetMap roads"
 
 
 class Credits:
@@ -87,12 +100,7 @@ class Credits:
 
     def entries(self) -> list[dict[str, str | None]]:
         return [
-            {
-                "name": source.name,
-                "url": source.url,
-                "license": source.license,
-                "used_for": used_for,
-            }
+            _entry(source, used_for)
             for source, uses in self._uses.items()
             for used_for in (uses if source == ESTIMATE else [_join(uses)])
         ]
@@ -130,6 +138,23 @@ def describe(
         living_area_sqft=living_area_sqft,
         sources=credits.entries(),
     )
+
+
+def face_street(building: Building, side: StreetSide) -> None:
+    roads = Source(OSM_ROADS, side.road_url, OSM_LICENSE)
+    building.street_direction = list(side.direction)
+    building.sources = [
+        *building.sources,
+        _entry(roads, "which side faces the street"),
+    ]
+
+
+def credit_aerial(building: Building) -> None:
+    building.has_aerial = True
+    building.sources = [
+        *building.sources,
+        _entry(NAIP, "aerial photo of the site"),
+    ]
 
 
 def _footprint(
@@ -222,6 +247,15 @@ def _parse_height(tag: str | None) -> float | None:
         return None
     in_feet = found[2] in ("ft", "'")
     return round(value * FEET_TO_METERS if in_feet else value, 2)
+
+
+def _entry(source: Source, used_for: str) -> dict[str, str | None]:
+    return {
+        "name": source.name,
+        "url": source.url,
+        "license": source.license,
+        "used_for": used_for,
+    }
 
 
 def _join(uses: list[str]) -> str:
