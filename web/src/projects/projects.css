@@ -882,6 +882,10 @@
 }
 
 @media print {
+  body {
+    background: #fff;
+  }
+
   .workspace > :not(.sheet),
   .failure {
     display: none;

@@ -1,3 +1,4 @@
+import { displayAddress } from './address.ts'
 import { agreedOn } from './agreement.ts'
 import { STATUS_LABELS, groupByStatus, type LineNumbers } from './lineStatus.ts'
 import { formatCents } from './money.ts'
@@ -15,7 +16,7 @@ export function PrintSheet({ project, numbers, spaceNameOf }: Props) {
   return (
     <section className="sheet" aria-hidden="true">
       <h1>{project.title}</h1>
-      <p>{project.building.address}</p>
+      <p>{displayAddress(project.building.address)}</p>
       {parties(project) !== '' && <p>{parties(project)}</p>}
       <p className="sheet-total">
         Price for this scope: <strong>{formatCents(project.included_total_cents)}</strong>

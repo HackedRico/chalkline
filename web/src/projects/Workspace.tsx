@@ -13,7 +13,7 @@ import {
   type NewRoom,
 } from './api.ts'
 import type { LineDraft } from './lineDraft.ts'
-import { inDisplayOrder, numberLines } from './lineStatus.ts'
+import { numberLines } from './lineStatus.ts'
 import { pinsInSpace } from './pins.ts'
 import { PrintSheet } from './PrintSheet.tsx'
 import { RemoveRoomDialog } from './RemoveRoomDialog.tsx'
@@ -22,6 +22,7 @@ import { ScopePanel } from './ScopePanel.tsx'
 import { SourcesDialog } from './SourcesDialog.tsx'
 import { Stage } from './Stage.tsx'
 import type { ApplyChange } from './useProject.ts'
+import { tourStops } from './tourStops.ts'
 import { useTour } from './useTour.ts'
 import './projects.css'
 
@@ -53,9 +54,6 @@ export function Workspace({ project, role, apply }: Props) {
   const lineById = (lineId: string | null) =>
     project.lines.find((line) => line.id === lineId) ?? null
   const placingLine = lineById(placingLineId)
-  const pinnedInOrder = inDisplayOrder(project.lines)
-    .filter((line) => line.anchor !== null)
-    .map((line) => line.id)
 
   function showLine(lineId: string | null) {
     setSelectedLineId(lineId)
@@ -63,7 +61,7 @@ export function Workspace({ project, role, apply }: Props) {
     if (line !== null && line.anchor !== null) setOpenSpaceId(line.space)
   }
 
-  const tour = useTour(pinnedInOrder, (lineId) => {
+  const tour = useTour(tourStops(project), (lineId) => {
     showLine(lineId)
     if (lineId === null) setOpenSpaceId(EXTERIOR)
   })
