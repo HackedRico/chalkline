@@ -1,19 +1,23 @@
 import logging
+import os
 import re
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 import httpx
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from app.buildings.geometry import LonLat
+from app.shared.recorded_http import ReplayTransport
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "DryFit/0.1 (hackathon prototype, building lookup)"
 DEFAULT_TIMEOUT_S = 15.0
+REPLAY_DIR_VARIABLE = "BUILDINGS_REPLAY_DIR"
 
 CENSUS_URL = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
 CENSUS_TIMEOUT_S = 15.0
@@ -96,9 +100,14 @@ class Throttle:
 nominatim_throttle = Throttle(NOMINATIM_INTERVAL_S)
 
 
+def recorded_transport() -> httpx.BaseTransport | None:
+    directory = os.environ.get(REPLAY_DIR_VARIABLE)
+    return ReplayTransport(Path(directory)) if directory else None
+
+
 def open_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
     return httpx.Client(
-        transport=transport,
+        transport=transport or recorded_transport(),
         headers={"User-Agent": USER_AGENT},
         timeout=DEFAULT_TIMEOUT_S,
         follow_redirects=True,

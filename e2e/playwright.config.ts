@@ -7,7 +7,10 @@ export default defineConfig({
     {
       command: 'uv run fastapi dev app/main.py',
       cwd: '../api',
-      env: { DATABASE_URL: 'sqlite:///./e2e.db' },
+      env: {
+        DATABASE_URL: 'sqlite:///./e2e.db',
+        BUILDINGS_REPLAY_DIR: 'app/buildings/fixtures',
+      },
       url: 'http://localhost:8000/docs',
       reuseExistingServer: false,
     },
