@@ -25,6 +25,7 @@ from app.projects.schemas import (
     ProjectRead,
     QuestionCreate,
     RoomCreate,
+    RoomLayout,
 )
 from app.shared.db import get_session
 
@@ -66,7 +67,11 @@ def http_errors() -> Iterator[None]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from error
     except service.ScopeChanged as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except (service.InvalidScope, service.RoomOutOfPlace) as error:
+    except (
+        service.InvalidScope,
+        service.RoomOutOfPlace,
+        service.LayoutOutOfRoom,
+    ) as error:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
         ) from error
@@ -156,6 +161,30 @@ def delete_room(
 ) -> ProjectRead:
     with http_errors():
         return shown_to(edit_key, service.delete_room(session, project_id, room_id))
+
+
+@router.put("/{project_id}/rooms/{room_id}/layout", dependencies=EDITORS_ONLY)
+def set_room_layout(
+    project_id: str,
+    room_id: str,
+    payload: RoomLayout,
+    session: SessionDep,
+    edit_key: EditKey = None,
+) -> ProjectRead:
+    with http_errors():
+        return shown_to(
+            edit_key, service.set_room_layout(session, project_id, room_id, payload)
+        )
+
+
+@router.delete("/{project_id}/rooms/{room_id}/layout", dependencies=EDITORS_ONLY)
+def clear_room_layout(
+    project_id: str, room_id: str, session: SessionDep, edit_key: EditKey = None
+) -> ProjectRead:
+    with http_errors():
+        return shown_to(
+            edit_key, service.clear_room_layout(session, project_id, room_id)
+        )
 
 
 @router.post(

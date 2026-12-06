@@ -343,8 +343,18 @@ button.places-current:hover {
   color: var(--soft-ink);
 }
 
-.places-card > p:only-child {
+.places-card > .places-note:only-child {
   grid-column: 1 / -1;
+}
+
+.places-note {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.places-note p {
+  margin: 0;
 }
 
 .placing {

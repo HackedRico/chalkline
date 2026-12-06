@@ -31,14 +31,49 @@ export const nearSchema = z.object({
 
 export const roomKindSchema = z.enum(['kitchen', 'bathroom', 'bedroom', 'living_room', 'other'])
 
+const wallSideSchema = z.enum(['north', 'east', 'south', 'west'])
+
+export const fixtureNameSchema = z.enum([
+  'tub',
+  'toilet',
+  'vanity',
+  'fridge',
+  'counter',
+  'sink',
+  'range',
+  'dishwasher',
+  'upper_cabinets',
+  'bed',
+  'closet',
+  'sofa',
+  'media_console',
+])
+
+const openingSchema = z.object({
+  side: wallSideSchema,
+  kind: z.enum(['door', 'window']),
+  center: z.number(),
+  bottom: z.number(),
+  width: z.number(),
+  height: z.number(),
+})
+
+const placedFixtureSchema = z.object({ name: fixtureNameSchema, side: wallSideSchema, span: z.tuple([z.number(), z.number()]) })
+
+export const roomLayoutSchema = z.object({ openings: z.array(openingSchema), fixtures: z.array(placedFixtureSchema) })
+
 export type Vec3 = [number, number, number]
 export type Building = z.infer<typeof buildingSchema>
 export type Near = z.infer<typeof nearSchema>
 export type LonLat = { lon: number; lat: number }
 export type RoomKind = z.infer<typeof roomKindSchema>
-export type RoomWallSide = 'north' | 'east' | 'south' | 'west'
+export type RoomWallSide = z.infer<typeof wallSideSchema>
+export type FixtureName = z.infer<typeof fixtureNameSchema>
+export type RoomOpening = z.infer<typeof openingSchema>
+export type PlacedFixture = z.infer<typeof placedFixtureSchema>
+export type RoomLayout = z.infer<typeof roomLayoutSchema>
 export type RoomSetting = { outsideWalls: readonly RoomWallSide[]; doorWall: RoomWallSide; belowGround: boolean }
-export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; setting: RoomSetting | null }
+export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; setting: RoomSetting | null; layout: RoomLayout | null }
 export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
 export type PinStatus = 'included' | 'excluded' | 'done'
 export type Pin = {

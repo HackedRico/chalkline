@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
-import { hiddenSurfaces, roomOpenings, roomWalls, wallFrame } from './room.ts'
+import { hiddenSurfaces, newOpening, roomOpenings, roomWalls, wallFrame } from './room.ts'
 import type { Room, RoomSetting, RoomWallSide } from './schemas.ts'
 
-const livingRoom: Room = { id: 'r_1', name: 'Living room', kind: 'other', width_m: 5.2, depth_m: 4.1, height_m: 2.6, setting: null }
+const livingRoom: Room = { id: 'r_1', name: 'Living room', kind: 'other', width_m: 5.2, depth_m: 4.1, height_m: 2.6, setting: null, layout: null }
 
 test('walls sit on the edges of the floor with their real lengths', () => {
   const walls = roomWalls(livingRoom)
@@ -114,6 +114,26 @@ test('a basement room has only small windows up by the ceiling', () => {
     expect(window.bottom).toBeGreaterThan(1.7)
     expect(window.bottom + window.height).toBeLessThan(basement.height_m)
   }
+})
+
+test('a door or window with no room to be built is left out, so the typical openings can be saved as a layout', () => {
+  const rooms: Room[] = [
+    { ...livingRoom, kind: 'bathroom', width_m: 0.6, depth_m: 0.7 },
+    { ...livingRoom, kind: 'bedroom', height_m: 1 },
+    inTheHouse({ ...livingRoom, height_m: 0.6 }, { outsideWalls: ['west'], doorWall: 'east', belowGround: true }),
+  ]
+  for (const room of rooms) {
+    for (const opening of roomOpenings(room)) {
+      const wall = wallFrame(room, opening.side)
+      expect(opening.width, room.kind).toBeGreaterThan(0)
+      expect(opening.height, room.kind).toBeGreaterThan(0)
+      expect(opening.bottom, room.kind).toBeGreaterThanOrEqual(0)
+      expect(opening.center + opening.width / 2).toBeLessThanOrEqual(wall.length)
+      expect(opening.bottom + opening.height).toBeLessThanOrEqual(room.height_m)
+    }
+  }
+  expect(roomOpenings(rooms[0]).map((opening) => opening.kind)).toEqual(['door'])
+  expect(newOpening(rooms[0], 'window', 'north')).toBeNull()
 })
 
 test('wherever the room sits in the house, its door and windows fit inside their walls', () => {
