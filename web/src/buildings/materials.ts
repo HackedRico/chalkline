@@ -46,7 +46,7 @@ export const houseMaterials = once(() => {
     frontDoor: new MeshStandardMaterial({ map: panelDoor('#6e2a25', { columns: 2, rows: 3 }), roughness: 0.45 }),
     garageDoor: new MeshStandardMaterial({ map: panelDoor('#efede6', { columns: 4, rows: 4 }), roughness: 0.6 }),
     hardware: new MeshStandardMaterial({ color: '#b08d4a', roughness: 0.3, metalness: 0.9 }),
-    lawn: new MeshStandardMaterial({ ...lawnSurface, roughness: 1, vertexColors: true }),
+    lawn: new MeshStandardMaterial({ ...lawnSurface, roughness: 1, vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
     asphalt: new MeshStandardMaterial({ ...road, roughness: 0.95 }),
     foliage: new MeshStandardMaterial({ color: '#4d6a33', roughness: 0.9 }),
     hedge: new MeshStandardMaterial({ color: '#3f5a2a', roughness: 0.9 }),

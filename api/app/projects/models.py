@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import JSON, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -60,6 +61,15 @@ class Room(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
+    layout: Mapped[Layout | None] = relationship(cascade="all, delete-orphan")
+
+
+class Layout(Base):
+    __tablename__ = "room_layouts"
+
+    room_id: Mapped[str] = mapped_column(ForeignKey("rooms.id"), primary_key=True)
+    openings: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    fixtures: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
 
 
 class Line(Base):
@@ -104,13 +114,33 @@ class LinePhoto(Base):
     line_id: Mapped[str] = mapped_column(ForeignKey("lines.id"))
     line: Mapped[Line] = relationship(back_populates="photos")
     jpeg: Mapped[bytes] = mapped_column(deferred=True)
+    thumbnail: Mapped[LinePhotoThumbnail | None] = relationship(
+        cascade="all, delete-orphan"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
 
     @property
-    def url(self) -> str:
+    def path(self) -> str:
         return (
             f"/api/projects/{self.line.project_id}"
-            f"/lines/{self.line_id}/photos/{self.id}.jpg"
+            f"/lines/{self.line_id}/photos/{self.id}"
         )
+
+    @property
+    def url(self) -> str:
+        return f"{self.path}.jpg"
+
+    @property
+    def thumbnail_url(self) -> str:
+        return f"{self.path}/thumbnail.jpg"
+
+
+class LinePhotoThumbnail(Base):
+    __tablename__ = "line_photo_thumbnails"
+
+    photo_id: Mapped[str] = mapped_column(
+        ForeignKey("line_photos.id"), primary_key=True
+    )
+    jpeg: Mapped[bytes]

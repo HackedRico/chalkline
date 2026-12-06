@@ -24,7 +24,7 @@ export function LinePhotos({ line, canEdit, upload, onOpen, onDismissFailure }: 
           {photos.map((photo, index) => (
             <li key={photo.id}>
               <button type="button" className="photo-thumb" onClick={() => onOpen(photo.id)}>
-                <img src={photo.url} alt={photoAlt(line.title, index, photos.length)} />
+                <img src={photo.thumbnail_url} alt={photoAlt(line.title, index, photos.length)} />
               </button>
             </li>
           ))}

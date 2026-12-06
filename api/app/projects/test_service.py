@@ -2,21 +2,28 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.projects import service
-from app.projects.models import Project
+from app.projects.models import Layout, LinePhoto, Project
 from app.projects.schemas import (
     MAX_PHOTOS_PER_LINE,
     Anchor,
     LineCreate,
     LineUpdate,
+    PlacedFixture,
     RoomCreate,
+    RoomLayout,
 )
+from conftest import pixel_size, solid_jpeg
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
 EDIT_KEY = "k_test"
 ANCHOR = Anchor(position=(1.0, 2.0, 3.0), normal=(0.0, 0.0, 1.0))
 LIVING_ROOM = RoomCreate(name="Living room", width_m=5.2, depth_m=4.1, height_m=2.6)
-ROT = b"\xff\xd8\xff rot along the bottom edge"
-STAIN = b"\xff\xd8\xff stain beside the window"
+TUB_ON_THE_WEST_WALL = RoomLayout(
+    openings=[],
+    fixtures=[PlacedFixture(name="tub", side="west", span=(0.0, 1.5))],
+)
+ROT = solid_jpeg(1600, 1200, "sienna")
+STAIN = solid_jpeg(900, 1600, "khaki")
 
 
 @pytest.fixture
@@ -73,6 +80,10 @@ def test_every_scope_change_clears_the_agreement(
     line_id = project.lines[0].id
     changes = [
         lambda: service.add_room(session, project.id, LIVING_ROOM),
+        lambda: service.set_room_layout(
+            session, project.id, project.rooms[0].id, TUB_ON_THE_WEST_WALL
+        ),
+        lambda: service.clear_room_layout(session, project.id, project.rooms[0].id),
         lambda: service.delete_room(session, project.id, project.rooms[0].id),
         lambda: service.add_line(session, project.id, LineCreate(title="Paint")),
         lambda: service.update_line(
@@ -178,6 +189,88 @@ def test_a_full_line_refuses_one_more_photo(session: Session, project: Project) 
     assert project.revision == revision
 
 
+def test_a_line_holds_twenty_photos(session: Session, project: Project) -> None:
+    line_id = photographed_line(session, project, *[ROT] * 20)
+
+    assert len(project.lines[0].photos) == 20
+    with pytest.raises(service.InvalidScope, match="at most 20 photos"):
+        service.add_photo(session, project.id, line_id, STAIN)
+
+
+def thumbnail(session: Session, project: Project, line_id: str, index: int) -> bytes:
+    photo_id = project.lines[0].photos[index].id
+    return service.photo_thumbnail(session, project.id, line_id, photo_id)
+
+
+def test_a_photo_gets_a_thumbnail_320_pixels_on_its_long_side(
+    session: Session, project: Project
+) -> None:
+    line_id = photographed_line(session, project, ROT, STAIN)
+
+    assert pixel_size(thumbnail(session, project, line_id, 0)) == (320, 240)
+    assert pixel_size(thumbnail(session, project, line_id, 1)) == (180, 320)
+
+
+def test_a_thumbnail_is_kept_when_the_photo_is_added(
+    session: Session, project: Project
+) -> None:
+    line_id = photographed_line(session, project, ROT)
+
+    stored = project.lines[0].photos[0].thumbnail
+
+    assert stored is not None
+    assert stored.jpeg == thumbnail(session, project, line_id, 0)
+
+
+def test_a_photo_smaller_than_a_thumbnail_is_not_enlarged(
+    session: Session, project: Project
+) -> None:
+    line_id = photographed_line(session, project, solid_jpeg(200, 100, "gray"))
+
+    assert pixel_size(thumbnail(session, project, line_id, 0)) == (200, 100)
+
+
+def test_a_photo_kept_before_thumbnails_gets_one_on_first_request(
+    session: Session, project: Project
+) -> None:
+    line_id = photographed_line(session, project)
+    project.lines[0].photos.append(LinePhoto(jpeg=ROT))
+    session.commit()
+
+    first = thumbnail(session, project, line_id, 0)
+
+    assert pixel_size(first) == (320, 240)
+    stored = project.lines[0].photos[0].thumbnail
+    assert stored is not None
+    assert stored.jpeg == first
+    assert thumbnail(session, project, line_id, 0) == first
+
+
+def test_a_body_that_starts_like_a_jpeg_but_is_no_photo_is_refused(
+    session: Session, project: Project
+) -> None:
+    line_id = photographed_line(session, project)
+    revision = project.revision
+
+    with pytest.raises(service.UnreadablePhoto, match="not a JPEG"):
+        service.add_photo(session, project.id, line_id, b"\xff\xd8\xff not a photo")
+
+    assert project.lines[0].photos == []
+    assert project.revision == revision
+
+
+def test_removing_a_photo_removes_its_thumbnail(
+    session: Session, project: Project
+) -> None:
+    line_id = photographed_line(session, project, ROT)
+    photo_id = project.lines[0].photos[0].id
+
+    service.delete_photo(session, project.id, line_id, photo_id)
+
+    with pytest.raises(service.NotFound, match=photo_id):
+        service.photo_thumbnail(session, project.id, line_id, photo_id)
+
+
 def test_deleting_a_line_deletes_its_photos(session: Session, project: Project) -> None:
     line_id = photographed_line(session, project, ROT)
     photo_id = project.lines[0].photos[0].id
@@ -210,6 +303,8 @@ def test_a_photo_is_not_served_through_another_project(
 
     with pytest.raises(service.NotFound):
         service.photo_jpeg(session, other.id, line_id, photo_id)
+    with pytest.raises(service.NotFound):
+        service.photo_thumbnail(session, other.id, line_id, photo_id)
 
 
 def test_a_photo_on_a_missing_line_or_a_missing_photo_is_not_found(
@@ -432,3 +527,39 @@ def test_only_the_key_a_project_was_created_with_can_edit_it(
     assert not service.can_edit(project, None)
     with pytest.raises(service.EditNotAllowed, match="contractor's link"):
         service.require_edit_key(session, project.id, None)
+
+
+def test_saving_the_same_layout_again_keeps_the_agreement_and_the_revision(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.set_room_layout(session, project.id, room_id, TUB_ON_THE_WEST_WALL)
+    revision = agreed(session, project).revision
+
+    again = service.set_room_layout(
+        session, project.id, room_id, TUB_ON_THE_WEST_WALL.model_copy(deep=True)
+    )
+
+    assert again.agreed_at is not None
+    assert again.revision == revision
+
+
+def test_clearing_a_layout_that_is_not_there_keeps_the_agreement(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    revision = agreed(session, project).revision
+
+    cleared = service.clear_room_layout(session, project.id, room_id)
+
+    assert cleared.agreed_at is not None
+    assert cleared.revision == revision
+
+
+def test_deleting_a_room_deletes_its_layout(session: Session, project: Project) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.set_room_layout(session, project.id, room_id, TUB_ON_THE_WEST_WALL)
+
+    service.delete_room(session, project.id, room_id)
+
+    assert session.query(Layout).count() == 0

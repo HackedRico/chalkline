@@ -11,6 +11,11 @@ NOMINATIM_HOST = "nominatim.openstreetmap.org"
 NAIP_HOST = "imagery.nationalmap.gov"
 JPEG = b"\xff\xd8\xff\xe0 aerial"
 NO_CENSUS_MATCH = {"result": {"addressMatches": []}}
+NEW_HOUSE = "25 New Meadow Ln, College Park, MD 20740"
+OVERPASS_HOST = "overpass-api.de"
+USA_STRUCTURES_HOST = "services2.arcgis.com"
+CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
+NO_FEATURES = {"type": "FeatureCollection", "features": []}
 TOO_LONG = {"errors": ["Address cannot exceed 100 characters"], "status": "400"}
 
 
@@ -103,7 +108,8 @@ def test_street_without_a_number_is_a_422_that_says_to_add_the_number(
             "The address services know Baltimore Avenue, Lakeland, College Park "
             "but not a building at this street number. "
             "Add the street number or check it."
-        )
+        ),
+        "near": None,
     }
 
 
@@ -205,3 +211,43 @@ def test_unknown_building_has_no_aerial_photo(client: TestClient) -> None:
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Building not found."}
+
+
+def test_lookup_from_a_picked_point_keeps_the_typed_address(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(OVERPASS_HOST, answer(200, {"elements": []}))
+    network.override(USA_STRUCTURES_HOST, answer(200, NO_FEATURES))
+    network.override(CENSUS_ROADS_HOST, answer(200, NO_FEATURES))
+    picked = {"lon": -76.93, "lat": 38.98}
+
+    response = client.post(
+        "/api/buildings", json={"address": NEW_HOUSE, "picked": picked}
+    )
+
+    assert response.status_code == 200
+    building = response.json()
+    assert building["address"] == NEW_HOUSE
+    assert building["sources"][0]["name"] == "Contractor's pick on the aerial photo"
+
+
+@pytest.mark.parametrize(
+    "picked",
+    [{"lon": -276.93, "lat": 38.98}, {"lon": -0.1276, "lat": 51.5072}],
+    ids=["off the globe", "London"],
+)
+def test_picked_point_outside_the_united_states_is_refused(
+    client: TestClient, network: FakeNetwork, picked: dict[str, float]
+) -> None:
+    response = client.post(
+        "/api/buildings", json={"address": NEW_HOUSE, "picked": picked}
+    )
+
+    assert response.status_code == 422
+    [problem] = response.json()["detail"]
+    assert problem["loc"] == ["body", "picked"]
+    assert problem["msg"] == (
+        "Value error, Pick a point in the United States, with `lon` from -180 "
+        "to -64 and `lat` from 17 to 72."
+    )
+    assert network.requests == []

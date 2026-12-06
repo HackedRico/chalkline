@@ -4,7 +4,12 @@ import {
   blocksView,
   clearCenterShift,
   clearShare,
+  farPlane,
+  FIELD_OF_VIEW,
   fitDistance,
+  fogRange,
+  furthestDistance,
+  groundHalfSide,
   headingFrom,
   isSameView,
   looksStraightDown,
@@ -12,6 +17,7 @@ import {
   poseFacingPin,
   poseForPin,
   seesFromAbove,
+  targetFence,
   tiltAngle,
   turnAngle,
   viewPose,
@@ -23,6 +29,7 @@ import {
 import type { Vec3 } from './schemas.ts'
 
 const house: Bounds = { center: [0, 4, 0], size: [13, 9, 9] }
+const metropolitanMuseum: Bounds = { center: [0.67, 2.05, 6.25], size: [288, 4.1, 346] }
 const SOUTH: [number, number] = [0, 1]
 const WEST: [number, number] = [-1, 0]
 
@@ -286,4 +293,46 @@ test('the top view stands back far enough to show the lot around the building', 
     const share = shareOfFrame(pose, corner, 35, 1.6)
     expect(Math.max(share.across, share.upward)).toBeLessThanOrEqual(0.7)
   }
+})
+
+test.each([
+  ['a house', house],
+  ['a building the size of the Metropolitan Museum of Art', metropolitanMuseum],
+])('the ground reaches past every spot the camera sees before the fog hides it, for %s', (_, bounds) => {
+  const fovDegrees = FIELD_OF_VIEW
+  const fogFar = fogRange(bounds).far
+  const fence = targetFence(bounds, false)
+  const targets: Vec3[] = [bounds.center, ...[fence.min[0], fence.max[0]].flatMap((x) => [fence.min[2], fence.max[2]].map((z): Vec3 => [x, 0, z]))]
+  const unfoggedOffGround: Vec3[] = []
+
+  for (const aspect of [0.46, 1.6, 2.4]) {
+    const halfSide = groundHalfSide(bounds, fovDegrees, aspect)
+    const reach = furthestDistance(bounds, fovDegrees, aspect)
+    const tanHalfVertical = Math.tan((fovDegrees / 2) * (Math.PI / 180))
+    for (const target of targets) {
+      for (let azimuthDegrees = 0; azimuthDegrees < 360; azimuthDegrees += 15) {
+        for (const elevationDegrees of [4, 10, 20, 35, 50, 70, 89]) {
+          const [azimuth, elevation] = [azimuthDegrees * (Math.PI / 180), elevationDegrees * (Math.PI / 180)]
+          const back: Vec3 = [Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation)]
+          const eye: Vec3 = [target[0] + back[0] * reach, target[1] + back[1] * reach, target[2] + back[2] * reach]
+          const look: Vec3 = [-back[0], -back[1], -back[2]]
+          const right = unit(cross(look, [0, 1, 0]))
+          const up = cross(right, look)
+          for (const across of [-1, -0.5, 0, 0.5, 1]) {
+            for (const upward of [-1, -0.5, 0, 0.5, 1]) {
+              const ray: Vec3 = [0, 1, 2].map((axis) => look[axis] + right[axis] * across * tanHalfVertical * aspect + up[axis] * upward * tanHalfVertical) as Vec3
+              const depth = ray[1] < 0 ? -eye[1] / ray[1] : Infinity
+              const hit: Vec3 = [eye[0] + ray[0] * depth, 0, eye[2] + ray[2] * depth]
+              if (depth < fogFar && Math.max(Math.abs(hit[0]), Math.abs(hit[2])) > halfSide) {
+                unfoggedOffGround.push(hit)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  expect(unfoggedOffGround.slice(0, 3)).toEqual([])
+  expect(farPlane(bounds)).toBeGreaterThanOrEqual(fogFar)
 })

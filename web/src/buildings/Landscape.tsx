@@ -5,7 +5,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { blocksView } from './camera.ts'
 import { useDisposal } from './disposal.ts'
 import { dot, subtract, type Point2 } from './footprint.ts'
-import { SITE_SIZE_M, type HousePlan } from './house.ts'
+import type { HousePlan } from './house.ts'
 import type { HouseMaterials } from './materials.ts'
 import type { Vec3 } from './schemas.ts'
 
@@ -16,20 +16,20 @@ const CROWN_HEIGHT_M = 5
 const CROWN_RADIUS_M = 2.6
 const FADED_CROWN_OPACITY = 0.22
 
-export function Lawn({ material }: { material: HouseMaterials['lawn'] }) {
-  const geometry = useMemo(() => lawnGeometry(), [])
+export function Lawn({ material, halfSide }: { material: HouseMaterials['lawn']; halfSide: number }) {
+  const geometry = useMemo(() => lawnGeometry(halfSide * 2), [halfSide])
   useDisposal(geometry)
   return <mesh geometry={geometry} material={material} receiveShadow />
 }
 
-function lawnGeometry(): BufferGeometry {
-  const geometry = new PlaneGeometry(SITE_SIZE_M, SITE_SIZE_M, LAWN_SEGMENTS, LAWN_SEGMENTS)
+function lawnGeometry(side: number): BufferGeometry {
+  const geometry = new PlaneGeometry(side, side, LAWN_SEGMENTS, LAWN_SEGMENTS)
   geometry.rotateX(-Math.PI / 2)
   const uv = geometry.getAttribute('uv')
   const position = geometry.getAttribute('position')
   const colors = new Float32Array(position.count * 3)
   for (let index = 0; index < position.count; index += 1) {
-    uv.setXY(index, uv.getX(index) * SITE_SIZE_M, uv.getY(index) * SITE_SIZE_M)
+    uv.setXY(index, uv.getX(index) * side, uv.getY(index) * side)
     const x = position.getX(index)
     const z = position.getZ(index)
     const patchiness = 0.5 + 0.25 * Math.sin(x * 0.13 + Math.sin(z * 0.07) * 2) + 0.25 * Math.sin(z * 0.11 + Math.cos(x * 0.05) * 2.5)

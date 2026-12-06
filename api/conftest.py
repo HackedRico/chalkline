@@ -1,10 +1,12 @@
 import functools
 from collections.abc import Callable, Iterator
+from io import BytesIO
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -17,6 +19,18 @@ from app.shared.recorded_http import ReplayTransport
 RECORDED = Path(__file__).parent / "app" / "buildings" / "fixtures"
 
 type Handler = Callable[[httpx.Request], httpx.Response]
+
+
+def solid_jpeg(width: int, height: int, color: str) -> bytes:
+    encoded = BytesIO()
+    Image.new("RGB", (width, height), color).save(encoded, "JPEG")
+    return encoded.getvalue()
+
+
+def pixel_size(jpeg: bytes) -> tuple[int, int]:
+    with Image.open(BytesIO(jpeg)) as image:
+        assert image.format == "JPEG"
+        return image.size
 
 
 class FakeNetwork(httpx.BaseTransport):

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PLACES, buildingSchema, roomKindSchema } from '../buildings/index.ts'
+import { PLACES, buildingSchema, roomKindSchema, roomLayoutSchema } from '../buildings/index.ts'
 
 const vec3Schema = z.tuple([z.number(), z.number(), z.number()])
 
@@ -14,7 +14,7 @@ const questionSchema = z.object({
   created_at: z.string(),
 })
 
-const photoSchema = z.object({ id: z.string(), url: z.string() })
+const photoSchema = z.object({ id: z.string(), url: z.string(), thumbnail_url: z.string() })
 
 const roomSchema = z.object({
   id: z.string(),
@@ -25,6 +25,7 @@ const roomSchema = z.object({
   height_m: z.number(),
   level: z.number().int().nullable().default(null),
   center: z.tuple([z.number(), z.number()]).nullable().default(null),
+  layout: roomLayoutSchema.nullable().default(null),
 })
 
 const lineSchema = z.object({

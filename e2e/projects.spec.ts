@@ -1,6 +1,8 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 const RECORDED_ADDRESS = '7403 Dartmouth Ave, College Park, MD'
+const ADDRESS_THE_GEOCODERS_MISS = '9915 Dartmouth Ave, College Park, MD'
+const STAND_IN_AERIAL = '../web/public/sample-job.jpg'
 
 type PageBox = { x: number; y: number; width: number; height: number }
 
@@ -52,6 +54,29 @@ test('a contractor scopes a job on the model and the customer agrees to it', asy
   await page.getByRole('button', { name: 'I agree to $450' }).click()
 
   await expect(page.getByText(/^Agreed on /)).toBeVisible()
+})
+
+test('a contractor places an address the geocoders miss by clicking the building on the aerial photo', async ({ page }) => {
+  await page.route('https://basemap.nationalmap.gov/**', (route) => route.fulfill({ path: STAND_IN_AERIAL, contentType: 'image/jpeg' }))
+  await page.goto('/')
+  await page.getByLabel('Address of the job').fill(ADDRESS_THE_GEOCODERS_MISS)
+  await page.getByLabel('What is the job?').fill('New porch')
+  await page.getByRole('button', { name: 'Build the model' }).click()
+
+  const picker = page.getByRole('dialog', { name: 'Show Chalkline the building' })
+  await expect(picker).toContainText('know Dartmouth Avenue')
+  const photo = picker.getByRole('application')
+  await expect(photo.locator('img')).toBeVisible()
+  await photo.click()
+  await expect(picker.getByRole('status')).toHaveText(/^Building picked/)
+  await picker.getByRole('button', { name: 'Build the model here' }).click()
+
+  await expect(page).toHaveURL(/\/p\/p_\w+\?key=k_/)
+  await expect(page.locator('canvas')).toBeVisible()
+  await expect(page.getByRole('banner').getByText(ADDRESS_THE_GEOCODERS_MISS)).toBeVisible()
+  await page.getByRole('button', { name: 'About this model' }).click()
+  await page.getByText('The public records behind it').click()
+  await expect(page.getByText("Contractor's pick on the aerial photo")).toBeVisible()
 })
 
 test('a contractor pins a line by naming the place, and the customer sees the pin', async ({ page }) => {
@@ -125,6 +150,9 @@ test('a photo the contractor adds reaches the customer smaller and without what 
   const line = page.getByRole('button', { name: /^Replace the corner board/ })
   await expect(line).toContainText('1 photo')
   await line.click()
+  const tile = thumbnail.getByRole('img')
+  await expect(tile).toHaveJSProperty('naturalWidth', 320)
+  await expect(tile).toHaveJSProperty('naturalHeight', 240)
   await thumbnail.click()
 
   const large = page.getByRole('dialog', { name: 'Photo for line 1' }).getByRole('img')
@@ -177,6 +205,44 @@ test('a contractor puts a kitchen in a corner of the house, and the customer fin
   await expect(bar.getByRole('group', { name: 'Places in the building' })).toContainText('First floor')
   await bar.getByRole('button', { name: 'Kitchen', exact: true }).click()
   await expect(lookingAt).toContainText('First floor, back left corner of the house')
+})
+
+test('a contractor drags the toilet to the wall it is really on, and it stays there for both links', async ({ page, request }) => {
+  const { id, editKey } = await recordedProject(request)
+  await request.post(`/api/projects/${id}/rooms`, {
+    headers: { 'X-Edit-Key': editKey },
+    data: { name: 'Hall bath', kind: 'bathroom', width_m: 2.4, depth_m: 3, height_m: 2.4 },
+  })
+  const bar = page.getByRole('navigation', { name: 'Where you are in the building' })
+  const openTheBathroom = async () => {
+    await bar.getByRole('button', { name: /^Looking at/ }).click()
+    await bar.getByRole('button', { name: 'Hall bath', exact: true }).click()
+  }
+
+  await page.goto(`/p/${id}?key=${editKey}`)
+  await expect(page.locator('canvas')).toBeVisible()
+  await openTheBathroom()
+  await bar.getByRole('button', { name: 'Arrange the room' }).click()
+  const plan = page.getByRole('group', { name: 'Plan of Hall bath from above' })
+  const toilet = await boxOf(page.getByRole('button', { name: /^Toilet on the/ }))
+  const sheet = await boxOf(plan)
+  await page.mouse.move(toilet.x + toilet.width / 2, toilet.y + toilet.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(sheet.x + sheet.width / 2, sheet.y + sheet.height * 0.85, { steps: 12 })
+  await page.mouse.up()
+
+  await expect(page.getByText('Moved the toilet.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Toilet on the front wall' })).toBeVisible()
+
+  await page.reload()
+  await openTheBathroom()
+  await bar.getByRole('button', { name: 'Arrange the room' }).click()
+  await expect(page.getByRole('button', { name: 'Toilet on the front wall' })).toBeVisible()
+
+  await page.goto(`/p/${id}`)
+  await openTheBathroom()
+  await expect(bar).toContainText('The doors, windows and fixtures are where the contractor placed them.')
+  await expect(bar.getByRole('button', { name: 'Arrange the room' })).toHaveCount(0)
 })
 
 test('a person who never drags looks around with the buttons and the keyboard', async ({ page, request }) => {

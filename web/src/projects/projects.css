@@ -343,8 +343,18 @@ button.places-current:hover {
   color: var(--soft-ink);
 }
 
-.places-card > p:only-child {
+.places-card > .places-note:only-child {
   grid-column: 1 / -1;
+}
+
+.places-note {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.places-note p {
+  margin: 0;
 }
 
 .placing {
@@ -803,6 +813,7 @@ button.places-current:hover {
 .room-actions {
   position: sticky;
   bottom: -20px;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -1222,15 +1233,34 @@ button.places-current:hover {
     overflow-y: visible;
   }
 
-  .line {
-    scroll-margin-top: calc(46dvh + 12px);
-    scroll-margin-bottom: 96px;
+  html:has(.workspace) {
+    scroll-padding: 46dvh 0 84px;
   }
 
   .panel-foot {
     position: sticky;
     bottom: 0;
     z-index: 2;
+  }
+}
+
+@media (pointer: coarse) {
+  .link,
+  .sources-fold summary,
+  .jobcard .wordmark {
+    position: relative;
+  }
+
+  .link::after,
+  .sources-fold summary::after,
+  .jobcard .wordmark::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+
+  .jobcard .wordmark::after {
+    inset: -11px -17px;
   }
 }
 

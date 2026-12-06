@@ -1,16 +1,22 @@
 import hashlib
 import hmac
 import secrets
+from io import BytesIO
+from typing import Any
 
-from sqlalchemy import select, update
+from PIL import Image, ImageOps
+from sqlalchemy import ColumnElement, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.buildings import service as buildings
 from app.projects.models import (
     EXTERIOR,
     INCLUDED,
+    Layout,
     Line,
     LinePhoto,
+    LinePhotoThumbnail,
     Project,
     Question,
     Room,
@@ -19,16 +25,21 @@ from app.projects.models import (
 from app.projects.schemas import (
     LINE_IS_FULL,
     MAX_PHOTOS_PER_LINE,
+    PHOTO_NOT_A_JPEG,
     PLACE_NEEDS_EXTERIOR,
     PRICE_NEEDS_INCLUDED,
     Author,
     LineCreate,
     LineUpdate,
     RoomCreate,
+    RoomLayout,
 )
 
 EDIT_KEY_BYTES = 16
 BASEMENT_LEVEL = -1
+THUMBNAIL_LONG_SIDE_PX = 320
+THUMBNAIL_JPEG_QUALITY = 75
+LAYOUT_TOLERANCE_M = 0.001
 
 
 class NotFound(LookupError):
@@ -43,11 +54,19 @@ class RoomOutOfPlace(ValueError):
     pass
 
 
+class LayoutOutOfRoom(ValueError):
+    pass
+
+
 class EditNotAllowed(PermissionError):
     pass
 
 
 class ScopeChanged(Exception):
+    pass
+
+
+class UnreadablePhoto(ValueError):
     pass
 
 
@@ -76,13 +95,15 @@ def create_project(
     contractor_name: str,
     customer_name: str,
     edit_key: str,
+    picked: buildings.PickedPoint | None = None,
 ) -> Project:
+    spot = None if picked is None else (picked.lon, picked.lat)
     project = Project(
         title=title,
         edit_key_hash=_digest(edit_key),
         contractor_name=contractor_name,
         customer_name=customer_name,
-        building=buildings.find_or_create(session, address),
+        building=buildings.find_or_create(session, address, spot),
     )
     session.add(project)
     session.commit()
@@ -112,6 +133,36 @@ def delete_room(session: Session, project_id: str, room_id: str) -> Project:
             line.anchor = None
     project.rooms.remove(room)
     return _scope_changed(session, project)
+
+
+def set_room_layout(
+    session: Session, project_id: str, room_id: str, layout: RoomLayout
+) -> Project:
+    project = get_project(session, project_id)
+    room = _room(project, room_id)
+    _check_layout_fits(room, layout)
+    stored = layout.model_dump(mode="json")
+    if room.layout is not None and _stored(room.layout) == stored:
+        return project
+    if room.layout is None:
+        room.layout = Layout(**stored)
+    else:
+        room.layout.openings = stored["openings"]
+        room.layout.fixtures = stored["fixtures"]
+    return _scope_changed(session, project)
+
+
+def clear_room_layout(session: Session, project_id: str, room_id: str) -> Project:
+    project = get_project(session, project_id)
+    room = _room(project, room_id)
+    if room.layout is None:
+        return project
+    room.layout = None
+    return _scope_changed(session, project)
+
+
+def _stored(layout: Layout) -> dict[str, Any]:
+    return {"openings": layout.openings, "fixtures": layout.fixtures}
 
 
 def add_line(session: Session, project_id: str, draft: LineCreate) -> Project:
@@ -169,7 +220,8 @@ def add_photo(session: Session, project_id: str, line_id: str, jpeg: bytes) -> P
     line = _line(project, line_id)
     if len(line.photos) >= MAX_PHOTOS_PER_LINE:
         raise InvalidScope(LINE_IS_FULL)
-    line.photos.append(LinePhoto(jpeg=jpeg))
+    thumbnail = LinePhotoThumbnail(jpeg=_thumbnail_of(jpeg))
+    line.photos.append(LinePhoto(jpeg=jpeg, thumbnail=thumbnail))
     return _scope_changed(session, project)
 
 
@@ -186,14 +238,29 @@ def photo_jpeg(session: Session, project_id: str, line_id: str, photo_id: str) -
     jpeg = session.scalar(
         select(LinePhoto.jpeg)
         .join(Line)
-        .where(
-            LinePhoto.id == photo_id,
-            Line.id == line_id,
-            Line.project_id == project_id,
-        )
+        .where(*_photo_at(project_id, line_id, photo_id))
     )
     if jpeg is None:
         raise NotFound(f"Photo {photo_id} not found on line {line_id}.")
+    return jpeg
+
+
+def photo_thumbnail(
+    session: Session, project_id: str, line_id: str, photo_id: str
+) -> bytes:
+    photo = session.scalar(
+        select(LinePhoto).join(Line).where(*_photo_at(project_id, line_id, photo_id))
+    )
+    if photo is None:
+        raise NotFound(f"Photo {photo_id} not found on line {line_id}.")
+    if photo.thumbnail is not None:
+        return photo.thumbnail.jpeg
+    jpeg = _thumbnail_of(photo.jpeg)
+    photo.thumbnail = LinePhotoThumbnail(jpeg=jpeg)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
     return jpeg
 
 
@@ -254,6 +321,30 @@ def _photo(line: Line, photo_id: str) -> LinePhoto:
     raise NotFound(f"Photo {photo_id} not found on line {line.id}.")
 
 
+def _photo_at(
+    project_id: str, line_id: str, photo_id: str
+) -> tuple[ColumnElement[bool], ...]:
+    return (
+        LinePhoto.id == photo_id,
+        Line.id == line_id,
+        Line.project_id == project_id,
+    )
+
+
+def _thumbnail_of(jpeg: bytes) -> bytes:
+    box = (THUMBNAIL_LONG_SIDE_PX, THUMBNAIL_LONG_SIDE_PX)
+    try:
+        with Image.open(BytesIO(jpeg)) as photo:
+            photo.draft("RGB", box)
+            small = ImageOps.exif_transpose(photo).convert("RGB")
+    except (OSError, Image.DecompressionBombError) as error:
+        raise UnreadablePhoto(PHOTO_NOT_A_JPEG) from error
+    small.thumbnail(box)
+    encoded = BytesIO()
+    small.save(encoded, "JPEG", quality=THUMBNAIL_JPEG_QUALITY, optimize=True)
+    return encoded.getvalue()
+
+
 def _check_room_place(building: buildings.Building, draft: RoomCreate) -> None:
     if draft.level is None or draft.center is None:
         return
@@ -268,6 +359,35 @@ def _check_room_place(building: buildings.Building, draft: RoomCreate) -> None:
             "The room's `center` is outside the building, "
             "set it to a point inside `building.footprint`."
         )
+
+
+def _check_layout_fits(room: Room, layout: RoomLayout) -> None:
+    for opening in layout.openings:
+        length = _wall_length(room, opening.side)
+        half = opening.width / 2
+        if opening.center - half < -LAYOUT_TOLERANCE_M or (
+            opening.center + half > length + LAYOUT_TOLERANCE_M
+        ):
+            raise LayoutOutOfRoom(
+                f"The {opening.kind} on the {opening.side} wall runs past the wall. "
+                f"Keep `center` within half its `width` of 0 and {length} m."
+            )
+        if opening.bottom + opening.height > room.height_m + LAYOUT_TOLERANCE_M:
+            raise LayoutOutOfRoom(
+                f"The {opening.kind} on the {opening.side} wall is taller than the "
+                f"room. Keep `bottom` plus `height` at {room.height_m} m or less."
+            )
+    for fixture in layout.fixtures:
+        length = _wall_length(room, fixture.side)
+        if fixture.span[1] > length + LAYOUT_TOLERANCE_M:
+            raise LayoutOutOfRoom(
+                f"The {fixture.name} on the {fixture.side} wall runs past the wall. "
+                f"Keep `span` between 0 and {length} m."
+            )
+
+
+def _wall_length(room: Room, side: str) -> float:
+    return room.width_m if side in ("north", "south") else room.depth_m
 
 
 def _is_inside(point: tuple[float, float], ring: list[list[float]]) -> bool:

@@ -3,16 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { AddPhotoButton, LinePhotos } from './LinePhotos.tsx'
 import { NO_UPLOAD, type PhotoUpload } from './photoUpload.ts'
-import { sampleLine } from './sampleProject.ts'
+import { sampleLine, samplePhoto } from './sampleProject.ts'
 import type { ScopeLine } from './schemas.ts'
 
 const BOARD = 'Replace the rotted corner board'
 
 function boardWith(photoCount: number): ScopeLine {
-  const photos = Array.from({ length: photoCount }, (_, index) => ({
-    id: `ph_${index + 1}`,
-    url: `/api/projects/p_1/lines/l_1/photos/ph_${index + 1}.jpg`,
-  }))
+  const photos = Array.from({ length: photoCount }, (_, index) => samplePhoto(`ph_${index + 1}`))
   return sampleLine({ title: BOARD, photos })
 }
 
@@ -46,6 +43,13 @@ test('each thumbnail says which photo it is and which line it belongs to', () =>
 
   expect(screen.getByRole('button', { name: `Photo 1 of 2 for ${BOARD}` })).toBeDefined()
   expect(screen.getByRole('button', { name: `Photo 2 of 2 for ${BOARD}` })).toBeDefined()
+})
+
+test('a thumbnail loads the small copy of its photo', () => {
+  showPhotos({ line: boardWith(1) })
+
+  const tile = screen.getByRole('img', { name: `Photo for ${BOARD}` })
+  expect(tile.getAttribute('src')).toBe('/api/projects/p_1/lines/l_1/photos/ph_1/thumbnail.jpg')
 })
 
 test('a tap on a thumbnail opens that photo', async () => {
@@ -85,13 +89,13 @@ test('a failed upload says why and can be dismissed', async () => {
 })
 
 test('the contractor is told when a line holds as many photos as it can', () => {
-  showPhotos({ line: boardWith(6), canEdit: true })
+  showPhotos({ line: boardWith(20), canEdit: true })
 
-  expect(screen.getByText(/This line has 6 photos, the most a line holds/)).toBeDefined()
+  expect(screen.getByText(/This line has 20 photos, the most a line holds/)).toBeDefined()
 })
 
 test('the customer is not told about the photo limit', () => {
-  showPhotos({ line: boardWith(6) })
+  showPhotos({ line: boardWith(20) })
 
   expect(screen.queryByText(/the most a line holds/)).toBeNull()
 })
@@ -112,7 +116,7 @@ test('the add button waits while a photo is on its way', () => {
 })
 
 test('the add button is off when the line is full', () => {
-  showAddButton(boardWith(6))
+  showAddButton(boardWith(20))
 
   expect(screen.getByRole('button', { name: 'Add a photo' })).toHaveProperty('disabled', true)
 })

@@ -3,13 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { PhotoDialog } from './PhotoDialog.tsx'
-import { sampleLine } from './sampleProject.ts'
+import { sampleLine, samplePhoto } from './sampleProject.ts'
 import type { LinePhoto, ScopeLine } from './schemas.ts'
 
 const BOARD = 'Replace the rotted corner board'
 
 function photosNamed(...ids: string[]): LinePhoto[] {
-  return ids.map((id) => ({ id, url: `/api/projects/p_1/lines/l_1/photos/${id}.jpg` }))
+  return ids.map(samplePhoto)
 }
 
 function boardWith(...ids: string[]): ScopeLine {

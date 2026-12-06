@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Placement, SpaceViewer } from '../buildings/index.ts'
 import { ProjectsPage } from './ProjectsPage.tsx'
-import { sampleLine, sampleProject, sampleRoom } from './sampleProject.ts'
-import type { LinePhoto, Question } from './schemas.ts'
+import { sampleLine, samplePhoto, sampleProject, sampleRoom } from './sampleProject.ts'
+import type { Question } from './schemas.ts'
 import { UnreadablePhoto, shrinkToJpeg } from './shrinkPhoto.ts'
 
 const CLICKED_SPOT = vi.hoisted((): Placement => ({ position: [1, 2, 3], normal: [0, 0, 1] }))
@@ -49,8 +49,8 @@ vi.mock(import('./shrinkPhoto.ts'), async (importOriginal) => ({
 
 const PHONE_PHOTO = new File(['a large photo from a phone'], 'IMG_0412.jpg', { type: 'image/jpeg' })
 const SHRUNK_PHOTO = new Blob(['the same photo, smaller'], { type: 'image/jpeg' })
-const ROT: LinePhoto = { id: 'ph_rot', url: '/api/projects/p_1/lines/l_1/photos/ph_rot.jpg' }
-const STAIN: LinePhoto = { id: 'ph_stain', url: '/api/projects/p_1/lines/l_1/photos/ph_stain.jpg' }
+const ROT = samplePhoto('ph_rot')
+const STAIN = samplePhoto('ph_stain')
 const TRIM_PHOTOS = '/api/projects/p_1/lines/l_1/photos'
 
 function apiResponds(...bodies: unknown[]) {
@@ -765,7 +765,7 @@ test('a closed line says how many photos it has, and the open line shows them', 
   await userEvent.click(line)
 
   const first = screen.getByRole('img', { name: 'Photo 1 of 2 for Replace the corner trim' })
-  expect(first.getAttribute('src')).toBe(ROT.url)
+  expect(first.getAttribute('src')).toBe(ROT.thumbnail_url)
   expect(screen.getByRole('img', { name: 'Photo 2 of 2 for Replace the corner trim' })).toBeDefined()
   expect(screen.queryByRole('button', { name: 'Add a photo' })).toBeNull()
 })
@@ -922,7 +922,7 @@ test('the printed copy holds the photos of each line', async () => {
 
   const printed = screen.getAllByRole('img', { hidden: true, name: /for Replace the corner trim$/ })
 
-  expect(printed.map((photo) => photo.getAttribute('src'))).toEqual([ROT.url, STAIN.url])
+  expect(printed.map((photo) => photo.getAttribute('src'))).toEqual([ROT.thumbnail_url, STAIN.thumbnail_url])
 })
 
 test('a room added with no changes goes where its kind usually is, and the contractor lands in it', async () => {

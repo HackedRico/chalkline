@@ -8,9 +8,11 @@ import {
   addRoom,
   agreeToScope,
   askQuestion,
+  clearRoomLayout,
   deleteLine,
   deletePhoto,
   deleteRoom,
+  setRoomLayout,
   updateLine,
   type NewRoom,
 } from './api.ts'
@@ -216,6 +218,8 @@ export function Workspace({ project, editKey, apply }: Props) {
         onOpenSpace={openSpace}
         onAddRoom={() => showDialog({ kind: 'room' })}
         onRemoveRoom={() => showDialog({ kind: 'remove-room' })}
+        onSaveLayout={(roomId, layout) => changed(setRoomLayout(access, roomId, layout))}
+        onUseTypicalLayout={(roomId) => changed(clearRoomLayout(access, roomId))}
         onShowSources={() => showDialog({ kind: 'sources' })}
       />
       <ScopePanel
