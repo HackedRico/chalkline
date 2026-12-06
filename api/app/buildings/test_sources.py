@@ -1,4 +1,5 @@
 import dataclasses
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -7,6 +8,9 @@ from app.buildings import sources
 from conftest import FakeNetwork
 
 MARYLAND_HOST = "opendata.maryland.gov"
+OVERPASS_HOST = "overpass-api.de"
+NAIP_HOST = "imagery.nationalmap.gov"
+JPEG = b"\xff\xd8\xff\xe0 aerial"
 HOUSE = sources.CensusMatch(
     address="4602 HARTWICK RD, COLLEGE PARK, MD, 20740",
     lon=-76.93,
@@ -113,3 +117,84 @@ def test_requests_identify_dry_fit(network: FakeNetwork) -> None:
         sources.maryland_assessment(client, HOUSE)
 
     assert network.requests[-1].headers["user-agent"] == sources.USER_AGENT
+
+
+def test_overpass_roads_reads_each_highway_as_a_line(network: FakeNetwork) -> None:
+    street = {
+        "type": "way",
+        "id": 7,
+        "tags": {"highway": "residential", "name": "Dartmouth Avenue"},
+        "geometry": [{"lat": 38.98, "lon": -76.93}, {"lat": 38.981, "lon": -76.93}],
+    }
+    single_node = {
+        "type": "way",
+        "id": 8,
+        "tags": {"highway": "footway"},
+        "geometry": [{"lat": 38.98, "lon": -76.93}],
+    }
+    network.override(
+        OVERPASS_HOST,
+        lambda request: httpx.Response(
+            200, json={"elements": [street, single_node]}, request=request
+        ),
+    )
+
+    with sources.open_client() as client:
+        roads = sources.overpass_roads(client, -76.93, 38.98, 120)
+
+    assert roads == [
+        sources.OsmRoad(
+            url="https://www.openstreetmap.org/way/7",
+            line=[(-76.93, 38.98), (-76.93, 38.981)],
+            tags={"highway": "residential", "name": "Dartmouth Avenue"},
+        )
+    ]
+    query = parse_qs(network.requests[-1].content.decode())["data"][0]
+    assert 'way(around:120,38.98,-76.93)["highway"]' in query
+
+
+def test_naip_aerial_asks_for_the_square_and_returns_the_jpeg(
+    network: FakeNetwork,
+) -> None:
+    network.override(
+        NAIP_HOST,
+        lambda request: httpx.Response(
+            200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
+        ),
+    )
+
+    with sources.open_client() as client:
+        jpeg = sources.naip_aerial(
+            client, (-76.9315, 38.9788), (-76.9292, 38.9806), 1536
+        )
+
+    assert jpeg == JPEG
+    params = network.requests[-1].url.params
+    assert params["bbox"] == "-76.9315000,38.9788000,-76.9292000,38.9806000"
+    assert (params["bboxSR"], params["imageSR"]) == ("4326", "4326")
+    assert (params["size"], params["format"]) == ("1536,1536", "jpg")
+
+
+@pytest.mark.parametrize(
+    ("status", "content_type"),
+    [(504, "text/html"), (200, "application/json")],
+)
+def test_naip_answer_that_is_not_a_photo_is_skipped(
+    network: FakeNetwork, status: int, content_type: str
+) -> None:
+    network.override(
+        NAIP_HOST,
+        lambda request: httpx.Response(
+            status,
+            content=b'{"error": {"code": 400}}',
+            headers={"content-type": content_type},
+            request=request,
+        ),
+    )
+
+    with sources.open_client() as client:
+        jpeg = sources.naip_aerial(
+            client, (-76.9315, 38.9788), (-76.9292, 38.9806), 1536
+        )
+
+    assert jpeg is None

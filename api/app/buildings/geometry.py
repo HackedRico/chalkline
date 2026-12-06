@@ -1,9 +1,11 @@
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 EARTH_RADIUS_M = 6_371_008.8
 METERS_PER_DEGREE = EARTH_RADIUS_M * math.pi / 180
+MIN_DIRECTION_LENGTH_M = 0.5
 
 type LonLat = tuple[float, float]
 type EastNorth = tuple[float, float]
@@ -85,7 +87,29 @@ def to_xz(point: EastNorth) -> XZ:
 def distance_to_ring(point: EastNorth, ring: Sequence[EastNorth]) -> float:
     if _contains(ring, point):
         return 0.0
-    return min(_distance_to_segment(point, a, b) for a, b in _edges(ring))
+    return min(
+        math.dist(point, _nearest_on_segment(point, a, b)) for a, b in _edges(ring)
+    )
+
+
+def nearest_point_on_line(point: EastNorth, line: Sequence[EastNorth]) -> EastNorth:
+    return min(
+        (_nearest_on_segment(point, a, b) for a, b in pairwise(line)),
+        key=lambda candidate: math.dist(point, candidate),
+    )
+
+
+def unit_xz(vector: EastNorth) -> XZ | None:
+    east, north = vector
+    length = math.hypot(east, north)
+    if length < MIN_DIRECTION_LENGTH_M:
+        return None
+    return (round(east / length, 4), round(-north / length, 4))
+
+
+def square_around(center: LonLat, side_m: float) -> tuple[LonLat, LonLat]:
+    half = side_m / 2
+    return (to_lon_lat((-half, -half), center), to_lon_lat((half, half), center))
 
 
 def _without_closing_point(ring: Sequence[LonLat]) -> list[LonLat]:
@@ -118,11 +142,11 @@ def _contains(ring: Sequence[EastNorth], point: EastNorth) -> bool:
     return inside
 
 
-def _distance_to_segment(point: EastNorth, a: EastNorth, b: EastNorth) -> float:
+def _nearest_on_segment(point: EastNorth, a: EastNorth, b: EastNorth) -> EastNorth:
     dx, dy = b[0] - a[0], b[1] - a[1]
     length_squared = dx * dx + dy * dy
     if length_squared == 0:
-        return math.dist(point, a)
+        return a
     t = ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length_squared
     t = min(1.0, max(0.0, t))
-    return math.dist(point, (a[0] + t * dx, a[1] + t * dy))
+    return (a[0] + t * dx, a[1] + t * dy)

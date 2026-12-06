@@ -4,6 +4,8 @@ from pathlib import Path
 
 import httpx
 
+BINARY_TYPE_PREFIX = "image/"
+
 
 def request_key(request: httpx.Request) -> str:
     return f"{request.method} {request.url} {request.content.decode()}"
@@ -22,6 +24,8 @@ class RecordingTransport(httpx.BaseTransport):
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         response = self._network.handle_request(request)
         response.read()
+        if response.headers.get("content-type", "").startswith(BINARY_TYPE_PREFIX):
+            return response
         record = {
             "request": request_key(request),
             "status": response.status_code,

@@ -1,5 +1,9 @@
-import { memo, useMemo } from 'react'
-import type { Material } from 'three'
+import { useFrame } from '@react-three/fiber'
+import { memo, useMemo, useState } from 'react'
+import { Vector3, type Material } from 'three'
+import { useAerialPhoto } from './aerial.ts'
+import { AerialGround } from './AerialGround.tsx'
+import { looksStraightDown } from './camera.ts'
 import { useDisposal } from './disposal.ts'
 import { offsetRing, ringCentroid, type Point2 } from './footprint.ts'
 import { FOUNDATION_TOP_M, PARAPET_M, planHouse, sitePatches, type HousePlan } from './house.ts'
@@ -36,7 +40,7 @@ export const HouseModel = memo(function HouseModel({ building }: { building: Bui
       ))}
       <CornerBoards plan={plan} materials={materials} />
       {plan.roof.shape === 'flat' ? <FlatRoof plan={plan} materials={materials} /> : <PitchedRoof plan={plan} materials={materials} />}
-      <Site plan={plan} materials={materials} />
+      <Site plan={plan} materials={materials} aerialUrl={building.aerial_url ?? null} />
     </group>
   )
 })
@@ -326,7 +330,26 @@ function FlatRoof({ plan, materials }: { plan: HousePlan; materials: HouseMateri
   )
 }
 
-function Site({ plan, materials }: { plan: HousePlan; materials: HouseMaterials }) {
+function Site({ plan, materials, aerialUrl }: { plan: HousePlan; materials: HouseMaterials; aerialUrl: string | null }) {
+  const aerial = useAerialPhoto(aerialUrl)
+  const fromAbove = useLooksStraightDown()
+  if (aerial.status === 'ready' && fromAbove) {
+    return <AerialGround photo={aerial.texture} />
+  }
+  return <InventedSite plan={plan} materials={materials} />
+}
+
+function useLooksStraightDown(): boolean {
+  const [fromAbove, setFromAbove] = useState(false)
+  const lookDirection = useMemo(() => new Vector3(), [])
+  useFrame(({ camera }) => {
+    camera.getWorldDirection(lookDirection)
+    setFromAbove(looksStraightDown([lookDirection.x, lookDirection.y, lookDirection.z]))
+  })
+  return fromAbove
+}
+
+function InventedSite({ plan, materials }: { plan: HousePlan; materials: HouseMaterials }) {
   const patches = useMemo(() => sitePatches(plan), [plan])
   return (
     <group>

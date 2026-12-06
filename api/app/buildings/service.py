@@ -1,20 +1,37 @@
 import logging
+import math
 
 import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.buildings import sources
-from app.buildings.geometry import distance_to_ring, to_east_north
-from app.buildings.models import Building
+from app.buildings.geometry import (
+    LonLat,
+    distance_to_ring,
+    nearest_point_on_line,
+    square_around,
+    to_east_north,
+    unit_xz,
+)
+from app.buildings.models import Building, BuildingAerial
 from app.buildings.schemas import Address, BuildingRead
-from app.buildings.survey import CENSUS, NOMINATIM, MissingBuilding, describe
+from app.buildings.survey import (
+    CENSUS,
+    NOMINATIM,
+    MissingBuilding,
+    StreetSide,
+    credit_aerial,
+    describe,
+    face_street,
+)
 
 __all__ = [
     "Address",
     "AddressNotFound",
     "Building",
     "BuildingRead",
+    "aerial_jpeg",
     "find_or_create",
     "get",
 ]
@@ -23,6 +40,25 @@ logger = logging.getLogger(__name__)
 
 NEARBY_BUILDING_RADIUS_M = 60
 NOMINATIM_AGREEMENT_M = 150.0
+NEARBY_ROAD_RADIUS_M = 120
+STREET_KINDS = frozenset(
+    {
+        "residential",
+        "living_street",
+        "unclassified",
+        "tertiary",
+        "tertiary_link",
+        "secondary",
+        "secondary_link",
+        "primary",
+        "primary_link",
+        "trunk",
+        "trunk_link",
+        "road",
+    }
+)
+AERIAL_SIDE_M = 200.0
+AERIAL_SIZE_PX = 1536
 
 
 class AddressNotFound(LookupError):
@@ -43,13 +79,28 @@ def find_or_create(session: Session, address: str) -> Building:
         if known := _find(session, match.address):
             return known
         building = _survey(client, match, census, nominatim)
+        jpeg = sources.naip_aerial(
+            client,
+            *square_around((building.lon, building.lat), AERIAL_SIDE_M),
+            AERIAL_SIZE_PX,
+        )
     session.add(building)
+    if jpeg is not None:
+        credit_aerial(building)
+        session.flush()
+        session.add(BuildingAerial(building_id=building.id, jpeg=jpeg))
     session.commit()
     return building
 
 
 def get(session: Session, building_id: str) -> Building | None:
     return session.get(Building, building_id)
+
+
+def aerial_jpeg(session: Session, building_id: str) -> bytes | None:
+    return session.scalar(
+        select(BuildingAerial.jpeg).where(BuildingAerial.building_id == building_id)
+    )
 
 
 def _find(session: Session, matched_address: str) -> Building | None:
@@ -64,7 +115,16 @@ def _survey(
 ) -> Building:
     osm = _osm_building(client, match, census, nominatim)
     assessment = sources.maryland_assessment(client, census) if census else None
-    return describe(match, osm, assessment, geocoder=CENSUS if census else NOMINATIM)
+    building = describe(
+        match, osm, assessment, geocoder=CENSUS if census else NOMINATIM
+    )
+    roads = sources.overpass_roads(
+        client, building.lon, building.lat, NEARBY_ROAD_RADIUS_M
+    )
+    side = street_side(roads or [], (building.lon, building.lat), census)
+    if side is not None:
+        face_street(building, side)
+    return building
 
 
 def _osm_building(
@@ -107,16 +167,43 @@ def nearest_building(
     )
 
 
+def street_side(
+    roads: list[sources.OsmRoad],
+    origin: LonLat,
+    census: sources.CensusMatch | None,
+) -> StreetSide | None:
+    if not roads:
+        return None
+    reaches = [
+        (road, nearest_point_on_line((0.0, 0.0), to_east_north(road.line, origin)))
+        for road in roads
+    ]
+    road, nearest = min(
+        reaches,
+        key=lambda reach: (
+            not _is_named(reach[0].tags.get("name", ""), census),
+            reach[0].tags.get("highway") not in STREET_KINDS,
+            math.hypot(*reach[1]),
+        ),
+    )
+    direction = unit_xz(nearest)
+    if direction is None:
+        return None
+    return StreetSide(direction=direction, road_url=road.url)
+
+
 def _has_address(
     building: sources.OsmBuilding, census: sources.CensusMatch | None
 ) -> bool:
-    if census is None:
-        return False
-    street_words = building.tags.get("addr:street", "").upper().split()
     return (
-        building.tags.get("addr:housenumber") == census.house_number
-        and census.street_name in street_words
+        census is not None
+        and building.tags.get("addr:housenumber") == census.house_number
+        and _is_named(building.tags.get("addr:street", ""), census)
     )
+
+
+def _is_named(osm_street: str, census: sources.CensusMatch | None) -> bool:
+    return census is not None and census.street_name in osm_street.upper().split()
 
 
 def _distance_m(building: sources.OsmBuilding, match: sources.AddressMatch) -> float:

@@ -31,7 +31,16 @@ OVERPASS_URLS = (
     "https://overpass.kumi.systems/api/interpreter",
 )
 OVERPASS_TIMEOUT_S = 40.0
+OVERPASS_ROADS_TIMEOUT_S = 10.0
 MIN_CLOSED_WAY_NODES = 4
+MIN_LINE_NODES = 2
+
+NAIP_URL = (
+    "https://imagery.nationalmap.gov/arcgis/rest/services"
+    "/USGSNAIPImagery/ImageServer/exportImage"
+)
+NAIP_TIMEOUT_S = 15.0
+JPEG = "image/jpeg"
 
 MARYLAND_URL = "https://opendata.maryland.gov/resource/ed4q-f8tm.json"
 MARYLAND_TIMEOUT_S = 15.0
@@ -67,6 +76,13 @@ class CensusMatch(AddressMatch):
 class OsmBuilding:
     url: str
     ring: list[LonLat]
+    tags: dict[str, str]
+
+
+@dataclass(frozen=True)
+class OsmRoad:
+    url: str
+    line: list[LonLat]
     tags: dict[str, str]
 
 
@@ -250,26 +266,58 @@ def overpass_buildings(
         f'way(around:{radius_m},{lat},{lon})["building"];'
         "out tags geom;"
     )
-    for url in OVERPASS_URLS:
-        request = client.build_request(
-            "POST", url, data={"data": query}, timeout=OVERPASS_TIMEOUT_S
-        )
-        response = _parse(_OVERPASS, _fetch(client, request), "Overpass")
-        if response is None:
-            continue
-        if response.remark is not None and not response.elements:
-            logger.warning("Overpass at %s failed: %s", url, response.remark)
-            continue
-        return [
-            OsmBuilding(
-                url=f"https://www.openstreetmap.org/way/{element.id}",
-                ring=[(point.lon, point.lat) for point in element.geometry],
-                tags=element.tags,
-            )
-            for element in response.elements
-            if element.type == "way" and len(element.geometry) >= MIN_CLOSED_WAY_NODES
-        ]
-    return None
+    ways = _overpass_ways(client, query, OVERPASS_TIMEOUT_S)
+    if ways is None:
+        return None
+    return [
+        OsmBuilding(url=_way_url(way), ring=_lon_lats(way), tags=way.tags)
+        for way in ways
+        if len(way.geometry) >= MIN_CLOSED_WAY_NODES
+    ]
+
+
+def overpass_roads(
+    client: httpx.Client, lon: float, lat: float, radius_m: int
+) -> list[OsmRoad] | None:
+    query = (
+        "[out:json][timeout:8];"
+        f'way(around:{radius_m},{lat},{lon})["highway"];'
+        "out tags geom;"
+    )
+    ways = _overpass_ways(client, query, OVERPASS_ROADS_TIMEOUT_S)
+    if ways is None:
+        return None
+    return [
+        OsmRoad(url=_way_url(way), line=_lon_lats(way), tags=way.tags)
+        for way in ways
+        if len(way.geometry) >= MIN_LINE_NODES
+    ]
+
+
+def naip_aerial(
+    client: httpx.Client, south_west: LonLat, north_east: LonLat, size_px: int
+) -> bytes | None:
+    corners = (*south_west, *north_east)
+    params = {
+        "bbox": ",".join(f"{degrees:.7f}" for degrees in corners),
+        "bboxSR": "4326",
+        "imageSR": "4326",
+        "size": f"{size_px},{size_px}",
+        "format": "jpg",
+        "interpolation": "RSP_CubicConvolution",
+        "f": "image",
+    }
+    request = client.build_request(
+        "GET", NAIP_URL, params=params, timeout=NAIP_TIMEOUT_S
+    )
+    response = _send(client, request)
+    if response is None:
+        return None
+    content_type = response.headers.get("content-type", "")
+    if not content_type.startswith(JPEG):
+        logger.warning("USGS NAIP sent %s, not a photo, skipping it.", content_type)
+        return None
+    return response.content
 
 
 def maryland_assessment(client: httpx.Client, match: CensusMatch) -> Assessment | None:
@@ -306,6 +354,31 @@ def maryland_assessment(client: httpx.Client, match: CensusMatch) -> Assessment 
     )
 
 
+def _overpass_ways(
+    client: httpx.Client, query: str, timeout_s: float
+) -> list[_OverpassElement] | None:
+    for url in OVERPASS_URLS:
+        request = client.build_request(
+            "POST", url, data={"data": query}, timeout=timeout_s
+        )
+        response = _parse(_OVERPASS, _fetch(client, request), "Overpass")
+        if response is None:
+            continue
+        if response.remark is not None and not response.elements:
+            logger.warning("Overpass at %s failed: %s", url, response.remark)
+            continue
+        return [element for element in response.elements if element.type == "way"]
+    return None
+
+
+def _way_url(way: _OverpassElement) -> str:
+    return f"https://www.openstreetmap.org/way/{way.id}"
+
+
+def _lon_lats(way: _OverpassElement) -> list[LonLat]:
+    return [(point.lon, point.lat) for point in way.geometry]
+
+
 def _nominatim_building(hit: _NominatimHit) -> OsmBuilding | None:
     tags = dict(hit.extratags or {})
     if hit.category == "building":
@@ -331,12 +404,23 @@ def _positive_int(text: str) -> int | None:
     return value if value > 0 else None
 
 
-def _fetch(client: httpx.Client, request: httpx.Request) -> object | None:
+def _send(client: httpx.Client, request: httpx.Request) -> httpx.Response | None:
     try:
         response = client.send(request)
         response.raise_for_status()
+        return response
+    except httpx.HTTPError as error:
+        logger.warning("%s failed, skipping it: %r", request.url.host, error)
+        return None
+
+
+def _fetch(client: httpx.Client, request: httpx.Request) -> object | None:
+    response = _send(client, request)
+    if response is None:
+        return None
+    try:
         return response.json()
-    except (httpx.HTTPError, ValueError) as error:
+    except ValueError as error:
         logger.warning("%s failed, skipping it: %r", request.url.host, error)
         return None
 

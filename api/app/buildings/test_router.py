@@ -4,6 +4,8 @@ from fastapi.testclient import TestClient
 from conftest import FakeNetwork
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
+NAIP_HOST = "imagery.nationalmap.gov"
+JPEG = b"\xff\xd8\xff\xe0 aerial"
 
 
 def test_lookup_returns_the_contract_shape(client: TestClient) -> None:
@@ -22,6 +24,8 @@ def test_lookup_returns_the_contract_shape(client: TestClient) -> None:
         "roof_shape",
         "year_built",
         "living_area_sqft",
+        "street_direction",
+        "aerial_url",
         "sources",
     }
     assert building["id"].startswith("b_")
@@ -62,3 +66,33 @@ def test_unknown_building_is_404(client: TestClient) -> None:
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Building not found."}
+
+
+def test_aerial_photo_is_served_as_a_jpeg_browsers_may_keep(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(
+        NAIP_HOST,
+        lambda request: httpx.Response(
+            200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
+        ),
+    )
+    building = client.post("/api/buildings", json={"address": HOUSE}).json()
+
+    response = client.get(building["aerial_url"])
+
+    assert building["aerial_url"] == f"/api/buildings/{building['id']}/aerial.jpg"
+    assert response.status_code == 200
+    assert response.content == JPEG
+    assert response.headers["content-type"] == "image/jpeg"
+    assert "immutable" in response.headers["cache-control"]
+
+
+def test_building_without_a_photo_has_no_aerial(client: TestClient) -> None:
+    building = client.post("/api/buildings", json={"address": HOUSE}).json()
+
+    response = client.get(f"/api/buildings/{building['id']}/aerial.jpg")
+
+    assert building["aerial_url"] is None
+    assert response.status_code == 404
+    assert response.json() == {"detail": "This building has no aerial photo."}

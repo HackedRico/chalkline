@@ -6,9 +6,12 @@ from app.buildings.geometry import (
     DegenerateFootprint,
     distance_to_ring,
     localize,
+    nearest_point_on_line,
     rectangle,
     signed_area,
+    square_around,
     to_east_north,
+    unit_xz,
 )
 
 LON, LAT = -76.93, 38.98
@@ -76,3 +79,29 @@ def test_distance_is_zero_inside_and_to_the_nearest_edge_outside() -> None:
 
     assert distance_to_ring((5, 5), square) == 0
     assert distance_to_ring((-3, 5), square) == pytest.approx(3, abs=0.01)
+
+
+def test_nearest_point_on_a_line_lies_on_its_closest_segment() -> None:
+    street = [(-20.0, -30.0), (-20.0, 30.0), (40.0, 30.0)]
+
+    assert nearest_point_on_line((0, 0), street) == (-20, 0)
+    assert nearest_point_on_line((0, 50), street) == (0, 30)
+    assert nearest_point_on_line((60, 60), street) == (40, 30)
+
+
+def test_unit_direction_has_x_east_and_z_south() -> None:
+    assert unit_xz((-20, 0)) == (-1, 0)
+    assert unit_xz((0, 15)) == (0, -1)
+    assert unit_xz((3, -4)) == (0.6, 0.8)
+
+
+def test_a_point_on_top_of_the_origin_has_no_direction() -> None:
+    assert unit_xz((0.1, -0.1)) is None
+
+
+def test_square_around_a_point_spans_its_side_in_meters() -> None:
+    south_west, north_east = square_around((LON, LAT), 200)
+
+    corners = to_east_north([south_west, north_east], (LON, LAT))
+    assert corners[0] == pytest.approx((-100, -100))
+    assert corners[1] == pytest.approx((100, 100))

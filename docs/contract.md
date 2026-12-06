@@ -39,6 +39,8 @@ JSON in and out. Field names are snake_case. Ids are strings. Money is integer c
   "roof_shape": "gable",
   "year_built": 1962,
   "living_area_sqft": 1840,
+  "street_direction": [0.0, 1.0],
+  "aerial_url": "/api/buildings/b_7f3a9c/aerial.jpg",
   "sources": [
     {"name": "US Census Geocoder", "url": "https://geocoding.geo.census.gov", "license": "Public domain", "used_for": "address match and coordinates"}
   ]
@@ -48,14 +50,19 @@ JSON in and out. Field names are snake_case. Ids are strings. Money is integer c
 - `footprint` is one closed ring without the repeated last point, counterclockwise seen from above, as `[x, z]` pairs in the building's coordinates.
 - `roof_shape` is `gable`, `hip` or `flat`.
 - `year_built` and `living_area_sqft` are null when no source gives them.
-- `sources` lists every source that contributed a field. A guessed field names its rule, for example `{"name": "Dry Fit estimate", "used_for": "height from levels at 3.2 m per level"}` with null `url` and `license`.
+- `street_direction` is a unit vector `[x, z]` in the building's coordinates. It points from the origin toward the nearest point of the building's street in OpenStreetMap. The street is the one the Census address names when OpenStreetMap has it near the building, and the nearest street otherwise. A footpath or a driveway counts only when no street is within 120 m. It is null when no road is found or OpenStreetMap does not answer.
+- `aerial_url` is the path of the building's aerial photo, or null when there is none. The photo is a USGS NAIP image of the 200 m square centered on `lat` and `lon`, north up, 1536 pixels on a side. On the ground plane it covers X from -100 to 100 and Z from -100 to 100, with its top edge at Z = -100.
+- `sources` lists every source that contributed a field. A guessed field names its rule, for example `{"name": "Dry Fit estimate", "used_for": "height from levels at 3.2 m per level"}` with null `url` and `license`. The street side and the aerial photo each add an entry when they are known.
+
+The API looks up the street and fetches the photo once, when it first builds the Building. A failure in either leaves that field null and does not fail the lookup.
 
 Routes:
 
 - `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city.
 - `GET /api/buildings/{id}` returns the Building.
+- `GET /api/buildings/{id}/aerial.jpg` returns the photo as `image/jpeg` with a one year cache header. A building without a photo returns 404.
 
-`app.buildings.service` exposes `find_or_create(session, address) -> Building` and `get(session, building_id) -> Building | None`. It raises `AddressNotFound` for an address no source can match.
+`app.buildings.service` exposes `find_or_create(session, address) -> Building`, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. It raises `AddressNotFound` for an address no source can match.
 
 ### Project
 
@@ -167,6 +174,10 @@ export const PIN_COLORS: Record<PinStatus, string>
 
 - `placeOnBuilding` turns a named place into a spot on the outside surface of the model. The front is the wall the model gives the front door. A wall pin sits at mid height on the longest wall that faces that side, on a stretch clear of doors and windows. A corner pin sits about 1 m up on the footprint corner furthest toward those two sides. The roof pin lies on the roof surface, on the slope that faces the street. The front door pin sits on the door.
 - `SpaceViewer` fills its parent element. The parent sets the size.
+- `buildingSchema` reads a missing `street_direction` or `aerial_url` as null.
+- The front wall is the longest wall that faces `street_direction`, or south when it is null. The front door, the walk and the garage go on that wall.
+- The camera views are named from the street. "Front" looks at the front wall, "Back" at the wall behind it, and "Left" and "Right" at the sides as a person standing in the street sees them. "Top" looks down with the front wall at the bottom. The viewer opens on "Front", turned to a three quarter angle.
+- The viewer draws a lawn, street, sidewalk, trees and shrubs around the building. When `aerial_url` is set, the photo has loaded and the camera looks down at 62 degrees or steeper, as in the top view, the viewer lays the photo on the ground instead, north toward -Z, at its real size of 200 m, with its edge faded into the haze.
 - `label` is the line's number in the scope list, as text such as `"3"`. The list groups lines by status, and numbers run from the top of the list down. The viewer draws the label on the pin.
 - `description` is the pin's accessible name, such as `"Line 4, Not in the price: Garage door trim"`.
 - The selected pin shows `title` and `price` in a label beside it. No other pin shows them.

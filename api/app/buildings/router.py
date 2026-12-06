@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.buildings import service
@@ -11,6 +11,8 @@ from app.shared.db import get_session
 router = APIRouter(prefix="/api/buildings", tags=["buildings"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
+
+AERIAL_CACHE = "public, max-age=31536000, immutable"
 
 
 @router.post("", response_model=BuildingRead)
@@ -29,3 +31,15 @@ def get_building(building_id: str, session: SessionDep) -> Building:
     if building is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Building not found.")
     return building
+
+
+@router.get("/{building_id}/aerial.jpg", response_class=Response)
+def get_aerial(building_id: str, session: SessionDep) -> Response:
+    jpeg = service.aerial_jpeg(session, building_id)
+    if jpeg is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "This building has no aerial photo."
+        )
+    return Response(
+        jpeg, media_type="image/jpeg", headers={"Cache-Control": AERIAL_CACHE}
+    )

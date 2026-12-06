@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { planHouse } from './house.ts'
+import { frontHeading, planHouse, sitePatches } from './house.ts'
 import type { Building } from './schemas.ts'
 
 const building: Building = {
@@ -29,6 +29,21 @@ test('the contract example becomes a two storey house facing the street with a r
   expect(plan.bounds.size[1]).toBeCloseTo(plan.roof.peakHeight)
   expect(plan.openings.filter((opening) => opening.kind === 'door')).toHaveLength(1)
   expect(new Set(plan.openings.map((opening) => opening.bottom > 3)).size).toBe(2)
+})
+
+test('without a known street the house faces south', () => {
+  expect(frontHeading(planHouse({ ...building, street_direction: null }))).toEqual([0, 1])
+  expect(frontHeading(planHouse(building))).toEqual([0, 1])
+})
+
+test('the front wall, the door and the walk follow the street direction', () => {
+  const plan = planHouse({ ...building, street_direction: [-0.97, 0.24] })
+  const doors = plan.openings.filter((opening) => opening.kind === 'door')
+  const walk = sitePatches(plan).at(-1)
+
+  expect(frontHeading(plan)[0]).toBe(-1)
+  expect(doors.map((door) => door.wallIndex)).toEqual([plan.frontWall])
+  expect(walk?.polygon.every(([x]) => x < -6.1)).toBe(true)
 })
 
 test('a footprint in either winding builds the same house', () => {

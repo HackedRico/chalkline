@@ -2,8 +2,9 @@ import { CameraControls, ContactShadows, Environment, Lightformer, Sky } from '@
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { Box3, Matrix3, Vector3 } from 'three'
-import { boundingRadius, fitDistance, headingFrom, poseForPin, VIEW_NAMES, viewPose, type Bounds, type CameraPose, type ViewName } from './camera.ts'
-import { planHouse } from './house.ts'
+import { azimuthOf, boundingRadius, fitDistance, headingFrom, poseForPin, VIEW_NAMES, viewPose, type Bounds, type CameraPose, type ViewName } from './camera.ts'
+import type { Point2 } from './footprint.ts'
+import { frontHeading, planHouse, SOUTH } from './house.ts'
 import { HouseModel } from './HouseModel.tsx'
 import { PhotorealTiles } from './PhotorealTiles.tsx'
 import { googleMapsKey } from './photorealKey.ts'
@@ -28,11 +29,14 @@ type Controls = CameraControls
 
 type PointerOrigin = { x: number; y: number }
 
+type Frame = { bounds: Bounds; front: Point2 }
+
 const FIELD_OF_VIEW = 32
 const CLICK_TOLERANCE_PX = 5
 const HINT_LIFETIME_MS = 6000
 const DEGREE = Math.PI / 180
-const SUN_DIRECTION = new Vector3(-0.42, 0.74, 0.7).normalize()
+const SUN_OVER_SOUTH_FRONT = new Vector3(-0.42, 0.74, 0.7).normalize()
+const UP = new Vector3(0, 1, 0)
 const HORIZON = '#dfe7ec'
 const ROOM_BACKDROP = '#E7E9E4'
 
@@ -54,14 +58,15 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
   const [failedTilesFor, setFailedTilesFor] = useState<string | null>(null)
   const spaceKey = space.kind === 'exterior' ? `building:${space.building.id}` : `room:${space.room.id}:${space.room.width_m}:${space.room.depth_m}:${space.room.height_m}`
   const photorealKey = space.kind === 'exterior' && apiKey !== null && failedTilesFor !== spaceKey ? apiKey : null
-  const bounds = useMemo(() => spaceBounds(space), [space])
+  const frame = useMemo(() => spaceFrame(space), [space])
+  const { bounds, front } = frame
 
   function showView(view: ViewName) {
     const current = controlsRef.current
     if (current === null) {
       return
     }
-    moveCamera(current, viewPose({ view, bounds, fovDegrees: FIELD_OF_VIEW, aspect: aspectOf(current) }), !reducedMotion)
+    moveCamera(current, viewPose({ view, bounds, front, fovDegrees: FIELD_OF_VIEW, aspect: aspectOf(current) }), !reducedMotion)
   }
 
   return (
@@ -85,7 +90,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
           }
         }}
       >
-        <SceneSetup key={spaceKey} space={space} bounds={bounds} controlsRef={controlsRef} photoreal={photorealKey !== null} onUserMove={() => setHintExpired(true)} />
+        <SceneSetup key={spaceKey} space={space} frame={frame} controlsRef={controlsRef} photoreal={photorealKey !== null} onUserMove={() => setHintExpired(true)} />
         <PinFlight pins={pins} selectedPinId={selectedPinId} controlsRef={controlsRef} reducedMotion={reducedMotion} bounds={bounds} isRoom={space.kind === 'room'} />
         <Surfaces placing={placing} ghostRef={ghostRef} pointerOriginRef={pointerOriginRef} onPlace={onPlace} onDeselect={() => onSelectPin(null)}>
           {space.kind === 'room' ? (
@@ -137,12 +142,13 @@ function hintText({ placing, coarsePointer }: { placing: boolean; coarsePointer:
   return coarsePointer ? 'Drag to turn. Pinch to zoom.' : 'Drag to turn. Scroll to zoom. Right-drag to slide.'
 }
 
-function spaceBounds(space: Space): Bounds {
+function spaceFrame(space: Space): Frame {
   if (space.kind === 'room') {
     const { width_m, depth_m, height_m } = space.room
-    return { center: [0, height_m / 2, 0], size: [width_m + 0.3, height_m, depth_m + 0.3] }
+    return { bounds: { center: [0, height_m / 2, 0], size: [width_m + 0.3, height_m, depth_m + 0.3] }, front: SOUTH }
   }
-  return planHouse(space.building).bounds
+  const plan = planHouse(space.building)
+  return { bounds: plan.bounds, front: frontHeading(plan) }
 }
 
 function aspectOf(controlsRef: Controls): number {
@@ -165,8 +171,9 @@ function useMediaQuery(media: string): boolean {
   )
 }
 
-function SceneSetup(props: { space: Space; bounds: Bounds; controlsRef: RefObject<Controls | null>; photoreal: boolean; onUserMove: () => void }) {
-  const { space, bounds, controlsRef, photoreal, onUserMove } = props
+function SceneSetup(props: { space: Space; frame: Frame; controlsRef: RefObject<Controls | null>; photoreal: boolean; onUserMove: () => void }) {
+  const { space, frame, controlsRef, photoreal, onUserMove } = props
+  const { bounds, front } = frame
   const aspect = useThree((state) => state.size.width / Math.max(state.size.height, 1))
   const fit = fitDistance(bounds, FIELD_OF_VIEW, aspect)
   const isRoom = space.kind === 'room'
@@ -184,7 +191,7 @@ function SceneSetup(props: { space: Space; bounds: Bounds; controlsRef: RefObjec
         new Vector3(bounds.center[0] + bounds.size[0] / 2 + margin, bounds.size[1] + margin, bounds.center[2] + bounds.size[2] / 2 + margin),
       ),
     )
-    moveCamera(current, viewPose({ view: 'front', bounds, fovDegrees: FIELD_OF_VIEW, aspect: aspectOf(current) }), false)
+    moveCamera(current, viewPose({ view: 'front', bounds, front, fovDegrees: FIELD_OF_VIEW, aspect: aspectOf(current) }), false)
   })
   useEffect(() => frameSpace(), [])
 
@@ -201,20 +208,21 @@ function SceneSetup(props: { space: Space; bounds: Bounds; controlsRef: RefObjec
         dollyToCursor
         onStart={onUserMove}
       />
-      {isRoom ? <RoomLighting /> : <OutdoorLighting radius={radius} withGround={!photoreal} />}
+      {isRoom ? <RoomLighting /> : <OutdoorLighting radius={radius} front={front} withGround={!photoreal} />}
     </>
   )
 }
 
-function OutdoorLighting({ radius, withGround }: { radius: number; withGround: boolean }) {
+function OutdoorLighting({ radius, front, withGround }: { radius: number; front: Point2; withGround: boolean }) {
   const reach = radius * 1.6 + 14
-  const sun = SUN_DIRECTION.clone().multiplyScalar(reach * 2)
+  const sunDirection = useMemo(() => SUN_OVER_SOUTH_FRONT.clone().applyAxisAngle(UP, azimuthOf(front)), [front])
+  const sun = sunDirection.clone().multiplyScalar(reach * 2)
   return (
     <>
-      <Sky distance={2500} sunPosition={SUN_DIRECTION.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
+      <Sky distance={2500} sunPosition={sunDirection.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
       <fog attach="fog" args={[HORIZON, 70, 190]} />
       <Environment resolution={128} environmentIntensity={0.45}>
-        <Sky distance={500} sunPosition={SUN_DIRECTION.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
+        <Sky distance={500} sunPosition={sunDirection.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
         <mesh position={[0, -40, 0]} rotation-x={-Math.PI / 2}>
           <planeGeometry args={[1000, 1000]} />
           <meshBasicMaterial color="#5f6b4c" />
