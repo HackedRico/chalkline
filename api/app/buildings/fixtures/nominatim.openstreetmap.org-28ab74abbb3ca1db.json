@@ -1,0 +1,6 @@
+{
+ "request": "GET https://nominatim.openstreetmap.org/search?q=25724+S+224th+Pl%2C+Queen+Creek%2C+AZ+85142&format=jsonv2&polygon_geojson=1&extratags=1&limit=1 ",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "body": "[{\"place_id\":332329565,\"licence\":\"Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright\",\"osm_type\":\"way\",\"osm_id\":234724651,\"lat\":\"33.2332071\",\"lon\":\"-111.5996281\",\"category\":\"highway\",\"type\":\"residential\",\"place_rank\":26,\"importance\":0.053380119783321855,\"addresstype\":\"residential\",\"name\":\"South 224th Place\",\"display_name\":\"South 224th Place, La Sentiero, Queen Creek, Maricopa County, Arizona, 85142, United States\",\"extratags\":{\"maxspeed\": \"25 mph\"},\"boundingbox\":[\"33.2326880\",\"33.2337717\",\"-111.5996290\",\"-111.5994701\"],\"geojson\":{\"type\":\"LineString\",\"coordinates\":[[-111.5996256,33.2337717],[-111.599629,33.2329882],[-111.5996102,33.2328952],[-111.5995628,33.232809],[-111.5994701,33.232688]]}}]"
+}

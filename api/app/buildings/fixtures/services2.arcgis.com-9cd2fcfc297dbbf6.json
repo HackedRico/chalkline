@@ -1,0 +1,6 @@
+{
+ "request": "GET https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query?geometry=-111.599183%2C33.214928&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&distance=2000&units=esriSRUnit_Meter&outFields=PROP_ADDR%2COCC_CLS%2CPRIM_OCC%2CHEIGHT&outSR=4326&geometryPrecision=7&f=geojson&where=PROP_ADDR+LIKE+%2725724+%25%27 ",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "body": "{\"type\":\"FeatureCollection\",\"crs\":{\"type\":\"name\",\"properties\":{\"name\":\"EPSG:4326\"}},\"features\":[]}"
+}

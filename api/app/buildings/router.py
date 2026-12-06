@@ -13,6 +13,7 @@ router = APIRouter(prefix="/api/buildings", tags=["buildings"])
 SessionDep = Annotated[Session, Depends(get_session)]
 
 AERIAL_CACHE = "public, max-age=31536000, immutable"
+AERIAL_MAY_CHANGE = "no-cache"
 
 
 @router.post("", response_model=BuildingRead)
@@ -23,6 +24,8 @@ def find_or_create_building(payload: BuildingLookup, session: SessionDep) -> Bui
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
         ) from error
+    except service.SourcesUnavailable as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
 
 
 @router.get("/{building_id}", response_model=BuildingRead)
@@ -35,11 +38,12 @@ def get_building(building_id: str, session: SessionDep) -> Building:
 
 @router.get("/{building_id}/aerial.jpg", response_class=Response)
 def get_aerial(building_id: str, session: SessionDep) -> Response:
-    jpeg = service.aerial_jpeg(session, building_id)
-    if jpeg is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, "This building has no aerial photo."
-        )
-    return Response(
-        jpeg, media_type="image/jpeg", headers={"Cache-Control": AERIAL_CACHE}
-    )
+    try:
+        jpeg = service.aerial_jpeg(session, building_id)
+    except service.SourcesUnavailable as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
+    building = service.get(session, building_id)
+    if jpeg is None or building is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Building not found.")
+    cache = AERIAL_CACHE if building.is_final else AERIAL_MAY_CHANGE
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": cache})

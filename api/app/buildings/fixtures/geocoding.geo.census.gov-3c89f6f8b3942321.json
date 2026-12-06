@@ -1,0 +1,6 @@
+{
+ "request": "GET https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=25724+S+224th+Pl%2C+Queen+Creek%2C+AZ+85142&benchmark=Public_AR_Current&format=json ",
+ "status": 200,
+ "content_type": "application/json",
+ "body": "{\"result\":{\"input\":{\"address\":{\"address\":\"25724 S 224th Pl, Queen Creek, AZ 85142\"},\"benchmark\":{\"isDefault\":true,\"benchmarkDescription\":\"Public Address Ranges - Current Benchmark\",\"id\":\"4\",\"benchmarkName\":\"Public_AR_Current\"}},\"addressMatches\":[{\"tigerLine\":{\"side\":\"L\",\"tigerLineId\":\"652500708\"},\"coordinates\":{\"x\":-111.59918349895,\"y\":33.214927773535},\"addressComponents\":{\"zip\":\"85142\",\"streetName\":\"224TH\",\"preType\":\"\",\"city\":\"QUEEN CREEK\",\"preDirection\":\"S\",\"suffixDirection\":\"\",\"fromAddress\":\"25748\",\"state\":\"AZ\",\"suffixType\":\"PL\",\"toAddress\":\"25700\",\"suffixQualifier\":\"\",\"preQualifier\":\"\"},\"matchedAddress\":\"25724 S 224TH PL, QUEEN CREEK, AZ, 85142\"}]}}"
+}

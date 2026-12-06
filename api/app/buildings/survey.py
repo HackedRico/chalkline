@@ -1,7 +1,9 @@
+import dataclasses
 import logging
 import math
 import re
 from dataclasses import dataclass
+from typing import TypeGuard
 
 from app.buildings import sources
 from app.buildings.geometry import (
@@ -33,6 +35,30 @@ HOUSE_TYPES = frozenset(
     }
 )
 UNTYPED_BUILDING = frozenset({None, "yes"})
+HALL_TYPES = frozenset(
+    {
+        "church",
+        "cathedral",
+        "chapel",
+        "mosque",
+        "synagogue",
+        "temple",
+        "warehouse",
+        "industrial",
+        "hangar",
+        "barn",
+        "farm_auxiliary",
+        "greenhouse",
+        "sports_hall",
+        "stadium",
+        "grandstand",
+        "garage",
+        "garages",
+        "shed",
+    }
+)
+HOUSE_ONE_LEVEL_BELOW_M = 3.7
+HOUSE_TWO_LEVELS_BELOW_M = 8.0
 ROOF_SHAPES = {
     "gabled": "gable",
     "gambrel": "gable",
@@ -83,8 +109,14 @@ NAIP = Source(
     "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer",
     "Public domain",
 )
+USA_STRUCTURES = Source(
+    "FEMA and ORNL USA Structures",
+    "https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24",
+    "CC BY 4.0",
+)
 ESTIMATE = Source("Dry Fit estimate", None, None)
-OSM_ROADS = "OpenStreetMap roads"
+OSM_ROADS = Source("OpenStreetMap roads", None, OSM_LICENSE)
+CENSUS_ROADS = Source("US Census TIGERweb roads", None, "Public domain")
 
 
 class Credits:
@@ -111,15 +143,22 @@ def describe(
     osm: sources.OsmBuilding | MissingBuilding,
     assessment: sources.Assessment | None,
     geocoder: Source,
+    structure: sources.Structure | None = None,
+    picked_by_nearness: bool = False,
 ) -> Building:
     osm_url = osm.url if isinstance(osm, sources.OsmBuilding) else None
     credits = Credits(osm=Source("OpenStreetMap", osm_url, OSM_LICENSE))
     credits.add(geocoder, "address match and coordinates")
     tags = osm.tags if isinstance(osm, sources.OsmBuilding) else {}
-    footprint = _footprint(match, osm, credits)
-    house = _looks_like_house(tags.get("building"), assessment, footprint.area_m2)
+    footprint = _footprint(match, osm, structure, credits, picked_by_nearness)
+    house = _looks_like_house(
+        tags.get("building"), assessment, footprint.area_m2, structure, credits
+    )
     tagged_height = _parse_height(tags.get("height"))
-    levels = _levels(tags, tagged_height, assessment, house, credits)
+    measured_height = _measured_height(structure)
+    levels = _levels(
+        tags, tagged_height, assessment, house, credits, structure, measured_height
+    )
     year_built = assessment.year_built if assessment else None
     living_area_sqft = assessment.living_area_sqft if assessment else None
     if year_built is not None:
@@ -132,7 +171,7 @@ def describe(
         lon=round(footprint.lon, 7),
         footprint=[list(point) for point in footprint.ring],
         levels=levels,
-        height_m=_height(tagged_height, levels, credits),
+        height_m=_height(tagged_height, levels, credits, measured_height),
         roof_shape=_roof_shape(tags, house, credits),
         year_built=year_built,
         living_area_sqft=living_area_sqft,
@@ -140,12 +179,14 @@ def describe(
     )
 
 
-def face_street(building: Building, side: StreetSide) -> None:
-    roads = Source(OSM_ROADS, side.road_url, OSM_LICENSE)
+def face_street(
+    building: Building, side: StreetSide, roads: Source = OSM_ROADS
+) -> None:
+    road = dataclasses.replace(roads, url=side.road_url)
     building.street_direction = list(side.direction)
     building.sources = [
         *building.sources,
-        _entry(roads, "which side faces the street"),
+        _entry(road, "which side faces the street"),
     ]
 
 
@@ -160,7 +201,9 @@ def credit_aerial(building: Building) -> None:
 def _footprint(
     match: sources.AddressMatch,
     osm: sources.OsmBuilding | MissingBuilding,
+    structure: sources.Structure | None,
     credits: Credits,
+    picked_by_nearness: bool,
 ) -> LocalFootprint:
     reason = osm.reason if isinstance(osm, MissingBuilding) else ""
     if isinstance(osm, sources.OsmBuilding):
@@ -171,6 +214,17 @@ def _footprint(
             reason = "the OpenStreetMap footprint has no area"
         else:
             credits.add_osm("footprint")
+            _credit_the_pick(credits, picked_by_nearness)
+            return footprint
+    if structure is not None:
+        try:
+            footprint = localize(structure.ring)
+        except DegenerateFootprint as error:
+            logger.warning("A USA Structures footprint is unusable: %s", error)
+            reason = f"{reason} and the USA Structures footprint has no area"
+        else:
+            credits.add(USA_STRUCTURES, "footprint")
+            _credit_the_pick(credits, picked_by_nearness)
             return footprint
     credits.add(
         ESTIMATE,
@@ -185,12 +239,23 @@ def _footprint(
     )
 
 
+def _credit_the_pick(credits: Credits, picked_by_nearness: bool) -> None:
+    if picked_by_nearness:
+        credits.add(
+            ESTIMATE,
+            "building as the one nearest the address point "
+            "because no source names this address on a building",
+        )
+
+
 def _levels(
     tags: dict[str, str],
     tagged_height: float | None,
     assessment: sources.Assessment | None,
     house: bool,
     credits: Credits,
+    structure: sources.Structure | None = None,
+    measured_height: float | None = None,
 ) -> int:
     tagged_levels = _parse_levels(tags.get("building:levels"))
     if tagged_levels is not None:
@@ -199,19 +264,53 @@ def _levels(
     if assessment is not None and assessment.levels is not None:
         credits.add(MARYLAND, "levels")
         return assessment.levels
-    if tagged_height is not None:
+    if structure is not None and structure.occupancy == sources.MANUFACTURED_HOME:
+        credits.add(ESTIMATE, "levels as 1 for a manufactured home")
+        return 1
+    if _is_hall(tags.get("building"), structure):
+        credits.add(ESTIMATE, "levels as 1 for a church, hall, plant or warehouse")
+        return 1
+    if house and measured_height is not None:
+        credits.add(
+            ESTIMATE,
+            f"levels from height for a house, 1 under {HOUSE_ONE_LEVEL_BELOW_M:g} m "
+            f"and 2 under {HOUSE_TWO_LEVELS_BELOW_M:g} m",
+        )
+        return _house_levels(measured_height)
+    height = tagged_height if tagged_height is not None else measured_height
+    if height is not None:
         credits.add(ESTIMATE, f"levels from height at {METERS_PER_LEVEL:g} m per level")
-        return max(1, round(tagged_height / METERS_PER_LEVEL))
+        return max(1, round(height / METERS_PER_LEVEL))
     credits.add(ESTIMATE, "levels as 2 for a house and 1 otherwise")
     return 2 if house else 1
 
 
-def _height(tagged_height: float | None, levels: int, credits: Credits) -> float:
+def _house_levels(measured_height: float) -> int:
+    if measured_height < HOUSE_ONE_LEVEL_BELOW_M:
+        return 1
+    return 2 if measured_height < HOUSE_TWO_LEVELS_BELOW_M else 3
+
+
+def _height(
+    tagged_height: float | None,
+    levels: int,
+    credits: Credits,
+    measured_height: float | None = None,
+) -> float:
     if tagged_height is not None:
         credits.add_osm("height")
         return tagged_height
+    if measured_height is not None:
+        credits.add(USA_STRUCTURES, "height")
+        return measured_height
     credits.add(ESTIMATE, f"height from levels at {METERS_PER_LEVEL:g} m per level")
     return round(levels * METERS_PER_LEVEL, 2)
+
+
+def _measured_height(structure: sources.Structure | None) -> float | None:
+    if structure is None or structure.height_m is None or structure.height_m <= 0:
+        return None
+    return round(structure.height_m, 2)
 
 
 def _roof_shape(tags: dict[str, str], house: bool, credits: Credits) -> str:
@@ -224,13 +323,41 @@ def _roof_shape(tags: dict[str, str], house: bool, credits: Credits) -> str:
 
 
 def _looks_like_house(
-    building_type: str | None, assessment: sources.Assessment | None, area_m2: float
+    building_type: str | None,
+    assessment: sources.Assessment | None,
+    area_m2: float,
+    structure: sources.Structure | None,
+    credits: Credits,
 ) -> bool:
     if assessment is not None:
         return assessment.is_dwelling
     if building_type in HOUSE_TYPES:
         return True
-    return building_type in UNTYPED_BUILDING and area_m2 < SMALL_BUILDING_M2
+    if building_type not in UNTYPED_BUILDING:
+        return False
+    small = area_m2 < SMALL_BUILDING_M2
+    if not _is_classified(structure):
+        return small
+    credits.add(USA_STRUCTURES, "building type")
+    return structure.occupancy_class == sources.RESIDENTIAL and (
+        structure.occupancy in sources.HOUSE_OCCUPANCIES or small
+    )
+
+
+def _is_hall(building_type: str | None, structure: sources.Structure | None) -> bool:
+    if building_type not in UNTYPED_BUILDING:
+        return building_type in HALL_TYPES
+    return _is_classified(structure) and (
+        structure.occupancy_class in sources.HALL_OCCUPANCY_CLASSES
+        or structure.occupancy in sources.HALL_OCCUPANCIES
+    )
+
+
+def _is_classified(structure: sources.Structure | None) -> TypeGuard[sources.Structure]:
+    return structure is not None and structure.occupancy_class not in (
+        None,
+        sources.UNCLASSIFIED,
+    )
 
 
 def _parse_levels(tag: str | None) -> int | None:

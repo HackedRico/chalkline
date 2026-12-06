@@ -13,7 +13,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
-from app.buildings.service import AddressNotFound
+from app.buildings.service import AddressNotFound, SourcesUnavailable
 from app.projects import service
 from app.projects.models import Project
 from app.projects.schemas import (
@@ -70,6 +70,8 @@ def http_errors() -> Iterator[None]:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
         ) from error
+    except SourcesUnavailable as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
 
 
 def require_edit_key(

@@ -20,11 +20,16 @@ class Building(Base):
     living_area_sqft: Mapped[int | None]
     street_direction: Mapped[list[float] | None] = mapped_column(JSON)
     has_aerial: Mapped[bool] = mapped_column(default=False)
+    unanswered: Mapped[list[str]] = mapped_column(JSON, default=list)
     sources: Mapped[list[dict[str, str | None]]] = mapped_column(JSON)
 
     @property
-    def aerial_url(self) -> str | None:
-        return f"/api/buildings/{self.id}/aerial.jpg" if self.has_aerial else None
+    def aerial_url(self) -> str:
+        return f"/api/buildings/{self.id}/aerial.jpg"
+
+    @property
+    def is_final(self) -> bool:
+        return not self.unanswered
 
 
 class BuildingAerial(Base):

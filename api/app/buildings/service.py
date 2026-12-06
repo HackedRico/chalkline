@@ -1,8 +1,13 @@
+import dataclasses
 import logging
 import math
+import re
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.buildings import sources
@@ -10,6 +15,7 @@ from app.buildings.geometry import (
     LonLat,
     distance_to_ring,
     nearest_point_on_line,
+    signed_area,
     square_around,
     to_east_north,
     unit_xz,
@@ -18,7 +24,10 @@ from app.buildings.models import Building, BuildingAerial
 from app.buildings.schemas import Address, BuildingRead
 from app.buildings.survey import (
     CENSUS,
+    CENSUS_ROADS,
+    MARYLAND,
     NOMINATIM,
+    USA_STRUCTURES,
     MissingBuilding,
     StreetSide,
     credit_aerial,
@@ -31,6 +40,7 @@ __all__ = [
     "AddressNotFound",
     "Building",
     "BuildingRead",
+    "SourcesUnavailable",
     "aerial_jpeg",
     "find_or_create",
     "get",
@@ -40,7 +50,14 @@ logger = logging.getLogger(__name__)
 
 NEARBY_BUILDING_RADIUS_M = 60
 NOMINATIM_AGREEMENT_M = 150.0
+ADDRESSED_STRUCTURE_RADIUS_M = 2000
+SAME_BUILDING_M = 5.0
+LARGEST_HOUSE_M2 = 700.0
+ORDINAL = re.compile(r"^(\d+)(ST|ND|RD|TH)$")
+PLACE_NAME_PARTS = 3
 NEARBY_ROAD_RADIUS_M = 120
+ROADS_ASKED_WITHIN_M = 250
+SOURCES_ASKED_AT_ONCE = 4
 STREET_KINDS = frozenset(
     {
         "residential",
@@ -59,38 +76,53 @@ STREET_KINDS = frozenset(
 )
 AERIAL_SIDE_M = 200.0
 AERIAL_SIZE_PX = 1536
+OVERPASS = "Overpass"
+SURVEYED_FIELDS = (
+    "lat",
+    "lon",
+    "footprint",
+    "levels",
+    "height_m",
+    "roof_shape",
+    "year_built",
+    "living_area_sqft",
+    "street_direction",
+    "sources",
+    "unanswered",
+)
 
 
 class AddressNotFound(LookupError):
     pass
 
 
+class SourcesUnavailable(RuntimeError):
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class Replies:
+    nominatim: sources.NominatimMatch | None
+    nearby: sources.OsmNearby | sources.NoAnswer
+    numbered: list[sources.Structure] | sources.NoAnswer | None = None
+    assessment: sources.Assessment | sources.NoAnswer | None = None
+
+
 def find_or_create(session: Session, address: str) -> Building:
     with sources.open_client() as client:
-        census = sources.census_match(client, address)
-        if census is not None and (known := _find(session, census.address)):
-            return known
-        nominatim = sources.nominatim_search(client, address)
-        match = census or nominatim
-        if match is None:
-            raise AddressNotFound(
-                "No source matched this address. Check the street number and city."
-            )
-        if known := _find(session, match.address):
-            return known
-        building = _survey(client, match, census, nominatim)
-        jpeg = sources.naip_aerial(
-            client,
-            *square_around((building.lon, building.lat), AERIAL_SIDE_M),
-            AERIAL_SIZE_PX,
+        census_reply = sources.census_match(client, address)
+        match = _answered(census_reply) or _nominatim_match(
+            client, address, census_reply
         )
-    session.add(building)
-    if jpeg is not None:
-        credit_aerial(building)
-        session.flush()
-        session.add(BuildingAerial(building_id=building.id, jpeg=jpeg))
-    session.commit()
-    return building
+        known = _find(session, match.address)
+        if known is not None and known.is_final:
+            return known
+        building = _survey(client, match, _ask(client, address, match))
+        if isinstance(census_reply, sources.NoAnswer):
+            building.unanswered = [*building.unanswered, CENSUS.name]
+    if known is not None:
+        return _improved(session, known, building)
+    return _saved(session, building)
 
 
 def get(session: Session, building_id: str) -> Building | None:
@@ -98,41 +130,215 @@ def get(session: Session, building_id: str) -> Building | None:
 
 
 def aerial_jpeg(session: Session, building_id: str) -> bytes | None:
-    return session.scalar(
+    building = get(session, building_id)
+    if building is None:
+        return None
+    stored = session.scalar(
         select(BuildingAerial.jpeg).where(BuildingAerial.building_id == building_id)
     )
+    if stored is not None:
+        return stored
+    with sources.open_client() as client:
+        jpeg = sources.naip_aerial(
+            client,
+            *square_around((building.lon, building.lat), AERIAL_SIDE_M),
+            AERIAL_SIZE_PX,
+        )
+    if isinstance(jpeg, sources.NoAnswer):
+        raise SourcesUnavailable(
+            "The aerial photo service did not answer. Try again in a minute."
+        )
+    credit_aerial(building)
+    session.add(BuildingAerial(building_id=building.id, jpeg=jpeg))
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+    return jpeg
+
+
+def _answered[T](reply: T | sources.NoAnswer) -> T | None:
+    return None if isinstance(reply, sources.NoAnswer) else reply
 
 
 def _find(session: Session, matched_address: str) -> Building | None:
     return session.scalar(select(Building).where(Building.address == matched_address))
 
 
-def _survey(
-    client: httpx.Client,
-    match: sources.AddressMatch,
-    census: sources.CensusMatch | None,
-    nominatim: sources.NominatimMatch | None,
-) -> Building:
-    osm = _osm_building(client, match, census, nominatim)
-    assessment = sources.maryland_assessment(client, census) if census else None
-    building = describe(
-        match, osm, assessment, geocoder=CENSUS if census else NOMINATIM
-    )
-    roads = sources.overpass_roads(
-        client, building.lon, building.lat, NEARBY_ROAD_RADIUS_M
-    )
-    side = street_side(roads or [], (building.lon, building.lat), census)
-    if side is not None:
-        face_street(building, side)
+def _saved(session: Session, building: Building) -> Building:
+    session.add(building)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        saved_meanwhile = _find(session, building.address)
+        if saved_meanwhile is None:
+            raise
+        return saved_meanwhile
     return building
 
 
-def _osm_building(
+def _improved(session: Session, known: Building, fresh: Building) -> Building:
+    if len(fresh.unanswered) >= len(known.unanswered):
+        return known
+    if known.has_aerial and (fresh.lat, fresh.lon) == (known.lat, known.lon):
+        credit_aerial(fresh)
+    else:
+        known.has_aerial = False
+        session.execute(
+            delete(BuildingAerial).where(BuildingAerial.building_id == known.id)
+        )
+    for field in SURVEYED_FIELDS:
+        setattr(known, field, getattr(fresh, field))
+    session.commit()
+    return known
+
+
+def _nominatim_match(
     client: httpx.Client,
+    address: str,
+    census_reply: sources.CensusMatch | sources.NoAnswer | None,
+) -> sources.NominatimMatch:
+    reply = sources.nominatim_search(client, address)
+    if isinstance(reply, sources.NominatimMatch):
+        if reply.pinpoints == "address":
+            return reply
+        raise AddressNotFound(_what_to_add(reply))
+    if isinstance(census_reply, sources.NoAnswer) or isinstance(
+        reply, sources.NoAnswer
+    ):
+        raise SourcesUnavailable(
+            "The address lookup services did not answer. Try again in a minute."
+        )
+    raise AddressNotFound(
+        "No source matched this address. Check the street number and city."
+    )
+
+
+def _what_to_add(match: sources.NominatimMatch) -> str:
+    place = ", ".join(match.address.split(", ")[:PLACE_NAME_PARTS])
+    if match.pinpoints == "street":
+        return (
+            f"The address services know {place} but not a building at this "
+            "street number. Add the street number or check it."
+        )
+    return (
+        f"This matched {place}, which is an area and not a building. "
+        "Enter a street number and street name."
+    )
+
+
+def _ask(
+    client: httpx.Client,
+    address: str,
+    match: sources.CensusMatch | sources.NominatimMatch,
+) -> Replies:
+    around_the_match = (
+        client,
+        match.lon,
+        match.lat,
+        NEARBY_BUILDING_RADIUS_M,
+        ROADS_ASKED_WITHIN_M,
+    )
+    if isinstance(match, sources.NominatimMatch):
+        return Replies(match, sources.overpass_nearby(*around_the_match))
+    with ThreadPoolExecutor(max_workers=SOURCES_ASKED_AT_ONCE) as at_once:
+        nominatim = at_once.submit(sources.nominatim_search, client, address)
+        nearby = at_once.submit(sources.overpass_nearby, *around_the_match)
+        numbered = at_once.submit(
+            sources.usa_structures,
+            client,
+            match.lon,
+            match.lat,
+            ADDRESSED_STRUCTURE_RADIUS_M,
+            match.house_number,
+        )
+        assessment = at_once.submit(sources.maryland_assessment, client, match)
+    return Replies(
+        _answered(nominatim.result()),
+        nearby.result(),
+        numbered.result(),
+        assessment.result(),
+    )
+
+
+def _survey(
+    client: httpx.Client,
+    match: sources.CensusMatch | sources.NominatimMatch,
+    replies: Replies,
+) -> Building:
+    census = match if isinstance(match, sources.CensusMatch) else None
+    addressed = addressed_structure(_answered(replies.numbered) or [], census)
+    osm_reply = _osm_building(match, census, replies, addressed)
+    osm = (
+        MissingBuilding("Overpass could not be reached")
+        if isinstance(osm_reply, sources.NoAnswer)
+        else osm_reply
+    )
+    structure_reply = _structure(client, match, census, osm, addressed)
+    structure = _answered(structure_reply)
+    if isinstance(osm, MissingBuilding) and structure is None:
+        osm = MissingBuilding(f"{osm.reason} and {_why_no_structure(structure_reply)}")
+    building = describe(
+        match,
+        osm,
+        _answered(replies.assessment),
+        geocoder=CENSUS if census else NOMINATIM,
+        structure=structure,
+        picked_by_nearness=addressed is None
+        and _is_nearest_guess(osm, structure, census, replies.nominatim),
+    )
+    spot = (building.lon, building.lat)
+    osm_roads = _roads_near(spot, match, _answered(replies.nearby))
+    census_roads = None
+    side = street_side(osm_roads, spot, census)
+    if side is not None:
+        face_street(building, side)
+    else:
+        census_roads = sources.census_roads(client, *spot, NEARBY_ROAD_RADIUS_M)
+        side = street_side(_answered(census_roads) or [], spot, census)
+        if side is not None:
+            face_street(building, side, CENSUS_ROADS)
+    asked = {
+        OVERPASS: (replies.nearby,),
+        USA_STRUCTURES.name: (replies.numbered, structure_reply),
+        MARYLAND.name: (replies.assessment,),
+        CENSUS_ROADS.name: (census_roads,),
+    }
+    building.unanswered = [
+        source
+        for source, answers in asked.items()
+        if any(isinstance(answer, sources.NoAnswer) for answer in answers)
+    ]
+    return building
+
+
+def _roads_near(
+    spot: LonLat, match: sources.AddressMatch, nearby: sources.OsmNearby | None
+) -> list[sources.OsmRoad]:
+    if nearby is None:
+        return []
+    ((east_m, north_m),) = to_east_north([(match.lon, match.lat)], spot)
+    reach_m = ROADS_ASKED_WITHIN_M - math.hypot(east_m, north_m)
+    if reach_m < NEARBY_ROAD_RADIUS_M:
+        return []
+    return [
+        road
+        for road in nearby.roads
+        if math.hypot(
+            *nearest_point_on_line((0.0, 0.0), to_east_north(road.line, spot))
+        )
+        <= NEARBY_ROAD_RADIUS_M
+    ]
+
+
+def _osm_building(
     match: sources.AddressMatch,
     census: sources.CensusMatch | None,
-    nominatim: sources.NominatimMatch | None,
-) -> sources.OsmBuilding | MissingBuilding:
+    replies: Replies,
+    addressed: sources.Structure | None,
+) -> sources.OsmBuilding | MissingBuilding | sources.NoAnswer:
+    nominatim = replies.nominatim
     if nominatim is not None and nominatim.building is not None:
         if _distance_m(nominatim.building, match) <= NOMINATIM_AGREEMENT_M:
             return nominatim.building
@@ -141,16 +347,148 @@ def _osm_building(
             nominatim.building.url,
             match.address,
         )
-    nearby = sources.overpass_buildings(
-        client, match.lon, match.lat, NEARBY_BUILDING_RADIUS_M
-    )
-    if nearby is None:
-        return MissingBuilding("Overpass could not be reached")
-    if not nearby:
+    if isinstance(replies.nearby, sources.NoAnswer):
+        return replies.nearby
+    if not replies.nearby.buildings:
         return MissingBuilding(
             f"OpenStreetMap has no building within {NEARBY_BUILDING_RADIUS_M} m"
         )
-    return nearest_building(nearby, match, census)
+    aim = _aimed_at(match, addressed)
+    nearest = nearest_building(replies.nearby.buildings, aim, census)
+    if (
+        addressed is not None
+        and not _has_address(nearest, census)
+        and _distance_m(nearest, aim) > SAME_BUILDING_M
+    ):
+        return MissingBuilding(
+            "OpenStreetMap has no building where USA Structures puts this address"
+        )
+    return nearest
+
+
+def _is_nearest_guess(
+    osm: sources.OsmBuilding | MissingBuilding,
+    structure: sources.Structure | None,
+    census: sources.CensusMatch | None,
+    nominatim: sources.NominatimMatch | None,
+) -> bool:
+    if isinstance(osm, MissingBuilding):
+        return structure is not None
+    matched_by_nominatim = nominatim is not None and osm is nominatim.building
+    return not matched_by_nominatim and not _has_address(osm, census)
+
+
+def addressed_structure(
+    structures: list[sources.Structure], census: sources.CensusMatch | None
+) -> sources.Structure | None:
+    return max(
+        (structure for structure in structures if _names_address(structure, census)),
+        key=lambda structure: (
+            structure.occupancy_class == sources.RESIDENTIAL,
+            not _is_too_large_for_a_house(structure),
+            _area_m2(structure),
+        ),
+        default=None,
+    )
+
+
+def _is_too_large_for_a_house(structure: sources.Structure) -> bool:
+    return (
+        structure.occupancy in sources.HOUSE_OCCUPANCIES
+        and _area_m2(structure) > LARGEST_HOUSE_M2
+    )
+
+
+def nearest_structure(
+    candidates: list[sources.Structure], spot: LonLat, within_m: float
+) -> sources.Structure | None:
+    reaches = [
+        (distance_to_ring((0.0, 0.0), to_east_north(structure.ring, spot)), structure)
+        for structure in candidates
+    ]
+    distance, nearest = min(
+        reaches, key=lambda reach: reach[0], default=(math.inf, None)
+    )
+    return nearest if distance <= within_m else None
+
+
+def _structure(
+    client: httpx.Client,
+    match: sources.AddressMatch,
+    census: sources.CensusMatch | None,
+    osm: sources.OsmBuilding | MissingBuilding,
+    addressed: sources.Structure | None,
+) -> sources.Structure | None | sources.NoAnswer:
+    if isinstance(osm, MissingBuilding):
+        if addressed is not None:
+            return addressed
+        near = sources.usa_structures(
+            client, match.lon, match.lat, NEARBY_BUILDING_RADIUS_M
+        )
+        if isinstance(near, sources.NoAnswer):
+            return near
+        return nearest_structure(
+            [s for s in near if not _has_another_number(s, census)],
+            (match.lon, match.lat),
+            NEARBY_BUILDING_RADIUS_M,
+        )
+    middle = _middle(osm.ring)
+    if addressed is not None and nearest_structure(
+        [addressed], middle, SAME_BUILDING_M
+    ):
+        return addressed
+    near = sources.usa_structures(client, *middle, NEARBY_BUILDING_RADIUS_M)
+    if isinstance(near, sources.NoAnswer):
+        return near
+    return nearest_structure(near, middle, SAME_BUILDING_M)
+
+
+def _why_no_structure(
+    reply: sources.Structure | None | sources.NoAnswer,
+) -> str:
+    if isinstance(reply, sources.NoAnswer):
+        return "USA Structures did not answer"
+    return (
+        "USA Structures has no building for this address "
+        f"within {NEARBY_BUILDING_RADIUS_M} m"
+    )
+
+
+def _aimed_at(
+    match: sources.AddressMatch, addressed: sources.Structure | None
+) -> sources.AddressMatch:
+    if addressed is None:
+        return match
+    lon, lat = _middle(addressed.ring)
+    return dataclasses.replace(match, lon=lon, lat=lat)
+
+
+def _middle(ring: list[LonLat]) -> LonLat:
+    return (
+        sum(lon for lon, _ in ring) / len(ring),
+        sum(lat for _, lat in ring) / len(ring),
+    )
+
+
+def _area_m2(structure: sources.Structure) -> float:
+    return abs(signed_area(to_east_north(structure.ring, structure.ring[0])))
+
+
+def _names_address(
+    structure: sources.Structure, census: sources.CensusMatch | None
+) -> bool:
+    if census is None or structure.address is None:
+        return False
+    number, _, street = structure.address.partition(" ")
+    return number == census.house_number and _is_named(street, census)
+
+
+def _has_another_number(
+    structure: sources.Structure, census: sources.CensusMatch | None
+) -> bool:
+    if census is None or structure.address is None:
+        return False
+    return structure.address.partition(" ")[0] != census.house_number
 
 
 def nearest_building(
@@ -168,7 +506,7 @@ def nearest_building(
 
 
 def street_side(
-    roads: list[sources.OsmRoad],
+    roads: Sequence[sources.OsmRoad | sources.CensusRoad],
     origin: LonLat,
     census: sources.CensusMatch | None,
 ) -> StreetSide | None:
@@ -181,8 +519,8 @@ def street_side(
     road, nearest = min(
         reaches,
         key=lambda reach: (
-            not _is_named(reach[0].tags.get("name", ""), census),
-            reach[0].tags.get("highway") not in STREET_KINDS,
+            not _is_named(_road_name(reach[0]), census),
+            not _is_street(reach[0]),
             math.hypot(*reach[1]),
         ),
     )
@@ -190,6 +528,18 @@ def street_side(
     if direction is None:
         return None
     return StreetSide(direction=direction, road_url=road.url)
+
+
+def _road_name(road: sources.OsmRoad | sources.CensusRoad) -> str:
+    if isinstance(road, sources.CensusRoad):
+        return road.name
+    return road.tags.get("name", "")
+
+
+def _is_street(road: sources.OsmRoad | sources.CensusRoad) -> bool:
+    if isinstance(road, sources.CensusRoad):
+        return road.is_street
+    return road.tags.get("highway") in STREET_KINDS
 
 
 def _has_address(
@@ -203,7 +553,14 @@ def _has_address(
 
 
 def _is_named(osm_street: str, census: sources.CensusMatch | None) -> bool:
-    return census is not None and census.street_name in osm_street.upper().split()
+    if census is None:
+        return False
+    named = _street_words(census.street_name)
+    return bool(named) and named <= _street_words(osm_street)
+
+
+def _street_words(street: str) -> frozenset[str]:
+    return frozenset(ORDINAL.sub(r"\1", word) for word in street.upper().split())
 
 
 def _distance_m(building: sources.OsmBuilding, match: sources.AddressMatch) -> float:

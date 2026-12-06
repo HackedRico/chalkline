@@ -1,11 +1,31 @@
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
-from conftest import FakeNetwork
+from conftest import FakeNetwork, Handler
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
+UNRECORDED = "1 Anywhere St, Sometown, MD"
+CENSUS_HOST = "geocoding.geo.census.gov"
+NOMINATIM_HOST = "nominatim.openstreetmap.org"
 NAIP_HOST = "imagery.nationalmap.gov"
 JPEG = b"\xff\xd8\xff\xe0 aerial"
+NO_CENSUS_MATCH = {"result": {"addressMatches": []}}
+TOO_LONG = {"errors": ["Address cannot exceed 100 characters"], "status": "400"}
+
+
+def answer(status: int, body: object = None) -> Handler:
+    return lambda request: httpx.Response(status, json=body, request=request)
+
+
+def unreachable(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectTimeout("timed out", request=request)
+
+
+def answer_with_a_photo(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(
+        200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
+    )
 
 
 def test_lookup_returns_the_contract_shape(client: TestClient) -> None:
@@ -57,6 +77,71 @@ def test_unmatched_address_says_what_to_check(
     assert "street number and city" in response.json()["detail"]
 
 
+def test_street_without_a_number_is_a_422_that_says_to_add_the_number(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    street = {
+        "lat": "38.9897",
+        "lon": "-76.9378",
+        "display_name": "Baltimore Avenue, Lakeland, College Park, Maryland, 20742",
+        "category": "highway",
+        "type": "primary",
+        "osm_type": "way",
+        "osm_id": 1,
+        "place_rank": 26,
+    }
+    network.override(CENSUS_HOST, answer(200, NO_CENSUS_MATCH))
+    network.override(NOMINATIM_HOST, answer(200, [street]))
+
+    response = client.post(
+        "/api/buildings", json={"address": "Baltimore Ave, College Park, MD"}
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": (
+            "The address services know Baltimore Avenue, Lakeland, College Park "
+            "but not a building at this street number. "
+            "Add the street number or check it."
+        )
+    }
+
+
+@pytest.mark.parametrize(
+    ("census", "nominatim"),
+    [
+        (unreachable, unreachable),
+        (answer(503), answer(429)),
+        (answer(200, NO_CENSUS_MATCH), answer(502)),
+        (unreachable, answer(200, [])),
+    ],
+)
+def test_lookup_outage_is_a_503_that_says_to_try_again(
+    client: TestClient, network: FakeNetwork, census: Handler, nominatim: Handler
+) -> None:
+    network.override(CENSUS_HOST, census)
+    network.override(NOMINATIM_HOST, nominatim)
+
+    response = client.post("/api/buildings", json={"address": UNRECORDED})
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "The address lookup services did not answer. Try again in a minute."
+    }
+
+
+def test_address_a_source_refuses_is_a_miss_not_an_outage(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(CENSUS_HOST, answer(400, TOO_LONG))
+    network.override(NOMINATIM_HOST, answer(200, []))
+
+    response = client.post("/api/buildings", json={"address": UNRECORDED})
+
+    assert response.status_code == 422
+    assert "street number and city" in response.json()["detail"]
+
+
 def test_blank_address_is_rejected(client: TestClient) -> None:
     assert client.post("/api/buildings", json={"address": "  "}).status_code == 422
 
@@ -71,12 +156,7 @@ def test_unknown_building_is_404(client: TestClient) -> None:
 def test_aerial_photo_is_served_as_a_jpeg_browsers_may_keep(
     client: TestClient, network: FakeNetwork
 ) -> None:
-    network.override(
-        NAIP_HOST,
-        lambda request: httpx.Response(
-            200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
-        ),
-    )
+    network.override(NAIP_HOST, answer_with_a_photo)
     building = client.post("/api/buildings", json={"address": HOUSE}).json()
 
     response = client.get(building["aerial_url"])
@@ -88,11 +168,40 @@ def test_aerial_photo_is_served_as_a_jpeg_browsers_may_keep(
     assert "immutable" in response.headers["cache-control"]
 
 
-def test_building_without_a_photo_has_no_aerial(client: TestClient) -> None:
+def test_imagery_outage_is_a_503_and_the_next_request_tries_again(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, answer(504))
     building = client.post("/api/buildings", json={"address": HOUSE}).json()
 
-    response = client.get(f"/api/buildings/{building['id']}/aerial.jpg")
+    during_outage = client.get(building["aerial_url"])
+    network.override(NAIP_HOST, answer_with_a_photo)
+    afterward = client.get(building["aerial_url"])
 
-    assert building["aerial_url"] is None
+    assert during_outage.status_code == 503
+    assert during_outage.json() == {
+        "detail": "The aerial photo service did not answer. Try again in a minute."
+    }
+    assert "cache-control" not in during_outage.headers
+    assert afterward.status_code == 200
+    assert afterward.content == JPEG
+
+
+def test_photo_of_a_building_that_may_still_change_is_not_kept(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, answer_with_a_photo)
+    network.override("opendata.maryland.gov", unreachable)
+    building = client.post("/api/buildings", json={"address": HOUSE}).json()
+
+    response = client.get(building["aerial_url"])
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+
+
+def test_unknown_building_has_no_aerial_photo(client: TestClient) -> None:
+    response = client.get("/api/buildings/b_nope00/aerial.jpg")
+
     assert response.status_code == 404
-    assert response.json() == {"detail": "This building has no aerial photo."}
+    assert response.json() == {"detail": "Building not found."}
