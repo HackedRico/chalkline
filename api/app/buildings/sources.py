@@ -12,13 +12,14 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from app.buildings.geometry import LonLat
 from app.shared.media import JPEG
-from app.shared.recorded_http import ReplayTransport
+from app.shared.recorded_http import RecordingTransport, ReplayTransport
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "Chalkline/0.1 (hackathon prototype, building lookup)"
 DEFAULT_TIMEOUT_S = 15.0
 REPLAY_DIR_VARIABLE = "BUILDINGS_REPLAY_DIR"
+RECORD_DIR_VARIABLE = "BUILDINGS_RECORD_DIR"
 BUSY_STATUSES = frozenset({408, 429})
 
 CENSUS_URL = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
@@ -210,14 +211,16 @@ class Throttle:
 nominatim_throttle = Throttle(NOMINATIM_INTERVAL_S)
 
 
-def recorded_transport() -> httpx.BaseTransport | None:
-    directory = os.environ.get(REPLAY_DIR_VARIABLE)
-    return ReplayTransport(Path(directory)) if directory else None
+def transport_from_environment() -> httpx.BaseTransport | None:
+    if record_directory := os.environ.get(RECORD_DIR_VARIABLE):
+        return RecordingTransport(Path(record_directory))
+    replay_directory = os.environ.get(REPLAY_DIR_VARIABLE)
+    return ReplayTransport(Path(replay_directory)) if replay_directory else None
 
 
 def open_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
     return httpx.Client(
-        transport=transport or recorded_transport(),
+        transport=transport or transport_from_environment(),
         headers={"User-Agent": USER_AGENT},
         timeout=DEFAULT_TIMEOUT_S,
         follow_redirects=True,
