@@ -105,7 +105,7 @@ def test_overpass_runtime_remark_counts_as_a_failure(network: FakeNetwork) -> No
     )
 
     with sources.open_client() as client:
-        reply = sources.overpass_buildings(client, -76.93, 38.98, 60)
+        reply = sources.overpass_nearby(client, -76.93, 38.98, 60, 250)
 
     assert isinstance(reply, sources.NoAnswer)
     assert network.hosts() == ["overpass-api.de", "overpass.kumi.systems"]
@@ -152,6 +152,54 @@ def test_overpass_roads_reads_each_highway_as_a_line(network: FakeNetwork) -> No
     ]
     query = parse_qs(network.requests[-1].content.decode())["data"][0]
     assert 'way(around:120,38.98,-76.93)["highway"]' in query
+
+
+def test_overpass_nearby_sorts_one_reply_into_buildings_and_roads(
+    network: FakeNetwork,
+) -> None:
+    corners = [(-76.93, 38.98), (-76.9299, 38.98), (-76.9299, 38.9801), (-76.93, 38.98)]
+    house = {
+        "type": "way",
+        "id": 5,
+        "tags": {"building": "house"},
+        "geometry": [{"lon": lon, "lat": lat} for lon, lat in corners],
+    }
+    street = {
+        "type": "way",
+        "id": 7,
+        "tags": {"highway": "residential"},
+        "geometry": [{"lat": 38.98, "lon": -76.93}, {"lat": 38.981, "lon": -76.93}],
+    }
+    network.override(
+        OVERPASS_HOST,
+        lambda request: httpx.Response(
+            200, json={"elements": [street, house]}, request=request
+        ),
+    )
+
+    with sources.open_client() as client:
+        nearby = sources.overpass_nearby(client, -76.93, 38.98, 60, 250)
+
+    assert nearby == sources.OsmNearby(
+        buildings=[
+            sources.OsmBuilding(
+                url="https://www.openstreetmap.org/way/5",
+                ring=corners,
+                tags={"building": "house"},
+            )
+        ],
+        roads=[
+            sources.OsmRoad(
+                url="https://www.openstreetmap.org/way/7",
+                line=[(-76.93, 38.98), (-76.93, 38.981)],
+                tags={"highway": "residential"},
+            )
+        ],
+    )
+    query = parse_qs(network.requests[-1].content.decode())["data"][0]
+    assert 'way(around:60,38.98,-76.93)["building"]' in query
+    assert 'way(around:250,38.98,-76.93)["highway"]' in query
+    assert network.hosts() == [OVERPASS_HOST]
 
 
 def test_naip_aerial_asks_for_the_square_and_returns_the_jpeg(

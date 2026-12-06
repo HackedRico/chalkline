@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import threading
 
 import httpx
 import pytest
@@ -41,14 +42,6 @@ PRINCETON = sources.CensusMatch(
 )
 
 
-def recorded_buildings_body() -> str:
-    records = (
-        json.loads(path.read_text())
-        for path in RECORDED.glob(f"{MAIN_OVERPASS}-*.json")
-    )
-    return next(record["body"] for record in records if "building" in record["request"])
-
-
 def respond(status: int, body: str = "") -> Handler:
     return lambda request: httpx.Response(status, text=body, request=request)
 
@@ -59,6 +52,12 @@ def unreachable(request: httpx.Request) -> httpx.Response:
 
 def recorded(request: httpx.Request) -> httpx.Response:
     return ReplayTransport(RECORDED).handle_request(request)
+
+
+def recorded_from_the_main_overpass(request: httpx.Request) -> httpx.Response:
+    return recorded(
+        httpx.Request("POST", sources.OVERPASS_URLS[0], content=request.content)
+    )
 
 
 def structure(
@@ -119,12 +118,13 @@ def photo(request: httpx.Request) -> httpx.Response:
     )
 
 
-def building_queries(network: FakeNetwork, host: str) -> list[httpx.Request]:
-    return [
-        request
-        for request in network.requests
-        if request.url.host == host and b"building" in request.content
-    ]
+def way(way_id: int, tags: dict[str, str], line: list[tuple[float, float]]) -> dict:
+    return {
+        "type": "way",
+        "id": way_id,
+        "tags": tags,
+        "geometry": [{"lon": lon, "lat": lat} for lon, lat in line],
+    }
 
 
 def road(
@@ -250,12 +250,75 @@ def test_overpass_mirror_answers_when_the_main_instance_is_busy(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(MAIN_OVERPASS, respond(502, "server at capacity"))
-    network.override(MIRROR_OVERPASS, respond(200, recorded_buildings_body()))
+    network.override(MIRROR_OVERPASS, recorded_from_the_main_overpass)
 
     building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
-    assert len(building_queries(network, MIRROR_OVERPASS)) == 1
     assert building.sources[1]["url"] == "https://www.openstreetmap.org/way/613050344"
+    assert building.street_direction is not None
+
+
+def test_one_overpass_request_gives_both_the_outline_and_the_street(
+    session: Session, network: FakeNetwork
+) -> None:
+    building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+
+    assert network.hosts().count(MAIN_OVERPASS) == 1
+    assert used_for(building, "OpenStreetMap") == ["footprint, height and roof shape"]
+    assert used_for(building, "OpenStreetMap roads") == ["which side faces the street"]
+
+
+def test_slow_overpass_does_not_hold_up_the_other_sources(
+    session: Session, network: FakeNetwork
+) -> None:
+    others_asked = {
+        host: threading.Event()
+        for host in (NOMINATIM_HOST, USA_STRUCTURES_HOST, MARYLAND_HOST)
+    }
+    asked_while_overpass_worked: list[bool] = []
+
+    def note_and_replay(request: httpx.Request) -> httpx.Response:
+        others_asked[request.url.host].set()
+        return recorded(request)
+
+    def slow_overpass(request: httpx.Request) -> httpx.Response:
+        asked_while_overpass_worked.extend(
+            asked.wait(timeout=5) for asked in others_asked.values()
+        )
+        return recorded(request)
+
+    for host in others_asked:
+        network.override(host, note_and_replay)
+    network.override(MAIN_OVERPASS, slow_overpass)
+
+    service.find_or_create(session, HOUSE)
+
+    assert asked_while_overpass_worked == [True, True, True]
+
+
+def test_building_far_from_the_address_point_faces_the_street_beside_it(
+    session: Session, network: FakeNetwork
+) -> None:
+    census_point = (-76.930669226443, 38.979307301809)
+    far_house = structure("7403 DARTMOUTH AVENUE", 400, 0, origin=census_point)
+    street_east_of_it = way(
+        7,
+        {"highway": "residential", "name": "Dartmouth Avenue"},
+        [to_lon_lat(end, census_point) for end in [(435, -50), (435, 60)]],
+    )
+
+    def street_is_mapped_only_near_the_house(request: httpx.Request) -> httpx.Response:
+        near_the_house = b"around%3A120%2C" in request.content
+        found = [street_east_of_it] if near_the_house else []
+        return respond(200, json.dumps({"elements": found}))(request)
+
+    network.override(NOMINATIM_HOST, respond(200, "[]"))
+    network.override(USA_STRUCTURES_HOST, respond(200, structures_body(far_house)))
+    network.override(MAIN_OVERPASS, street_is_mapped_only_near_the_house)
+
+    building = service.find_or_create(session, HOUSE)
+
+    assert building.street_direction == pytest.approx([1, 0], abs=0.01)
 
 
 def test_unreachable_overpass_falls_back_to_a_named_rectangle(

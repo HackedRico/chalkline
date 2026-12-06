@@ -1,6 +1,0 @@
-{
- "request": "POST https://overpass.kumi.systems/api/interpreter data=%5Bout%3Ajson%5D%5Btimeout%3A25%5D%3Bway%28around%3A60%2C38.981525518322%2C-76.93466262503%29%5B%22building%22%5D%3Bout+tags+geom%3B",
- "status": 200,
- "content_type": "text/html; charset=utf-8",
- "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\"\n    \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"en\" lang=\"en\">\n<head>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" lang=\"en\"/>\n  <title>OSM3S Response</title>\n</head>\n<body>\n\n<p>The data included in this document is from www.openstreetmap.org. The data is made available under ODbL.</p>\n<p><strong style=\"color:#FF0000\">Error</strong>: runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7 </p>\n\n</body>\n</html>\n"
-}

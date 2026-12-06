@@ -31,7 +31,7 @@ OVERPASS_URLS = (
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 )
-OVERPASS_TIMEOUT_S = 40.0
+OVERPASS_TIMEOUT_S = 12.0
 OVERPASS_ROADS_TIMEOUT_S = 10.0
 MIN_CLOSED_WAY_NODES = 4
 MIN_LINE_NODES = 2
@@ -106,6 +106,12 @@ class OsmRoad:
     url: str
     line: list[LonLat]
     tags: dict[str, str]
+
+
+@dataclass(frozen=True)
+class OsmNearby:
+    buildings: list[OsmBuilding]
+    roads: list[OsmRoad]
 
 
 @dataclass(frozen=True)
@@ -312,22 +318,32 @@ def nominatim_search(
     )
 
 
-def overpass_buildings(
-    client: httpx.Client, lon: float, lat: float, radius_m: int
-) -> list[OsmBuilding] | NoAnswer:
+def overpass_nearby(
+    client: httpx.Client,
+    lon: float,
+    lat: float,
+    building_radius_m: int,
+    road_radius_m: int,
+) -> OsmNearby | NoAnswer:
     query = (
-        "[out:json][timeout:25];"
-        f'way(around:{radius_m},{lat},{lon})["building"];'
+        "[out:json][timeout:10];"
+        "("
+        f'way(around:{building_radius_m},{lat},{lon})["building"];'
+        f'way(around:{road_radius_m},{lat},{lon})["highway"][!"building"];'
+        ");"
         "out tags geom;"
     )
     ways = _overpass_ways(client, query, OVERPASS_TIMEOUT_S)
     if isinstance(ways, NoAnswer):
         return ways
-    return [
-        OsmBuilding(url=_way_url(way), ring=_lon_lats(way), tags=way.tags)
-        for way in ways
-        if len(way.geometry) >= MIN_CLOSED_WAY_NODES
-    ]
+    return OsmNearby(
+        buildings=[
+            OsmBuilding(url=_way_url(way), ring=_lon_lats(way), tags=way.tags)
+            for way in ways
+            if "building" in way.tags and len(way.geometry) >= MIN_CLOSED_WAY_NODES
+        ],
+        roads=_roads([way for way in ways if "building" not in way.tags]),
+    )
 
 
 def overpass_roads(
@@ -339,13 +355,7 @@ def overpass_roads(
         "out tags geom;"
     )
     ways = _overpass_ways(client, query, OVERPASS_ROADS_TIMEOUT_S)
-    if isinstance(ways, NoAnswer):
-        return ways
-    return [
-        OsmRoad(url=_way_url(way), line=_lon_lats(way), tags=way.tags)
-        for way in ways
-        if len(way.geometry) >= MIN_LINE_NODES
-    ]
+    return ways if isinstance(ways, NoAnswer) else _roads(ways)
 
 
 def naip_aerial(
@@ -476,6 +486,14 @@ def _overpass_ways(
             continue
         return [element for element in response.elements if element.type == "way"]
     return NoAnswer("Overpass")
+
+
+def _roads(ways: list[_OverpassElement]) -> list[OsmRoad]:
+    return [
+        OsmRoad(url=_way_url(way), line=_lon_lats(way), tags=way.tags)
+        for way in ways
+        if len(way.geometry) >= MIN_LINE_NODES
+    ]
 
 
 def _way_url(way: _OverpassElement) -> str:
