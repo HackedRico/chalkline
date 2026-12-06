@@ -15,6 +15,12 @@ const LOOKUP_STEPS = [
 
 const SAMPLE = { address: '7403 Dartmouth Ave, College Park, MD', title: 'Trim and porch repair' }
 
+function whatIsMissing(address: string, title: string): string | null {
+  if (address.trim() === '') return 'Type the address of the job.'
+  if (title.trim() === '') return 'Say what the job is, such as trim repair.'
+  return null
+}
+
 export function StartPage() {
   const navigate = useNavigate()
   const [address, setAddress] = useState('')
@@ -27,6 +33,11 @@ export function StartPage() {
 
   async function start(event: FormEvent) {
     event.preventDefault()
+    const missing = whatIsMissing(address, title)
+    if (missing !== null) {
+      setFailure(missing)
+      return
+    }
     setFinding(true)
     setFailure(null)
     try {

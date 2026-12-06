@@ -66,6 +66,32 @@ test('an address no source can match shows what to check', async () => {
   expect(screen.getByRole('button', { name: 'Build the model' })).toBeDefined()
 })
 
+test('an address that is only spaces is not looked up, and the form says what is missing', async () => {
+  const fetchMock = vi.fn()
+  vi.stubGlobal('fetch', fetchMock)
+  openStartPage()
+
+  await userEvent.type(screen.getByLabelText('Address of the job'), '   ')
+  await userEvent.type(screen.getByLabelText('What is the job?'), 'Trim repair')
+  await userEvent.click(screen.getByRole('button', { name: 'Build the model' }))
+
+  expect(screen.getByRole('alert').textContent).toBe('Type the address of the job.')
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+test('a job title that is only spaces is not sent, and the form says what is missing', async () => {
+  const fetchMock = vi.fn()
+  vi.stubGlobal('fetch', fetchMock)
+  openStartPage()
+
+  await userEvent.type(screen.getByLabelText('Address of the job'), '7400 Baltimore Ave')
+  await userEvent.type(screen.getByLabelText('What is the job?'), '   ')
+  await userEvent.click(screen.getByRole('button', { name: 'Build the model' }))
+
+  expect(screen.getByRole('alert').textContent).toBe('Say what the job is, such as trim repair.')
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
 test('lists the jobs this browser opened before', () => {
   window.localStorage.setItem(
     'dryfit.recentJobs',

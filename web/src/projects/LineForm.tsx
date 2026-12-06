@@ -19,6 +19,7 @@ type Props = {
 export function LineForm({ values, outside, submitLabel, onChange, onSubmit, onCancel }: Props) {
   const { title, reason, status, price } = values
   const place = outside ? values.place : null
+  const [titleProblem, setTitleProblem] = useState<string | null>(null)
   const [priceProblem, setPriceProblem] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -29,6 +30,10 @@ export function LineForm({ values, outside, submitLabel, onChange, onSubmit, onC
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (title.trim() === '') {
+      setTitleProblem('Say what the work is, such as "Replace the corner trim".')
+      return
+    }
     const cents = pricedCents()
     if (cents === 'invalid') {
       setPriceProblem('Type the price as a number, such as 450 or 1,400.')
@@ -45,11 +50,16 @@ export function LineForm({ values, outside, submitLabel, onChange, onSubmit, onC
         <span>What is the work?</span>
         <input
           value={title}
-          onChange={(event) => onChange({ ...values, title: event.target.value })}
+          onChange={(event) => {
+            onChange({ ...values, title: event.target.value })
+            setTitleProblem(null)
+          }}
           placeholder="Replace the corner trim, front left"
           required
           autoFocus
+          aria-invalid={titleProblem !== null}
         />
+        {titleProblem && <span role="alert">{titleProblem}</span>}
       </label>
       {outside && (
         <label className="field">

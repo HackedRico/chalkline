@@ -516,6 +516,61 @@ test('a place chosen outside is dropped when the contractor walks into a room be
   expect(sentBody(fetchMock, 1)).toMatchObject({ space: 'r_1', place: null })
 })
 
+test('a question that is only spaces is not sent, and the form says what to type', async () => {
+  const fetchMock = apiResponds(customerView())
+  openProject('/p/p_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+
+  await userEvent.type(screen.getByLabelText('Ask about this line'), '   ')
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+  expect(screen.getByRole('alert').textContent).toBe('Type your question, then send it.')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+test('a line whose title is only spaces is not added, and the form says what is missing', async () => {
+  const fetchMock = apiResponds(sampleProject({ lines: [], included_total_cents: 0 }))
+  openProject('/p/p_1?key=k_1')
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
+
+  await userEvent.type(screen.getByLabelText('What is the work?'), '   ')
+  await userEvent.click(screen.getByRole('button', { name: 'Add, then pin it' }))
+
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Say what the work is, such as "Replace the corner trim".',
+  )
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+test('a room whose name is only spaces is not added, and the form says what is missing', async () => {
+  const fetchMock = apiResponds(sampleProject())
+  openProject('/p/p_1?key=k_1')
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a room' }))
+
+  await userEvent.clear(screen.getByLabelText('Room name'))
+  await userEvent.type(screen.getByLabelText('Room name'), '   ')
+  await userEvent.click(screen.getByRole('button', { name: 'Add the room' }))
+
+  expect(screen.getByRole('alert').textContent).toBe('Give the room a name, such as Garage.')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+test('a save the API turns down for its fields shows a sentence, not the request', async () => {
+  const fetchMock = apiResponds(customerView())
+  apiRefuses(fetchMock, 422, [
+    { type: 'string_too_long', loc: ['body', 'text'], msg: 'String should have at most 2000 characters' },
+  ])
+  openProject('/p/p_1')
+  await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
+
+  await userEvent.type(screen.getByLabelText('Ask about this line'), 'Is paint included?')
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+  const banner = await screen.findByRole('alert')
+  expect(banner.textContent).toContain('Check text: String should have at most 2000 characters.')
+  expect(banner.textContent).not.toContain('/api/projects')
+})
+
 test('closing Add a room puts focus back on the button that opened it', async () => {
   apiResponds(sampleProject())
   openProject('/p/p_1?key=k_1')
