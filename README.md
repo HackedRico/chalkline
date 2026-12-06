@@ -71,6 +71,8 @@ scripts/dev
 
 The web app is at http://localhost:5173 and the API docs are at http://localhost:8000/docs. On the start page, "Fill in a sample address" gives you a house that is known to work.
 
+With the app running, `scripts/demo` creates a sample job with a full scope, a furnished kitchen and an answered question, and prints the contractor's link and the customer's link.
+
 `docker compose up --build` runs the same app against Postgres. That path has not been run since the first scaffold.
 
 ## Check it
