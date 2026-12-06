@@ -1,5 +1,6 @@
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
+from fastapi import status
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 Address = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -37,6 +38,11 @@ class NearRead(BaseModel):
 class AddressNotFoundRead(BaseModel):
     detail: str
     near: NearRead | None
+
+
+LOOKUP_RESPONSES: dict[int | str, dict[str, Any]] = {
+    status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": AddressNotFoundRead}
+}
 
 
 class SourceRead(BaseModel):

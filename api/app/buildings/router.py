@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.buildings import service
 from app.buildings.models import Building
 from app.buildings.schemas import (
+    LOOKUP_RESPONSES,
     AddressNotFoundRead,
     BuildingLookup,
     BuildingRead,
@@ -21,9 +22,6 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 AERIAL_CACHE = "public, max-age=31536000, immutable"
 AERIAL_MAY_CHANGE = "no-cache"
-NOT_FOUND_RESPONSES = {
-    status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": AddressNotFoundRead}
-}
 
 
 def address_not_found(_: Request, error: Exception) -> JSONResponse:
@@ -34,15 +32,18 @@ def address_not_found(_: Request, error: Exception) -> JSONResponse:
     return JSONResponse(body.model_dump(), status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
-@router.post("", response_model=BuildingRead, responses=NOT_FOUND_RESPONSES)
+def sources_unavailable(_: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, service.SourcesUnavailable):
+        raise TypeError(f"Expected SourcesUnavailable, got {type(error).__name__}.")
+    return JSONResponse({"detail": str(error)}, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+@router.post("", response_model=BuildingRead, responses=LOOKUP_RESPONSES)
 def find_or_create_building(payload: BuildingLookup, session: SessionDep) -> Building:
     picked = (
         None if payload.picked is None else (payload.picked.lon, payload.picked.lat)
     )
-    try:
-        return service.find_or_create(session, payload.address, picked)
-    except service.SourcesUnavailable as error:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
+    return service.find_or_create(session, payload.address, picked)
 
 
 @router.get("/{building_id}", response_model=BuildingRead)
@@ -55,10 +56,7 @@ def get_building(building_id: str, session: SessionDep) -> Building:
 
 @router.get("/{building_id}/aerial.jpg", response_class=Response)
 def get_aerial(building_id: str, session: SessionDep) -> Response:
-    try:
-        jpeg = service.aerial_jpeg(session, building_id)
-    except service.SourcesUnavailable as error:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
+    jpeg = service.aerial_jpeg(session, building_id)
     building = service.get(session, building_id)
     if jpeg is None or building is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Building not found.")

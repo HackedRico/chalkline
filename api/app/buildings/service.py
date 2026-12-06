@@ -22,7 +22,12 @@ from app.buildings.geometry import (
     unit_xz,
 )
 from app.buildings.models import Building, BuildingAerial
-from app.buildings.schemas import Address, BuildingRead, PickedPoint
+from app.buildings.schemas import (
+    LOOKUP_RESPONSES,
+    Address,
+    BuildingRead,
+    PickedPoint,
+)
 from app.buildings.survey import (
     CENSUS,
     CENSUS_ROADS,
@@ -39,6 +44,7 @@ from app.buildings.survey import (
 )
 
 __all__ = [
+    "LOOKUP_RESPONSES",
     "Address",
     "AddressNotFound",
     "Building",

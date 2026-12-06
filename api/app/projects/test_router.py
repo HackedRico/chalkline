@@ -244,7 +244,7 @@ def test_a_floor_without_a_spot_or_a_spot_without_a_floor_is_422(
     response = add_room(editor, project["id"], **place)
 
     assert response.status_code == 422
-    assert "`level` and `center` together" in str(response.json()["detail"])
+    assert "`level` and `center` together" in response.json()["detail"]
 
 
 @pytest.mark.parametrize("level", [-2, 2])
@@ -480,7 +480,7 @@ def test_a_place_in_a_room_is_422_and_names_the_fix(
     patched = editor.patch(f"{lines}/{line_id}", json={"place": "roof"})
 
     assert (created.status_code, patched.status_code) == (422, 422)
-    assert '`space` to "exterior"' in str(created.json()["detail"])
+    assert '`space` to "exterior"' in created.json()["detail"]
     assert '`space` to "exterior"' in patched.json()["detail"]
 
 
@@ -494,6 +494,18 @@ def test_patch_with_explicit_null_title_is_422(
     )
 
     assert response.status_code == 422
+    assert response.json() == {
+        "detail": "`title` cannot be null, leave it out instead."
+    }
+
+
+def test_a_missing_field_is_422_and_names_the_field(
+    editor: TestClient, project: Json
+) -> None:
+    response = editor.post(f"/api/projects/{project['id']}/lines", json={})
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "`title`: Field required."}
 
 
 @pytest.mark.parametrize(

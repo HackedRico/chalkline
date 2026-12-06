@@ -13,7 +13,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
-from app.buildings.service import SourcesUnavailable
+from app.buildings.service import LOOKUP_RESPONSES
 from app.projects import service
 from app.projects.models import Project
 from app.projects.schemas import (
@@ -74,8 +74,6 @@ def http_errors() -> Iterator[None]:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
         ) from error
-    except SourcesUnavailable as error:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
 
 
 def require_edit_key(
@@ -118,7 +116,7 @@ def shown_to(edit_key: str | None, project: Project) -> ProjectRead:
     )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED, responses=LOOKUP_RESPONSES)
 def create_project(payload: ProjectCreate, session: SessionDep) -> ProjectCreated:
     edit_key = service.new_edit_key()
     with http_errors():

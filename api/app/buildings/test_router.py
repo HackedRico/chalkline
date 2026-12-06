@@ -244,10 +244,10 @@ def test_picked_point_outside_the_united_states_is_refused(
     )
 
     assert response.status_code == 422
-    [problem] = response.json()["detail"]
-    assert problem["loc"] == ["body", "picked"]
-    assert problem["msg"] == (
-        "Value error, Pick a point in the United States, with `lon` from -180 "
-        "to -64 and `lat` from 17 to 72."
-    )
+    assert response.json() == {
+        "detail": (
+            "Pick a point in the United States, with `lon` from -180 "
+            "to -64 and `lat` from 17 to 72."
+        )
+    }
     assert network.requests == []
