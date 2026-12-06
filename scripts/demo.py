@@ -61,9 +61,11 @@ EXTERIOR_LINES = [
 KITCHEN = {
     "name": "Kitchen",
     "kind": "kitchen",
-    "width_m": 3.66,
-    "depth_m": 3.66,
-    "height_m": 2.44,
+    "width_m": 3.6576,
+    "depth_m": 3.6576,
+    "height_m": 2.4384,
+    "level": 0,
+    "center": [3.792, -3.633],
 }
 
 KITCHEN_LINES = [
@@ -72,20 +74,20 @@ KITCHEN_LINES = [
         "reason": "Both runs, with a cutout for the sink you have now.",
         "status": "included",
         "price_cents": 240000,
-        "anchor": {"position": [0.42, 0.91, -1.5], "normal": [0, 1, 0]},
+        "anchor": {"position": [0.577, 0.91, -1.698], "normal": [0, 1, 0]},
     },
     {
         "title": "Patch the water stained drywall",
-        "reason": "The stain is beside the window. The leak is already fixed.",
+        "reason": "The stain is above the fridge. The leak is already fixed.",
         "status": "included",
         "price_cents": 60000,
-        "anchor": {"position": [-1.83, 1.6, -1.1], "normal": [1, 0, 0]},
+        "anchor": {"position": [-0.887, 1.966, -1.829], "normal": [0, 0, 1]},
     },
     {
         "title": "New cabinet doors",
         "reason": "Not asked for. Say so if you want them added.",
         "status": "excluded",
-        "anchor": {"position": [-0.9, 1.75, -1.47], "normal": [0, 0, 1]},
+        "anchor": {"position": [-0.239, 0.419, -1.229], "normal": [0, 0, 1]},
     },
 ]
 
@@ -93,8 +95,8 @@ CUSTOMER_QUESTION = "Does this include priming the new wood?"
 CONTRACTOR_ANSWER = "Yes. One coat of primer, then two of paint."
 
 
-def seed(api: httpx.Client, address: str) -> tuple[str, str]:
-    project = _sent(api.post("/api/projects", json={"address": address, **JOB}))
+def seed(api: httpx.Client) -> tuple[str, str]:
+    project = _sent(api.post("/api/projects", json={"address": SAMPLE_ADDRESS, **JOB}))
     project_id, edit_key = project["id"], project["edit_key"]
     as_contractor = {EDIT_KEY_HEADER: edit_key}
     lines = f"/api/projects/{project_id}/lines"
@@ -131,16 +133,15 @@ def _sent(response: httpx.Response) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Create a sample job with a full scope and print its two links."
+        description="Create the sample job with a full scope and print its two links."
     )
-    parser.add_argument("--address", default=SAMPLE_ADDRESS)
     parser.add_argument("--api-url", default=DEFAULT_API_URL)
     parser.add_argument("--web-url", default=DEFAULT_WEB_URL)
     args = parser.parse_args()
 
     try:
         with httpx.Client(base_url=args.api_url, timeout=LOOKUP_TIMEOUT_SECONDS) as api:
-            project_id, edit_key = seed(api, args.address)
+            project_id, edit_key = seed(api)
     except httpx.ConnectError as unreachable:
         raise SystemExit(
             f"No API at {args.api_url}. Start it with `scripts/dev`, then run this again."
