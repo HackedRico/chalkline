@@ -14,6 +14,10 @@ export type Fog = { near: number; far: number }
 
 export type Fence = { min: Vec3; max: Vec3 }
 
+export type PinReach = { fitShare: number; leastM: number }
+
+export type SpaceCamera = { nearestM: number; maxPolarAngle: number; fenceM: number; pinReach: PinReach }
+
 export const VIEW_NAMES: readonly ViewName[] = ['front', 'back', 'left', 'right', 'top']
 
 export const FIELD_OF_VIEW = 32
@@ -30,18 +34,17 @@ const SMALLEST_CLEAR_SHARE = 0.3
 const WHOLE_VIEW: ClearShare = { width: 1, height: 1 }
 const MIN_PIN_ELEVATION = 22 * DEGREE
 const MAX_PIN_ELEVATION = 42 * DEGREE
-const MIN_EXTERIOR_PIN_DISTANCE_M = 18
-const EXTERIOR_PIN_FIT_SHARE = 0.85
-const ROOM_PIN_FIT_SHARE = 0.75
 const PIN_AIM_PULL = 0.4
 const FURTHEST_FIT_SHARE = 2.4
-const EXTERIOR_FENCE_M = 12
-const ROOM_FENCE_M = 2
 const FOG_NEAR_M = 70
 const FOG_FAR_M = 190
 const FOG_NEAR_RADII = 6
 const FOG_FAR_RADII = 14
 const SKY_FAR_M = 3000
+
+export const ROOM_CAMERA: SpaceCamera = { nearestM: 0.8, maxPolarAngle: 84 * DEGREE, fenceM: 2, pinReach: { fitShare: 0.75, leastM: 0 } }
+
+export const EXTERIOR_CAMERA: SpaceCamera = { nearestM: 3, maxPolarAngle: 86 * DEGREE, fenceM: 12, pinReach: { fitShare: 0.85, leastM: 18 } }
 
 const TURN_FROM_FRONT: Record<ViewName, number> = {
   front: 0,
@@ -75,8 +78,7 @@ export function furthestDistance(bounds: SceneBounds, fovDegrees: number, aspect
   return fitDistance(bounds, fovDegrees, aspect) * FURTHEST_FIT_SHARE
 }
 
-export function targetFence(bounds: SceneBounds, isRoom: boolean): Fence {
-  const margin = isRoom ? ROOM_FENCE_M : EXTERIOR_FENCE_M
+export function targetFence(bounds: SceneBounds, margin: number): Fence {
   const [halfX, halfZ] = [bounds.size[0] / 2 + margin, bounds.size[2] / 2 + margin]
   return {
     min: [bounds.center[0] - halfX, 0, bounds.center[2] - halfZ],
@@ -90,7 +92,7 @@ export function fogRange(bounds: SceneBounds): Fog {
 }
 
 export function groundHalfSide(bounds: SceneBounds, fovDegrees: number, aspect: number): number {
-  const fence = targetFence(bounds, false)
+  const fence = targetFence(bounds, EXTERIOR_CAMERA.fenceM)
   const furthestTarget = Math.max(...[fence.min[0], fence.max[0], fence.min[2], fence.max[2]].map(Math.abs))
   const cornerTangent = Math.tan((fovDegrees * DEGREE) / 2) * Math.hypot(1, aspect)
   const fadedOutAlongCorner = fogRange(bounds).far * Math.hypot(1, cornerTangent)
@@ -182,14 +184,13 @@ export function poseFacingPin(input: {
 export function poseForPin(input: {
   pin: { position: Vec3; normal: Vec3 }
   bounds: SceneBounds
-  isRoom: boolean
+  reach: PinReach
   fovDegrees: number
   aspect: number
   fallbackHeading: Point2
 }): CameraPose {
-  const { pin, bounds, isRoom, fovDegrees, aspect, fallbackHeading } = input
-  const fit = fitDistance(bounds, fovDegrees, aspect)
-  const distance = isRoom ? fit * ROOM_PIN_FIT_SHARE : Math.max(MIN_EXTERIOR_PIN_DISTANCE_M, fit * EXTERIOR_PIN_FIT_SHARE)
+  const { pin, bounds, reach, fovDegrees, aspect, fallbackHeading } = input
+  const distance = Math.max(reach.leastM, fitDistance(bounds, fovDegrees, aspect) * reach.fitShare)
   const aim: Vec3 = [
     pin.position[0] + (bounds.center[0] - pin.position[0]) * PIN_AIM_PULL,
     pin.position[1] + (bounds.center[1] - pin.position[1]) * PIN_AIM_PULL,
