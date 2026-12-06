@@ -1,9 +1,9 @@
-import type { Building, Place } from '../buildings/index.ts'
-import type { LineStatus } from './schemas.ts'
+import { z } from 'zod'
+import type { Building } from '../buildings/index.ts'
+import sampleJob from './sampleJob.json'
+import { lineSchema, type ScopeLine } from './schemas.ts'
 
-export type SampleJobLine = { id: string; title: string; reason: string; status: LineStatus; priceCents: number | null; place: Place }
-
-export const SAMPLE_JOB_TITLE = 'Trim, siding and door repair'
+export const SAMPLE_JOB_TITLE = sampleJob.title
 
 export const SAMPLE_BUILDING: Building = {
   id: 'b_sample',
@@ -59,53 +59,4 @@ export const SAMPLE_BUILDING: Building = {
   ],
 }
 
-export const SAMPLE_JOB_LINES: readonly SampleJobLine[] = [
-  {
-    id: 's_1',
-    title: 'Replace the rotted corner board',
-    reason: 'The bottom two feet are soft and the paint is peeling.',
-    status: 'included',
-    priceCents: 45000,
-    place: 'front_left_corner',
-  },
-  {
-    id: 's_2',
-    title: 'Patch the siding on the front wall',
-    reason: 'A short splice fixes the hole. The rest of the wall is sound.',
-    status: 'included',
-    priceCents: 30000,
-    place: 'front_wall',
-  },
-  {
-    id: 's_3',
-    title: 'Repaint the front door',
-    reason: 'Two coats, in the same red.',
-    status: 'included',
-    priceCents: 18000,
-    place: 'front_door',
-  },
-  {
-    id: 's_4',
-    title: 'Repaint the whole right wall',
-    reason: 'It was in the first quote. Taken out to lower the price.',
-    status: 'excluded',
-    priceCents: null,
-    place: 'right_wall',
-  },
-  {
-    id: 's_5',
-    title: 'Lifted shingles on the roof',
-    reason: 'A roofer should look at these. This job does not touch the roof.',
-    status: 'excluded',
-    priceCents: null,
-    place: 'roof',
-  },
-  {
-    id: 's_6',
-    title: 'Corner board on the front right corner',
-    reason: 'Replaced last spring. Nothing is owed for it.',
-    status: 'done',
-    priceCents: null,
-    place: 'front_right_corner',
-  },
-]
+export const SAMPLE_JOB_LINES: readonly ScopeLine[] = z.array(lineSchema).parse(sampleJob.lines)

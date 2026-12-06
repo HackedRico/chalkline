@@ -1,4 +1,6 @@
 import argparse
+import json
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -10,52 +12,19 @@ EDIT_KEY_HEADER = "X-Edit-Key"
 LOOKUP_TIMEOUT_SECONDS = 150.0
 EXTERIOR = "exterior"
 
+SAMPLE_JOB = json.loads(
+    (Path(__file__).parent.parent / "web/src/projects/sampleJob.json").read_text()
+)
+LINE_FIELDS = ("title", "reason", "status", "price_cents", "place")
+
 JOB = {
-    "title": "Kitchen and exterior repair",
+    "title": SAMPLE_JOB["title"],
     "contractor_name": "Harlan & Sons",
     "customer_name": "Sam Rivera",
 }
 
 EXTERIOR_LINES = [
-    {
-        "title": "Replace the rotted corner board",
-        "reason": "The bottom two feet are soft and the paint is peeling.",
-        "status": "included",
-        "price_cents": 45000,
-        "place": "front_left_corner",
-    },
-    {
-        "title": "Patch the siding on the front wall",
-        "reason": "A short splice fixes the hole. The rest of the wall is sound.",
-        "status": "included",
-        "price_cents": 30000,
-        "place": "front_wall",
-    },
-    {
-        "title": "Repaint the front door",
-        "reason": "Two coats, in the same red.",
-        "status": "included",
-        "price_cents": 18000,
-        "place": "front_door",
-    },
-    {
-        "title": "Repaint the whole right wall",
-        "reason": "It was in the first quote. Taken out to lower the price.",
-        "status": "excluded",
-        "place": "right_wall",
-    },
-    {
-        "title": "Lifted shingles on the roof",
-        "reason": "A roofer should look at these. This job does not touch the roof.",
-        "status": "excluded",
-        "place": "roof",
-    },
-    {
-        "title": "Corner board on the front right corner",
-        "reason": "Replaced last spring. Nothing is owed for it.",
-        "status": "done",
-        "place": "front_right_corner",
-    },
+    {field: line[field] for field in LINE_FIELDS} for line in SAMPLE_JOB["lines"]
 ]
 
 KITCHEN = {

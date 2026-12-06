@@ -1,28 +1,24 @@
 import { STATUS_HINTS, STATUS_LABELS, STATUS_ORDER } from './lineStatus.ts'
-import type { LineStatus } from './schemas.ts'
+import { formatCents } from './money.ts'
+import type { LineStatus, ScopeLine } from './schemas.ts'
 import { SideWall } from './SideWall.tsx'
 import { StartQuestions } from './StartQuestions.tsx'
 import { StatusBadge } from './StatusBadge.tsx'
 
-type SampleLine = { number: number; status: LineStatus; title: string; note: string }
+type SampleLine = Pick<ScopeLine, 'status' | 'title' | 'price_cents'> & { number: number }
 
-const QUOTE_LINE = { text: 'Patch and paint siding, side wall', price: '$500' }
+const QUOTE_LINE = { text: 'Patch and paint siding, side wall', price_cents: 50000 }
 
 const PINNED_LINES: readonly SampleLine[] = [
-  { number: 2, status: 'included', title: 'Patch the siding under the window', note: '$300' },
-  { number: 3, status: 'included', title: 'Paint the new wood to match', note: '$200' },
-  {
-    number: 5,
-    status: 'excluded',
-    title: 'Repaint the whole side wall',
-    note: STATUS_LABELS.excluded,
-  },
+  { number: 2, status: 'included', title: 'Patch the siding under the window', price_cents: 30000 },
+  { number: 3, status: 'included', title: 'Paint the new wood to match', price_cents: 20000 },
+  { number: 5, status: 'excluded', title: 'Repaint the whole side wall', price_cents: null },
 ]
 
 const STATUS_EXAMPLES: Record<LineStatus, SampleLine> = {
-  included: { number: 1, status: 'included', title: 'Replace the rotted corner trim', note: '$450' },
-  excluded: { number: 5, status: 'excluded', title: 'Repaint the whole side wall', note: '' },
-  done: { number: 7, status: 'done', title: 'Replace the far corner trim', note: '' },
+  included: { number: 1, status: 'included', title: 'Replace the rotted corner trim', price_cents: 45000 },
+  excluded: { number: 5, status: 'excluded', title: 'Repaint the whole side wall', price_cents: null },
+  done: { number: 7, status: 'done', title: 'Replace the far corner trim', price_cents: null },
 }
 
 const STEPS = [
@@ -48,12 +44,13 @@ const STEPS = [
   },
 ]
 
-function SampleLineRow({ line }: { line: SampleLine }) {
+function SampleLineRow({ line, namesStatus }: { line: SampleLine; namesStatus: boolean }) {
+  const statusNote = namesStatus ? STATUS_LABELS[line.status] : ''
   return (
     <li className="start-line">
       <StatusBadge status={line.status} label={String(line.number)} />
       <span className="start-line-title">{line.title}</span>
-      <span className="start-line-note">{line.note}</span>
+      <span className="start-line-note">{line.price_cents === null ? statusNote : formatCents(line.price_cents)}</span>
     </li>
   )
 }
@@ -66,7 +63,7 @@ function Why() {
         <p className="start-quote">
           <span>{QUOTE_LINE.text}</span>
           <span className="start-quote-leader" aria-hidden="true" />
-          <span>{QUOTE_LINE.price}</span>
+          <span>{formatCents(QUOTE_LINE.price_cents)}</span>
         </p>
         <p className="start-why-lede">
           One line on a quote, and two people who read it two ways.
@@ -92,7 +89,7 @@ function Why() {
               <h3>Chalkline pins each line to its spot</h3>
               <ul>
                 {PINNED_LINES.map((line) => (
-                  <SampleLineRow key={line.number} line={line} />
+                  <SampleLineRow key={line.number} line={line} namesStatus />
                 ))}
               </ul>
             </figcaption>
@@ -160,7 +157,7 @@ function Steps() {
                 <h3>{STATUS_LABELS[status]}</h3>
                 <p>{STATUS_HINTS[status]}</p>
                 <ul>
-                  <SampleLineRow line={STATUS_EXAMPLES[status]} />
+                  <SampleLineRow line={STATUS_EXAMPLES[status]} namesStatus={false} />
                 </ul>
               </li>
             ))}

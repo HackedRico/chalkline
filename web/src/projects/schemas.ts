@@ -28,7 +28,7 @@ const roomSchema = z.object({
   layout: roomLayoutSchema.nullable().default(null),
 })
 
-const lineSchema = z.object({
+export const lineSchema = z.object({
   id: z.string(),
   position: z.number(),
   title: z.string(),
