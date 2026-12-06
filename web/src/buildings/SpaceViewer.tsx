@@ -422,6 +422,9 @@ function ViewWatcher(props: { controlsRef: RefObject<Controls | null>; front: Po
   return null
 }
 
+const FOG_NEAR_M = 70
+const FOG_FAR_M = 190
+
 function OutdoorLighting({ radius, front, withGround }: { radius: number; front: Point2; withGround: boolean }) {
   const reach = radius * 1.6 + 14
   const sunDirection = useMemo(() => SUN_OVER_SOUTH_FRONT.clone().applyAxisAngle(UP, azimuthOf(front)), [front])
@@ -429,7 +432,7 @@ function OutdoorLighting({ radius, front, withGround }: { radius: number; front:
   return (
     <>
       <Sky distance={2500} sunPosition={sunDirection.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
-      <fog attach="fog" args={[HORIZON, 70, 190]} />
+      <fog attach="fog" args={[HORIZON, Math.max(FOG_NEAR_M, radius * 6), Math.max(FOG_FAR_M, radius * 14)]} />
       <Environment resolution={128} environmentIntensity={0.45}>
         <Sky distance={500} sunPosition={sunDirection.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
         <mesh position={[0, -40, 0]} rotation-x={-Math.PI / 2}>
