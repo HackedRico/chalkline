@@ -1,7 +1,8 @@
 import pytest
 
 from app.buildings import sources
-from app.buildings.survey import CENSUS, MissingBuilding, describe
+from app.buildings.sources import CENSUS
+from app.buildings.survey import MissingBuilding, describe
 
 MATCH = sources.AddressMatch(address="1 TEST ST", lon=-76.93, lat=38.98)
 TEN_METER_SQUARE = [

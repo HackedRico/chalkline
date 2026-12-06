@@ -360,7 +360,7 @@ def _check_room_place(building: buildings.Building, draft: RoomCreate) -> None:
             f"This building has no floor {draft.level}, set `level` to "
             f"{BASEMENT_LEVEL} for the basement or to a floor from 0 to {top_level}."
         )
-    if not _is_inside(draft.center, building.footprint):
+    if not buildings.footprint_contains(building, draft.center):
         raise RoomOutOfPlace(
             "The room's `center` is outside the building, "
             "set it to a point inside `building.footprint`."
@@ -394,18 +394,6 @@ def _check_layout_fits(room: Room, layout: RoomLayout) -> None:
 
 def _wall_length(room: Room, side: str) -> float:
     return room.width_m if side in ("north", "south") else room.depth_m
-
-
-def _is_inside(point: tuple[float, float], ring: list[list[float]]) -> bool:
-    x, z = point
-    inside = False
-    for (start_x, start_z), (end_x, end_z) in zip(ring, ring[1:] + ring[:1]):
-        spans_z = (start_z > z) != (end_z > z)
-        if spans_z and x < start_x + (z - start_z) * (end_x - start_x) / (
-            end_z - start_z
-        ):
-            inside = not inside
-    return inside
 
 
 def _check_line(

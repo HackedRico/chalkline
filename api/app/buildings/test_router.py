@@ -1,36 +1,28 @@
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import FakeNetwork, Handler
+from conftest import (
+    CENSUS_HOST,
+    CENSUS_ROADS_HOST,
+    FAKE_JPEG,
+    MARYLAND_HOST,
+    NAIP_HOST,
+    NOMINATIM_HOST,
+    OVERPASS_HOST,
+    USA_STRUCTURES_HOST,
+    FakeNetwork,
+    Handler,
+    answer,
+    answer_with_a_photo,
+    unreachable,
+)
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
 UNRECORDED = "1 Anywhere St, Sometown, MD"
-CENSUS_HOST = "geocoding.geo.census.gov"
-NOMINATIM_HOST = "nominatim.openstreetmap.org"
-NAIP_HOST = "imagery.nationalmap.gov"
-JPEG = b"\xff\xd8\xff\xe0 aerial"
 NO_CENSUS_MATCH = {"result": {"addressMatches": []}}
 NEW_HOUSE = "25 New Meadow Ln, College Park, MD 20740"
-OVERPASS_HOST = "overpass-api.de"
-USA_STRUCTURES_HOST = "services2.arcgis.com"
-CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
 NO_FEATURES = {"type": "FeatureCollection", "features": []}
 TOO_LONG = {"errors": ["Address cannot exceed 100 characters"], "status": "400"}
-
-
-def answer(status: int, body: object = None) -> Handler:
-    return lambda request: httpx.Response(status, json=body, request=request)
-
-
-def unreachable(request: httpx.Request) -> httpx.Response:
-    raise httpx.ConnectTimeout("timed out", request=request)
-
-
-def answer_with_a_photo(request: httpx.Request) -> httpx.Response:
-    return httpx.Response(
-        200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
-    )
 
 
 def test_lookup_returns_the_contract_shape(client: TestClient) -> None:
@@ -69,10 +61,7 @@ def test_same_address_twice_returns_the_same_building(client: TestClient) -> Non
 def test_unmatched_address_says_what_to_check(
     client: TestClient, network: FakeNetwork
 ) -> None:
-    network.override(
-        "nominatim.openstreetmap.org",
-        lambda request: httpx.Response(200, json=[], request=request),
-    )
+    network.override(NOMINATIM_HOST, answer(200, []))
 
     response = client.post(
         "/api/buildings", json={"address": "4130 Campus Dr, College Park, MD"}
@@ -169,7 +158,7 @@ def test_aerial_photo_is_served_as_a_jpeg_browsers_may_keep(
 
     assert building["aerial_url"] == f"/api/buildings/{building['id']}/aerial.jpg"
     assert response.status_code == 200
-    assert response.content == JPEG
+    assert response.content == FAKE_JPEG
     assert response.headers["content-type"] == "image/jpeg"
     assert "immutable" in response.headers["cache-control"]
 
@@ -190,14 +179,14 @@ def test_imagery_outage_is_a_503_and_the_next_request_tries_again(
     }
     assert "cache-control" not in during_outage.headers
     assert afterward.status_code == 200
-    assert afterward.content == JPEG
+    assert afterward.content == FAKE_JPEG
 
 
 def test_photo_of_a_building_that_may_still_change_is_not_kept(
     client: TestClient, network: FakeNetwork
 ) -> None:
     network.override(NAIP_HOST, answer_with_a_photo)
-    network.override("opendata.maryland.gov", unreachable)
+    network.override(MARYLAND_HOST, unreachable)
     building = client.post("/api/buildings", json={"address": HOUSE}).json()
 
     response = client.get(building["aerial_url"])

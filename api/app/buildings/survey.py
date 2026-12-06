@@ -14,6 +14,14 @@ from app.buildings.geometry import (
     rectangle,
 )
 from app.buildings.models import Building
+from app.buildings.sources import (
+    MARYLAND,
+    NAIP,
+    OPENSTREETMAP,
+    OSM_LICENSE,
+    USA_STRUCTURES,
+    Source,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +80,6 @@ ROOF_SHAPES = {
 }
 LEVELS_TAG = re.compile(r"^\s*(\d+(?:\.\d+)?)")
 HEIGHT_TAG = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(m|ft|')?\s*$")
-OSM_LICENSE = "ODbL 1.0"
 
 
 @dataclass(frozen=True)
@@ -86,38 +93,9 @@ class StreetSide:
     road_url: str
 
 
-@dataclass(frozen=True)
-class Source:
-    name: str
-    url: str | None
-    license: str | None
-
-
-CENSUS = Source(
-    "US Census Geocoder", "https://geocoding.geo.census.gov", "Public domain"
-)
-NOMINATIM = Source(
-    "OpenStreetMap Nominatim", "https://nominatim.openstreetmap.org", OSM_LICENSE
-)
-MARYLAND = Source(
-    "Maryland Real Property Assessments",
-    "https://opendata.maryland.gov/d/ed4q-f8tm",
-    "Public domain",
-)
-NAIP = Source(
-    "USGS, USDA, The National Map: Orthoimagery",
-    "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer",
-    "Public domain",
-)
-USA_STRUCTURES = Source(
-    "FEMA and ORNL USA Structures",
-    "https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24",
-    "CC BY 4.0",
-)
 ESTIMATE = Source("Chalkline estimate", None, None)
 CONTRACTOR_PICK = Source("Contractor's pick on the aerial photo", None, None)
 OSM_ROADS = Source("OpenStreetMap roads", None, OSM_LICENSE)
-CENSUS_ROADS = Source("US Census TIGERweb roads", None, "Public domain")
 
 
 class Credits:
@@ -148,7 +126,7 @@ def describe(
     picked_by_nearness: bool = False,
 ) -> Building:
     osm_url = osm.url if isinstance(osm, sources.OsmBuilding) else None
-    credits = Credits(osm=Source("OpenStreetMap", osm_url, OSM_LICENSE))
+    credits = Credits(osm=dataclasses.replace(OPENSTREETMAP, url=osm_url))
     credits.add(geocoder, _what_located_it(geocoder))
     tags = osm.tags if isinstance(osm, sources.OsmBuilding) else {}
     footprint = _footprint(match, osm, structure, credits, picked_by_nearness)
@@ -200,7 +178,6 @@ def face_street(
 
 
 def credit_aerial(building: Building) -> None:
-    building.has_aerial = True
     building.sources = [
         *building.sources,
         _entry(NAIP, "aerial photo of the site"),

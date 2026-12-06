@@ -5,13 +5,19 @@ import httpx
 import pytest
 
 from app.buildings import sources
-from conftest import FakeNetwork
+from conftest import (
+    CENSUS_ROADS_HOST,
+    FAKE_JPEG,
+    MARYLAND_HOST,
+    NAIP_HOST,
+    OVERPASS_HOST,
+    OVERPASS_MIRROR_HOST,
+    USA_STRUCTURES_HOST,
+    FakeNetwork,
+    answer,
+    answer_with_a_photo,
+)
 
-MARYLAND_HOST = "opendata.maryland.gov"
-OVERPASS_HOST = "overpass-api.de"
-NAIP_HOST = "imagery.nationalmap.gov"
-CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
-JPEG = b"\xff\xd8\xff\xe0 aerial"
 HOUSE = sources.CensusMatch(
     address="4602 HARTWICK RD, COLLEGE PARK, MD, 20740",
     lon=-76.93,
@@ -24,10 +30,7 @@ HOUSE = sources.CensusMatch(
 
 
 def maryland_answers(network: FakeNetwork, records: list[dict[str, str]]) -> None:
-    network.override(
-        MARYLAND_HOST,
-        lambda request: httpx.Response(200, json=records, request=request),
-    )
+    network.override(MARYLAND_HOST, answer(200, records))
 
 
 def record(style: str, year: str = "1943", area: str = "994") -> dict[str, str]:
@@ -93,15 +96,11 @@ def test_maryland_is_not_asked_about_other_states(network: FakeNetwork) -> None:
 
 def test_overpass_runtime_remark_counts_as_a_failure(network: FakeNetwork) -> None:
     network.override(
-        "overpass-api.de",
-        lambda request: httpx.Response(
-            200,
-            json={"elements": [], "remark": "runtime error: out of memory"},
-            request=request,
-        ),
+        OVERPASS_HOST,
+        answer(200, {"elements": [], "remark": "runtime error: out of memory"}),
     )
     network.override(
-        "overpass.kumi.systems",
+        OVERPASS_MIRROR_HOST,
         lambda request: httpx.Response(200, text="", request=request),
     )
 
@@ -109,7 +108,7 @@ def test_overpass_runtime_remark_counts_as_a_failure(network: FakeNetwork) -> No
         reply = sources.overpass_nearby(client, -76.93, 38.98, 60, 250)
 
     assert isinstance(reply, sources.NoAnswer)
-    assert network.hosts() == ["overpass-api.de", "overpass.kumi.systems"]
+    assert network.hosts() == [OVERPASS_HOST, OVERPASS_MIRROR_HOST]
 
 
 def test_requests_identify_chalkline(network: FakeNetwork) -> None:
@@ -145,9 +144,7 @@ def test_overpass_nearby_sorts_one_reply_into_buildings_and_roads(
     }
     network.override(
         OVERPASS_HOST,
-        lambda request: httpx.Response(
-            200, json={"elements": [street, single_node, house]}, request=request
-        ),
+        answer(200, {"elements": [street, single_node, house]}),
     )
 
     with sources.open_client() as client:
@@ -178,19 +175,14 @@ def test_overpass_nearby_sorts_one_reply_into_buildings_and_roads(
 def test_naip_aerial_asks_for_the_square_and_returns_the_jpeg(
     network: FakeNetwork,
 ) -> None:
-    network.override(
-        NAIP_HOST,
-        lambda request: httpx.Response(
-            200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
-        ),
-    )
+    network.override(NAIP_HOST, answer_with_a_photo)
 
     with sources.open_client() as client:
         jpeg = sources.naip_aerial(
             client, (-76.9315, 38.9788), (-76.9292, 38.9806), 1536
         )
 
-    assert jpeg == JPEG
+    assert jpeg == FAKE_JPEG
     params = network.requests[-1].url.params
     assert params["bbox"] == "-76.9315000,38.9788000,-76.9292000,38.9806000"
     assert (params["bboxSR"], params["imageSR"]) == ("4326", "4326")
@@ -245,10 +237,8 @@ def test_usa_structures_gives_outline_address_use_and_height(
 
 def test_usa_structures_error_body_counts_as_no_answer(network: FakeNetwork) -> None:
     network.override(
-        "services2.arcgis.com",
-        lambda request: httpx.Response(
-            200, json={"error": {"code": 504, "message": "timeout"}}, request=request
-        ),
+        USA_STRUCTURES_HOST,
+        answer(200, {"error": {"code": 504, "message": "timeout"}}),
     )
 
     with sources.open_client() as client:
@@ -340,9 +330,7 @@ def test_census_roads_reads_the_local_secondary_and_primary_road_layers(
 def test_census_roads_error_body_counts_as_no_answer(network: FakeNetwork) -> None:
     network.override(
         CENSUS_ROADS_HOST,
-        lambda request: httpx.Response(
-            200, json={"error": {"code": 500, "message": "failed"}}, request=request
-        ),
+        answer(200, {"error": {"code": 500, "message": "failed"}}),
     )
 
     with sources.open_client() as client:
