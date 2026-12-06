@@ -7,7 +7,7 @@ export type Fraction = { x: number; y: number }
 const METERS_PER_DEGREE = (6_371_008.8 * Math.PI) / 180
 const PICK_DECIMALS = 6
 const BOX_DECIMALS = 7
-export const PICKER_SIDES_M = [150, 300, 600, 1200, 2400] as const
+export const PICKER_SIDES_M = [300, 600, 1200, 2400] as const
 const STARTING_SIDE_M: Record<Near['pinpoints'], number> = { street: 600, area: 2400 }
 
 export function startingView(near: Near): PickerView {

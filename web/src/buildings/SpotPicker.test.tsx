@@ -60,13 +60,16 @@ test('Enter picks the spot under the cross, and the arrow keys move the photo', 
   expect(photoUrl()).not.toBe(before)
 })
 
-test('the photo asks the API for the box around the point', () => {
+test('the photo is the USGS imagery of the box around the point, north up in degrees', () => {
   render(<SpotPicker near={NEAR} picked={null} onPick={vi.fn()} />)
 
-  const query = new URL(photoUrl(), 'http://localhost').searchParams
+  const url = new URL(photoUrl())
+  const [west, south, east, north] = (url.searchParams.get('bbox') ?? '').split(',').map(Number)
 
-  expect(Number(query.get('west'))).toBeLessThan(NEAR.lon)
-  expect(Number(query.get('east'))).toBeGreaterThan(NEAR.lon)
-  expect(Number(query.get('south'))).toBeLessThan(NEAR.lat)
-  expect(Number(query.get('north'))).toBeGreaterThan(NEAR.lat)
+  expect(url.hostname).toBe('basemap.nationalmap.gov')
+  expect(url.searchParams.get('imageSR')).toBe('4326')
+  expect(west).toBeLessThan(NEAR.lon)
+  expect(east).toBeGreaterThan(NEAR.lon)
+  expect(south).toBeLessThan(NEAR.lat)
+  expect(north).toBeGreaterThan(NEAR.lat)
 })

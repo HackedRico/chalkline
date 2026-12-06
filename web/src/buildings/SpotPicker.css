@@ -28,6 +28,10 @@
   pointer-events: none;
 }
 
+.spot-picker-frame img[hidden] {
+  display: none;
+}
+
 .spot-picker-cross {
   position: absolute;
   top: 50%;

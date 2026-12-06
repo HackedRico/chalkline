@@ -16,6 +16,8 @@ import './SpotPicker.css'
 type Props = { near: Near; picked: LonLat | null; onPick: (spot: LonLat) => void }
 type Drag = { startX: number; startY: number; moved: Fraction }
 
+const USGS_IMAGERY_URL = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export'
+const PHOTO_SIZE_PX = '1024,1024'
 const CLICK_SLOP_PX = 5
 const KEY_STEP = 1 / 8
 const NO_MOVE: Fraction = { x: 0, y: 0 }
@@ -27,14 +29,16 @@ const KEY_MOVES: Record<string, Fraction> = {
 }
 
 function aerialUrl(view: PickerView): string {
-  const box = boxOf(view)
+  const { west, south, east, north } = boxOf(view)
   const query = new URLSearchParams({
-    west: String(box.west),
-    south: String(box.south),
-    east: String(box.east),
-    north: String(box.north),
+    bbox: [west, south, east, north].join(','),
+    bboxSR: '4326',
+    imageSR: '4326',
+    size: PHOTO_SIZE_PX,
+    format: 'jpg',
+    f: 'image',
   })
-  return `/api/buildings/aerial.jpg?${query}`
+  return `${USGS_IMAGERY_URL}?${query}`
 }
 
 function percent(fraction: number): string {
@@ -118,6 +122,7 @@ export function SpotPicker({ near, picked, onPick }: Props) {
           src={url}
           alt=""
           draggable={false}
+          hidden={settled?.loaded === false}
           style={{ translate: `${percent(offset.x)} ${percent(offset.y)}` }}
           onLoad={() => setSettledUrl({ url, loaded: true })}
           onError={() => setSettledUrl({ url, loaded: false })}
@@ -132,7 +137,7 @@ export function SpotPicker({ near, picked, onPick }: Props) {
         )}
       </div>
       <div className="spot-picker-bar">
-        <span>{photoSize(view.sideM)} across</span>
+        <span>{photoSize(view.sideM)} across. Photo: USGS The National Map</span>
         <div className="spot-picker-zoom">
           <button type="button" className="button" disabled={closer === null} onClick={() => closer && moveTo(closer)}>
             Closer

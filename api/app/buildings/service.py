@@ -46,7 +46,6 @@ __all__ = [
     "Near",
     "PickedPoint",
     "SourcesUnavailable",
-    "aerial_around",
     "aerial_jpeg",
     "find_or_create",
     "get",
@@ -84,7 +83,6 @@ STREET_KINDS = frozenset(
 )
 AERIAL_SIDE_M = 200.0
 AERIAL_SIZE_PX = 1536
-PICKER_AERIAL_SIZE_PX = 1024
 OVERPASS = "Overpass"
 SURVEYED_FIELDS = (
     "lat",
@@ -196,18 +194,6 @@ def aerial_jpeg(session: Session, building_id: str) -> bytes | None:
         session.commit()
     except IntegrityError:
         session.rollback()
-    return jpeg
-
-
-def aerial_around(south_west: LonLat, north_east: LonLat) -> bytes:
-    with sources.open_client() as client:
-        jpeg = sources.naip_aerial(
-            client, south_west, north_east, PICKER_AERIAL_SIZE_PX
-        )
-    if isinstance(jpeg, sources.NoAnswer):
-        raise SourcesUnavailable(
-            "The aerial photo service did not answer. Try again in a minute."
-        )
     return jpeg
 
 

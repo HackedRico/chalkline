@@ -42,6 +42,6 @@ test('dragging the photo right by half shows what was at its left edge in the mi
 test('zooms in steps and stops at the closest and the widest', () => {
   expect(zoomed(street, 1)?.sideM).toBe(300)
   expect(zoomed(street, -1)?.sideM).toBe(1200)
-  expect(zoomed({ ...street, sideM: 150 }, 1)).toBeNull()
+  expect(zoomed({ ...street, sideM: 300 }, 1)).toBeNull()
   expect(zoomed({ ...street, sideM: 2400 }, -1)).toBeNull()
 })

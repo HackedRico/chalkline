@@ -1,0 +1,6 @@
+{
+ "request": "GET https://nominatim.openstreetmap.org/search?q=9915+Dartmouth+Ave%2C+College+Park%2C+MD&format=jsonv2&polygon_geojson=1&extratags=1&limit=1 ",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "body": "[{\"place_id\":346513176,\"licence\":\"Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright\",\"osm_type\":\"way\",\"osm_id\":413153011,\"lat\":\"38.9819712\",\"lon\":\"-76.9297668\",\"category\":\"highway\",\"type\":\"residential\",\"place_rank\":26,\"importance\":0.05339818646524754,\"addresstype\":\"residential\",\"name\":\"Dartmouth Avenue\",\"display_name\":\"Dartmouth Avenue, Old Town, College Park, Prince George's County, Maryland, 20742, United States\",\"extratags\":{\"surface\": \"gravel\", \"sidewalk\": \"no\", \"name:etymology:wikidata\": \"Q49116\"},\"boundingbox\":[\"38.9816334\",\"38.9823090\",\"-76.9298954\",\"-76.9296382\"],\"geojson\":{\"type\":\"LineString\",\"coordinates\":[[-76.9296382,38.982309],[-76.9298954,38.9816334]]}}]"
+}
