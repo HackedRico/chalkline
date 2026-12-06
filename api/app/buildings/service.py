@@ -4,6 +4,7 @@ import math
 import re
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from typing import Literal
 
 import httpx
 from sqlalchemy import delete, select
@@ -21,14 +22,16 @@ from app.buildings.geometry import (
     unit_xz,
 )
 from app.buildings.models import Building, BuildingAerial
-from app.buildings.schemas import Address, BuildingRead
+from app.buildings.schemas import Address, BuildingRead, PickedPoint
 from app.buildings.survey import (
     CENSUS,
     CENSUS_ROADS,
+    CONTRACTOR_PICK,
     MARYLAND,
     NOMINATIM,
     USA_STRUCTURES,
     MissingBuilding,
+    Source,
     StreetSide,
     credit_aerial,
     describe,
@@ -40,7 +43,10 @@ __all__ = [
     "AddressNotFound",
     "Building",
     "BuildingRead",
+    "Near",
+    "PickedPoint",
     "SourcesUnavailable",
+    "aerial_around",
     "aerial_jpeg",
     "find_or_create",
     "get",
@@ -49,6 +55,8 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 NEARBY_BUILDING_RADIUS_M = 60
+PICK_REACH_M = 15
+PICK_DECIMALS = 6
 NOMINATIM_AGREEMENT_M = 150.0
 ADDRESSED_STRUCTURE_RADIUS_M = 2000
 SAME_BUILDING_M = 5.0
@@ -76,6 +84,7 @@ STREET_KINDS = frozenset(
 )
 AERIAL_SIDE_M = 200.0
 AERIAL_SIZE_PX = 1536
+PICKER_AERIAL_SIZE_PX = 1024
 OVERPASS = "Overpass"
 SURVEYED_FIELDS = (
     "lat",
@@ -92,8 +101,25 @@ SURVEYED_FIELDS = (
 )
 
 
+@dataclasses.dataclass(frozen=True)
+class Near:
+    lon: float
+    lat: float
+    pinpoints: Literal["street", "area"]
+
+
 class AddressNotFound(LookupError):
+    def __init__(self, message: str, near: Near | None = None) -> None:
+        super().__init__(message)
+        self.near = near
+
+
+@dataclasses.dataclass(frozen=True)
+class PickedSpot(sources.AddressMatch):
     pass
+
+
+type Located = sources.CensusMatch | sources.NominatimMatch | PickedSpot
 
 
 class SourcesUnavailable(RuntimeError):
@@ -108,7 +134,11 @@ class Replies:
     assessment: sources.Assessment | sources.NoAnswer | None = None
 
 
-def find_or_create(session: Session, address: str) -> Building:
+def find_or_create(
+    session: Session, address: str, picked: LonLat | None = None
+) -> Building:
+    if picked is not None:
+        return _placed(session, address, picked)
     with sources.open_client() as client:
         census_reply = sources.census_match(client, address)
         match = _answered(census_reply) or _nominatim_match(
@@ -123,6 +153,18 @@ def find_or_create(session: Session, address: str) -> Building:
     if known is not None:
         return _improved(session, known, building)
     return _saved(session, building)
+
+
+def _placed(session: Session, address: str, picked: LonLat) -> Building:
+    lon, lat = (round(degrees, PICK_DECIMALS) for degrees in picked)
+    spot = PickedSpot(address=address, lon=lon, lat=lat)
+    with sources.open_client() as client:
+        building = _survey(client, spot, _ask(client, address, spot))
+    known = _find(session, address)
+    if known is None:
+        return _saved(session, building)
+    _replace(session, known, building)
+    return known
 
 
 def get(session: Session, building_id: str) -> Building | None:
@@ -157,6 +199,18 @@ def aerial_jpeg(session: Session, building_id: str) -> bytes | None:
     return jpeg
 
 
+def aerial_around(south_west: LonLat, north_east: LonLat) -> bytes:
+    with sources.open_client() as client:
+        jpeg = sources.naip_aerial(
+            client, south_west, north_east, PICKER_AERIAL_SIZE_PX
+        )
+    if isinstance(jpeg, sources.NoAnswer):
+        raise SourcesUnavailable(
+            "The aerial photo service did not answer. Try again in a minute."
+        )
+    return jpeg
+
+
 def _answered[T](reply: T | sources.NoAnswer) -> T | None:
     return None if isinstance(reply, sources.NoAnswer) else reply
 
@@ -181,6 +235,11 @@ def _saved(session: Session, building: Building) -> Building:
 def _improved(session: Session, known: Building, fresh: Building) -> Building:
     if len(fresh.unanswered) >= len(known.unanswered):
         return known
+    _replace(session, known, fresh)
+    return known
+
+
+def _replace(session: Session, known: Building, fresh: Building) -> None:
     if known.has_aerial and (fresh.lat, fresh.lon) == (known.lat, known.lon):
         credit_aerial(fresh)
     else:
@@ -191,7 +250,6 @@ def _improved(session: Session, known: Building, fresh: Building) -> Building:
     for field in SURVEYED_FIELDS:
         setattr(known, field, getattr(fresh, field))
     session.commit()
-    return known
 
 
 def _nominatim_match(
@@ -203,7 +261,9 @@ def _nominatim_match(
     if isinstance(reply, sources.NominatimMatch):
         if reply.pinpoints == "address":
             return reply
-        raise AddressNotFound(_what_to_add(reply))
+        raise AddressNotFound(
+            _what_to_add(reply), Near(reply.lon, reply.lat, reply.pinpoints)
+        )
     if isinstance(census_reply, sources.NoAnswer) or isinstance(
         reply, sources.NoAnswer
     ):
@@ -211,8 +271,19 @@ def _nominatim_match(
             "The address lookup services did not answer. Try again in a minute."
         )
     raise AddressNotFound(
-        "No source matched this address. Check the street number and city."
+        "No source matched this address. Check the street number and city.",
+        _town_around(client, address),
     )
+
+
+def _town_around(client: httpx.Client, address: str) -> Near | None:
+    _, _, town = address.partition(",")
+    if not town.strip():
+        return None
+    reply = sources.nominatim_search(client, town.strip())
+    if not isinstance(reply, sources.NominatimMatch):
+        return None
+    return Near(reply.lon, reply.lat, "area")
 
 
 def _what_to_add(match: sources.NominatimMatch) -> str:
@@ -228,20 +299,18 @@ def _what_to_add(match: sources.NominatimMatch) -> str:
     )
 
 
-def _ask(
-    client: httpx.Client,
-    address: str,
-    match: sources.CensusMatch | sources.NominatimMatch,
-) -> Replies:
+def _ask(client: httpx.Client, address: str, match: Located) -> Replies:
     around_the_match = (
         client,
         match.lon,
         match.lat,
-        NEARBY_BUILDING_RADIUS_M,
+        _reach_m(match),
         ROADS_ASKED_WITHIN_M,
     )
     if isinstance(match, sources.NominatimMatch):
         return Replies(match, sources.overpass_nearby(*around_the_match))
+    if isinstance(match, PickedSpot):
+        return Replies(None, sources.overpass_nearby(*around_the_match))
     with ThreadPoolExecutor(max_workers=SOURCES_ASKED_AT_ONCE) as at_once:
         nominatim = at_once.submit(sources.nominatim_search, client, address)
         nearby = at_once.submit(sources.overpass_nearby, *around_the_match)
@@ -262,11 +331,21 @@ def _ask(
     )
 
 
-def _survey(
-    client: httpx.Client,
-    match: sources.CensusMatch | sources.NominatimMatch,
-    replies: Replies,
-) -> Building:
+def _reach_m(match: sources.AddressMatch) -> int:
+    return PICK_REACH_M if isinstance(match, PickedSpot) else NEARBY_BUILDING_RADIUS_M
+
+
+def _located_by(match: Located) -> Source:
+    match match:
+        case sources.CensusMatch():
+            return CENSUS
+        case sources.NominatimMatch():
+            return NOMINATIM
+        case PickedSpot():
+            return CONTRACTOR_PICK
+
+
+def _survey(client: httpx.Client, match: Located, replies: Replies) -> Building:
     census = match if isinstance(match, sources.CensusMatch) else None
     addressed = addressed_structure(_answered(replies.numbered) or [], census)
     osm_reply = _osm_building(match, census, replies, addressed)
@@ -278,14 +357,17 @@ def _survey(
     structure_reply = _structure(client, match, census, osm, addressed)
     structure = _answered(structure_reply)
     if isinstance(osm, MissingBuilding) and structure is None:
-        osm = MissingBuilding(f"{osm.reason} and {_why_no_structure(structure_reply)}")
+        osm = MissingBuilding(
+            f"{osm.reason} and {_why_no_structure(structure_reply, _reach_m(match))}"
+        )
     building = describe(
         match,
         osm,
         _answered(replies.assessment),
-        geocoder=CENSUS if census else NOMINATIM,
+        geocoder=_located_by(match),
         structure=structure,
         picked_by_nearness=addressed is None
+        and not isinstance(match, PickedSpot)
         and _is_nearest_guess(osm, structure, census, replies.nominatim),
     )
     spot = (building.lon, building.lat)
@@ -351,7 +433,7 @@ def _osm_building(
         return replies.nearby
     if not replies.nearby.buildings:
         return MissingBuilding(
-            f"OpenStreetMap has no building within {NEARBY_BUILDING_RADIUS_M} m"
+            f"OpenStreetMap has no building within {_reach_m(match)} m"
         )
     aim = _aimed_at(match, addressed)
     nearest = nearest_building(replies.nearby.buildings, aim, census)
@@ -422,15 +504,14 @@ def _structure(
     if isinstance(osm, MissingBuilding):
         if addressed is not None:
             return addressed
-        near = sources.usa_structures(
-            client, match.lon, match.lat, NEARBY_BUILDING_RADIUS_M
-        )
+        reach_m = _reach_m(match)
+        near = sources.usa_structures(client, match.lon, match.lat, reach_m)
         if isinstance(near, sources.NoAnswer):
             return near
         return nearest_structure(
             [s for s in near if not _has_another_number(s, census)],
             (match.lon, match.lat),
-            NEARBY_BUILDING_RADIUS_M,
+            reach_m,
         )
     middle = _middle(osm.ring)
     if addressed is not None and nearest_structure(
@@ -444,14 +525,11 @@ def _structure(
 
 
 def _why_no_structure(
-    reply: sources.Structure | None | sources.NoAnswer,
+    reply: sources.Structure | None | sources.NoAnswer, reach_m: int
 ) -> str:
     if isinstance(reply, sources.NoAnswer):
         return "USA Structures did not answer"
-    return (
-        "USA Structures has no building for this address "
-        f"within {NEARBY_BUILDING_RADIUS_M} m"
-    )
+    return f"USA Structures has no building for this address within {reach_m} m"
 
 
 def _aimed_at(

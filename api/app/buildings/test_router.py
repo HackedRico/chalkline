@@ -11,6 +11,12 @@ NOMINATIM_HOST = "nominatim.openstreetmap.org"
 NAIP_HOST = "imagery.nationalmap.gov"
 JPEG = b"\xff\xd8\xff\xe0 aerial"
 NO_CENSUS_MATCH = {"result": {"addressMatches": []}}
+NEW_HOUSE = "25 New Meadow Ln, College Park, MD 20740"
+OVERPASS_HOST = "overpass-api.de"
+USA_STRUCTURES_HOST = "services2.arcgis.com"
+CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
+NO_FEATURES = {"type": "FeatureCollection", "features": []}
+PICKER_BOX = {"west": -76.94, "south": 38.97, "east": -76.93, "north": 38.98}
 TOO_LONG = {"errors": ["Address cannot exceed 100 characters"], "status": "400"}
 
 
@@ -103,7 +109,8 @@ def test_street_without_a_number_is_a_422_that_says_to_add_the_number(
             "The address services know Baltimore Avenue, Lakeland, College Park "
             "but not a building at this street number. "
             "Add the street number or check it."
-        )
+        ),
+        "near": {"lon": -76.9378, "lat": 38.9897, "pinpoints": "street"},
     }
 
 
@@ -205,3 +212,73 @@ def test_unknown_building_has_no_aerial_photo(client: TestClient) -> None:
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Building not found."}
+
+
+def test_lookup_from_a_picked_point_keeps_the_typed_address(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(OVERPASS_HOST, answer(200, {"elements": []}))
+    network.override(USA_STRUCTURES_HOST, answer(200, NO_FEATURES))
+    network.override(CENSUS_ROADS_HOST, answer(200, NO_FEATURES))
+    picked = {"lon": -76.93, "lat": 38.98}
+
+    response = client.post(
+        "/api/buildings", json={"address": NEW_HOUSE, "picked": picked}
+    )
+
+    assert response.status_code == 200
+    building = response.json()
+    assert building["address"] == NEW_HOUSE
+    assert building["sources"][0]["name"] == "Contractor's pick on the aerial photo"
+
+
+def test_picked_point_off_the_globe_is_refused(client: TestClient) -> None:
+    picked = {"lon": -276.93, "lat": 38.98}
+
+    response = client.post(
+        "/api/buildings", json={"address": NEW_HOUSE, "picked": picked}
+    )
+
+    assert response.status_code == 422
+
+
+def test_aerial_around_a_box_is_a_photo(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, answer_with_a_photo)
+
+    response = client.get("/api/buildings/aerial.jpg", params=PICKER_BOX)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.content == JPEG
+    assert network.requests[0].url.params["bbox"] == (
+        "-76.9400000,38.9700000,-76.9300000,38.9800000"
+    )
+
+
+@pytest.mark.parametrize(
+    "box",
+    [
+        PICKER_BOX | {"west": -76.92},
+        PICKER_BOX | {"north": 38.97},
+        PICKER_BOX | {"west": -77.0},
+    ],
+)
+def test_aerial_around_a_box_turned_inside_out_or_too_wide_is_refused(
+    client: TestClient, network: FakeNetwork, box: dict[str, float]
+) -> None:
+    response = client.get("/api/buildings/aerial.jpg", params=box)
+
+    assert response.status_code == 422
+    assert network.requests == []
+
+
+def test_aerial_around_a_box_while_imagery_is_down_is_a_503(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, unreachable)
+
+    response = client.get("/api/buildings/aerial.jpg", params=PICKER_BOX)
+
+    assert response.status_code == 503
