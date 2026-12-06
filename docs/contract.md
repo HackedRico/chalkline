@@ -81,7 +81,7 @@ Routes:
   "revision": 3,
   "building": { "...": "a Building" },
   "rooms": [
-    {"id": "r_1", "name": "Living room", "kind": "living_room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6, "level": 0, "center": [-3.5, 1.9]}
+    {"id": "r_1", "name": "Living room", "kind": "living_room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6, "level": 0, "center": [-3.5, 1.9], "layout": null}
   ],
   "lines": [
     {
@@ -111,6 +111,16 @@ Routes:
 - `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
 - A room's `kind` is `kitchen`, `bathroom`, `bedroom`, `living_room` or `other`. The viewer furnishes the first four with typical fixtures. `other` is an empty room.
 - A room's `level` is the floor it is on: 0 is the ground floor, 1 the floor above it and -1 the basement. Its `center` is the middle of the room as `[x, z]` in the building's coordinates. Both are null for a room with no place in the house, and one is never null without the other. The API stores no floor plan. The web app works out which of the room's walls are outside walls from `center`, the room's size and `footprint`.
+- A room's `layout` is null until the contractor places its doors, windows and fixtures. The viewer then draws typical ones in typical places. A layout is the shape below, in the room's own coordinates:
+
+  ```json
+  {
+    "openings": [{"side": "north", "kind": "door", "center": 4.3, "bottom": 0, "width": 0.9, "height": 2.05}],
+    "fixtures": [{"name": "sofa", "side": "north", "span": [0.4, 2.4]}]
+  }
+  ```
+
+  `side` is the wall: `north` (-Z), `east` (+X), `south` (+Z) or `west` (-X). A distance along a wall runs clockwise seen from above: west to east on `north`, north to south on `east`, east to west on `south` and south to north on `west`. The north and south walls are `width_m` long, east and west `depth_m`. An opening's `kind` is `door` or `window`, `center` is its middle along the wall and `bottom` its height above the floor. A fixture's `span` is where it starts and ends along the wall, start first. Its `name` is one of `tub`, `toilet`, `vanity`, `fridge`, `counter`, `sink`, `range`, `dishwasher`, `upper_cabinets`, `bed`, `closet`, `sofa`, `media_console`. The viewer draws the depth and height of each fixture and the pieces that go with it: a mirror over a vanity, a hood over a range under upper cabinets, nightstands beside a bed, a rug and a coffee table in front of a sofa and a television on a media console.
 - `space` is `"exterior"` or a room id of this project.
 - `anchor` is the spot the contractor clicked on the model. It is null until they click one.
 - `place` is where the contractor said the work is, in words. It is null or one of `front_wall`, `back_wall`, `left_wall`, `right_wall`, `front_left_corner`, `front_right_corner`, `back_left_corner`, `back_right_corner`, `roof`, `front_door`. Front is the side with the front door. Left and right are as a person sees them standing in the street, facing the front. A place is only for a line in `"exterior"`.
@@ -120,11 +130,11 @@ Routes:
 - `author` is `customer` or `contractor`.
 - `photos` lists the line's photos in the order they were added. Each has an `id` and a `url`, the path that serves it. The JSON never holds the image. A line holds at most 6 photos.
 - `can_edit` is true when the request carries the project's edit key.
-- `revision` counts the scope changes. It starts at 0, and every route that adds, changes or removes a line, a room or a photo adds 1. A question and an agreement leave it as it is. Two responses with the same `revision` hold the same lines, rooms, photos and prices, and the one with more questions or a later `agreed_at` is the newer one.
+- `revision` counts the scope changes. It starts at 0, and every route that adds, changes or removes a line, a room, a room's layout or a photo adds 1. A question and an agreement leave it as it is. Two responses with the same `revision` hold the same lines, rooms, photos and prices, and the one with more questions or a later `agreed_at` is the newer one.
 
 ### Edit key
 
-Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line, a room or a photo needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, viewing a photo, asking and agreeing need no key.
+Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line, a room, a room's layout or a photo needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, viewing a photo, asking and agreeing need no key.
 
 Routes:
 
@@ -132,6 +142,8 @@ Routes:
 - `GET /api/projects/{id}`
 - `POST /api/projects/{id}/rooms` with `{"name", "kind", "width_m", "depth_m", "height_m", "level", "center"}` returns 201 and the Project. `kind` defaults to `"other"`. A kind outside the list returns 422. `level` and `center` default to null. Each of these returns 422 with a detail that names the fix: one of the two without the other, a `level` that is not -1 and not a floor from 0 to `building.levels - 1`, and a `center` outside `building.footprint`. The API checks the center point only. The web app keeps the whole room inside the outline before it sends it.
 - `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor and a null place, and keep their questions and photos.
+- `PUT /api/projects/{id}/rooms/{room_id}/layout` with a layout as above replaces the room's layout and returns the Project. An opening or a fixture that runs past the end of its wall, or an opening taller than the room, returns 422 with a detail that names the field to fix.
+- `DELETE /api/projects/{id}/rooms/{room_id}/layout` sets the room's `layout` back to null and returns the Project.
 - `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor", "place"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` and `place` may be null. A `place` on a line in a room returns 422 with a detail that says to set `space` to `"exterior"` or `place` to null.
 - `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project. A PATCH that sets an `anchor` clears the `place`, because the contractor picked the exact spot by hand, unless the same PATCH sets a `place` too. A PATCH that moves the line to another `space` clears both. A `place` on a line that ends up in a room returns 422 as above.
 - `DELETE /api/projects/{id}/lines/{line_id}` returns the Project. The line's questions and photos go with it.
@@ -141,7 +153,7 @@ Routes:
 - `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
 - `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing.
 
-Every route that adds, changes or removes a line, a room or a photo sets `agreed_at` back to null and adds 1 to `revision`. A question does neither.
+Every route that adds, changes or removes a line, a room, a room's layout or a photo sets `agreed_at` back to null and adds 1 to `revision`. A question does neither.
 
 ## Web
 

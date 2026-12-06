@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import JSON, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -60,6 +61,15 @@ class Room(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
+    layout: Mapped[Layout | None] = relationship(cascade="all, delete-orphan")
+
+
+class Layout(Base):
+    __tablename__ = "room_layouts"
+
+    room_id: Mapped[str] = mapped_column(ForeignKey("rooms.id"), primary_key=True)
+    openings: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    fixtures: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
 
 
 class Line(Base):

@@ -5,6 +5,7 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     ConfigDict,
+    NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
     StringConstraints,
@@ -29,6 +30,23 @@ Place = Literal[
     "front_door",
 ]
 RoomKind = Literal["kitchen", "bathroom", "bedroom", "living_room", "other"]
+WallSide = Literal["north", "east", "south", "west"]
+OpeningKind = Literal["door", "window"]
+FixtureName = Literal[
+    "tub",
+    "toilet",
+    "vanity",
+    "fridge",
+    "counter",
+    "sink",
+    "range",
+    "dishwasher",
+    "upper_cabinets",
+    "bed",
+    "closet",
+    "sofa",
+    "media_console",
+]
 Vec3 = tuple[float, float, float]
 PointXZ = tuple[float, float]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -41,6 +59,9 @@ ROOM_PLACE_NEEDS_BOTH = (
 PLACE_NEEDS_EXTERIOR = (
     "A named place is on the outside of the building, "
     f'set `space` to "{EXTERIOR}" or `place` to null.'
+)
+SPAN_RUNS_FORWARD = (
+    "A fixture's `span` is its start and end along the wall, start first."
 )
 MAX_PHOTOS_PER_LINE = 6
 LINE_IS_FULL = (
@@ -61,6 +82,34 @@ UtcDateTime = Annotated[datetime, AfterValidator(as_utc)]
 class Anchor(BaseModel):
     position: Vec3
     normal: Vec3
+
+
+class Opening(BaseModel):
+    side: WallSide
+    kind: OpeningKind
+    center: NonNegativeFloat
+    bottom: NonNegativeFloat
+    width: PositiveFloat
+    height: PositiveFloat
+
+
+class PlacedFixture(BaseModel):
+    name: FixtureName
+    side: WallSide
+    span: tuple[NonNegativeFloat, NonNegativeFloat]
+
+    @model_validator(mode="after")
+    def span_runs_forward(self) -> Self:
+        if self.span[0] >= self.span[1]:
+            raise ValueError(SPAN_RUNS_FORWARD)
+        return self
+
+
+class RoomLayout(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    openings: list[Opening]
+    fixtures: list[PlacedFixture]
 
 
 class ProjectCreate(BaseModel):
@@ -160,6 +209,7 @@ class RoomRead(BaseModel):
     height_m: float
     level: int | None
     center: PointXZ | None
+    layout: RoomLayout | None
 
 
 class LineRead(BaseModel):
