@@ -137,7 +137,7 @@ test('a project that opens on a later try shows no save error', async () => {
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(customerView())))
   vi.stubGlobal('fetch', fetchMock)
   await openProject('/p/p_1')
-  expect((await screen.findByRole('alert')).textContent).toContain('could not be opened')
+  expect((await screen.findByRole('alert')).textContent).toContain('This job could not be opened.')
 
   tabBecomesVisible()
 

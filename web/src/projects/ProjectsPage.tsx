@@ -35,9 +35,9 @@ function LoadedProject({ projectId, editKey }: ProjectAccess) {
     return (
       <main className="notice">
         {view.status === 'opening' ? (
-          <p>Opening the project.</p>
+          <p>Opening the job.</p>
         ) : (
-          <p role="alert">{`This project could not be opened. ${view.reason}`}</p>
+          <p role="alert">{`This job could not be opened. ${view.reason}`}</p>
         )}
       </main>
     )
@@ -70,7 +70,7 @@ export function ProjectsPage() {
   if (projectId === undefined) {
     return (
       <main className="notice">
-        <p role="alert">This link has no project in it. Check the link and try again.</p>
+        <p role="alert">This link has no job in it. Check the link and try again.</p>
       </main>
     )
   }
