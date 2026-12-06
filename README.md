@@ -20,11 +20,13 @@ The contractor types the address of the job. Dry Fit looks the building up in pu
 - Not in the price. The line is on the page so the customer can see it was left out on purpose.
 - Already done. The work was finished earlier and nothing is owed for it.
 
-The contractor clicks the model to pin each line to the place it is about. A room inside the building is added from its measurements, and lines pin to it the same way.
+Each line gets a pin on the model. The contractor clicks the spot, or names it: the front wall, the back left corner, the roof, the front door. Naming a place needs no mouse, so it works from a keyboard and from Codex.
+
+A room inside the building is added by its kind and size. A kitchen is drawn with cabinets, a counter, a sink, a range and a fridge, a bathroom with a tub, a toilet and a vanity. Lines pin to a room and to its fixtures the same way. The fixtures are a sketch of where such things usually go, and the page says so.
 
 The contractor sends the customer a link. The customer sees the same model and the same list, taps a pin to read the line and its reason, asks a question on any line, and agrees to the work and the price when it all makes sense. The page works on a phone, with the model fixed at the top and the list under it.
 
-If the contractor changes any line after the customer agreed, the agreement is cleared and the customer is asked again.
+If the contractor changes any line after the customer agreed, the agreement is cleared and the customer is asked again. If the scope changes while the customer is reading it, the agreement is refused and the page shows the new scope first.
 
 ## The Codex plugin
 
@@ -34,7 +36,7 @@ A contractor can set up a job from Codex in plain words. The plugin in [plugin/]
 codex exec "Start a job at 7403 Dartmouth Ave, College Park, MD for trim and porch repair. Replace the rotted corner trim for \$450, patch the siding under the window for \$300, repainting the whole side wall is not included, and the far corner trim was already replaced last spring."
 ```
 
-Codex reads the description, splits it into lines, gives each line its status and its price, and replies with the total and two links. The skill tells the model to ask when a status is unclear and never to invent a price, a line or a reason. An open project page picks the new lines up within a few seconds, so the scope appears on the model while Codex works.
+Codex reads the description, splits it into lines, gives each line its status, its price and the place the contractor named, and replies with the total and two links. "The front left corner" in the sentence becomes a pin on the front left corner of the model. The skill tells the model to ask when a status is unclear and never to invent a price, a line or a reason. An open project page picks the new lines up within a few seconds, so the scope appears on the model while Codex works.
 
 [plugin/README.md](plugin/README.md) has the install steps.
 
@@ -44,6 +46,8 @@ Codex reads the description, splits it into lines, gives each line its status an
 |---|---|---|
 | Address match | US Census Geocoder | Public domain |
 | Building outline | OpenStreetMap | ODbL 1.0 |
+| Which side faces the street | OpenStreetMap roads | ODbL 1.0 |
+| Aerial photo of the lot, shown from above | USGS and USDA NAIP orthoimagery | Public domain |
 | Floors, year built and living area | Maryland Real Property Assessments | Public domain |
 
 When no source gives a value, Dry Fit estimates it and says so. A missing height becomes 3.2 m per floor, and a missing outline becomes a plain rectangle. "About this model" on every project page lists each source, its license and what it was used for, with every estimate named.
@@ -57,6 +61,7 @@ Dry Fit does not take data from Zillow, Redfin or Realtor.com, because their ter
 - The contractor's link holds a secret edit key. The customer's link has no key, so it can view, ask and agree, and it cannot change the scope. The API refuses a change without the key and stores only a hash of it.
 - Whether a question came from the contractor or the customer is decided by the key, so neither can post as the other.
 - The agree dialog repeats every line under its status before the customer confirms, warns about a question that has no answer yet, and says that agreeing is not a payment.
+- An agreement names the version of the scope the customer was reading. The API refuses it if the scope has changed since, so nobody agrees to a line they did not see.
 - Status never depends on color alone. A line in the price has a solid blue badge, a line that is not in the price has a dashed outline, and a finished line has a solid dark badge. The same badges mark the pins on the model.
 - Dialogs keep keyboard focus inside them and close with Escape, and "Print a copy" gives a plain page with every line, its place and its questions.
 
@@ -97,4 +102,5 @@ scripts/e2e
 
 - The lookup is tuned for US addresses, and the floor count and year built come from Maryland records only.
 - A link is the only credential. Anyone who has the contractor's link can change the scope, and anyone who has the customer's link can agree.
-- Rooms are boxes drawn from their measurements. They do not show the real room.
+- A room is a sketch from its size and kind. No public source has a floor plan, so the fixtures are typical ones in typical places, not the real ones.
+- The street side and the aerial photo are fetched once per building. If OpenStreetMap or the USGS server is slow at that moment, the front faces south and the top view has no photo.
