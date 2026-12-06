@@ -18,7 +18,7 @@ import {
   toeKick,
 } from './cabinets.ts'
 import { around, inset, length, middle, part, ring, type Box, type Fixture, type FixturePart, type Footprint, type Span } from './parts.ts'
-import { claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotIn, slotOf, without, type FixtureKind, type Profile, type Slot } from './placement.ts'
+import { claim, exactly, firstSlot, freeSpans, keepClear, FITS_M, placedIn, slotIn, slotOf, without, type FixtureKind, type Profile, type Slot } from './placement.ts'
 
 const BASE_RUN: Profile = { out: [0, COUNTER_DEPTH_M], up: [0, 1.1] }
 const FRIDGE: Profile = { out: [0, 0.74], up: [0, 1.78] }
@@ -103,9 +103,10 @@ export const KITCHEN_FIXTURES = {
     label: 'Counter',
     widths: [1.8, SHORTEST_RUN_M],
     build: (room, slot, layout) => {
-      const onThisWall = layout.filter((placed) => placed.side === slot.wall.side && STANDS_ON_THE_FLOOR.has(placed.name)).map((placed) => placed.span)
+      const onThisWall = layout.filter((placed) => placed.side === slot.wall.side && STANDS_ON_THE_FLOOR.has(placed.name))
       const blind = blindCorner(room, slot, layout)
-      const run: Run = { ...slot, open: without(slot.span, blind === null ? onThisWall : [...onThisWall, blind]) }
+      const standing = onThisWall.map((placed) => placed.span)
+      const run: Run = { ...slot, open: without(slot.span, blind === null ? standing : [...standing, blind]) }
       return [
         { name: 'base cabinets', hidesWith: null, parts: baseCabinets(run, blind) },
         { name: 'counter', hidesWith: null, parts: counter(slot, onThisWall) },
@@ -116,7 +117,10 @@ export const KITCHEN_FIXTURES = {
     ...COUNTER_HEIGHT_FIXTURE,
     label: 'Sink',
     widths: [SINK_WIDTH_M],
-    build: (_room, slot) => [{ name: 'sink', hidesWith: null, parts: [...sink(slot), ...ring(slot.wall, 'counter', { along: slot.span, out: [0, COUNTER_DEPTH_M] }, sinkOpening(slot.span), COUNTER_SLAB)] }],
+    build: (_room, slot, layout) => {
+      const top = underACounter(slot, layout) ? [] : ring(slot.wall, 'counter', { along: slot.span, out: [0, COUNTER_DEPTH_M] }, sinkOpening(slot.span), COUNTER_SLAB)
+      return [{ name: 'sink', hidesWith: null, parts: [...sink(slot), ...top] }]
+    },
   },
   range: {
     ...COUNTER_HEIGHT_FIXTURE,
@@ -128,7 +132,10 @@ export const KITCHEN_FIXTURES = {
     ...COUNTER_HEIGHT_FIXTURE,
     label: 'Dishwasher',
     widths: [DISHWASHER_WIDTH_M],
-    build: (_room, slot) => [{ name: 'dishwasher', hidesWith: null, parts: [...dishwasher(slot), part(slot.wall, 'counter', { along: slot.span, out: [0, COUNTER_DEPTH_M], up: COUNTER_SLAB })] }],
+    build: (_room, slot, layout) => {
+      const top = underACounter(slot, layout) ? [] : [part(slot.wall, 'counter', { along: slot.span, out: [0, COUNTER_DEPTH_M], up: COUNTER_SLAB })]
+      return [{ name: 'dishwasher', hidesWith: null, parts: [...dishwasher(slot), ...top] }]
+    },
   },
   upper_cabinets: {
     label: 'Upper cabinets',
@@ -198,9 +205,40 @@ function baseCabinets(run: Run, blindCorner: Span | null): FixturePart[] {
   return [...cabinets, part(run.wall, 'cabinet', { along: blindCorner, out: [0, COUNTER_DEPTH_M], up: [0, BASE_TOP_M] })]
 }
 
-function counter({ wall, span }: Slot, standing: Span[]): FixturePart[] {
-  const slabs = without(span, standing).map((along) => part(wall, 'counter', { along, out: [0, COUNTER_DEPTH_M], up: COUNTER_SLAB }))
-  return [...slabs, part(wall, 'tile', { along: span, out: [0, BACKSPLASH_THICKNESS_M], up: [COUNTER_TOP_M, COUNTER_TOP_M + LOW_BACKSPLASH_M] })]
+function counter({ wall, span }: Slot, onThisWall: readonly PlacedFixture[]): FixturePart[] {
+  const cooktops = onThisWall.filter((placed) => placed.name === 'range').map((placed) => placed.span)
+  const tops = without(span, cooktops)
+  const covered = (placed: PlacedFixture) => tops.some((top) => within(placed.span, top))
+  const ownTops = onThisWall.filter((placed) => placed.name !== 'range' && !covered(placed)).map((placed) => placed.span)
+  const sinks = onThisWall.filter((placed) => placed.name === 'sink' && covered(placed)).map((placed) => placed.span)
+  const slabs = tops
+    .flatMap((top) => without(top, ownTops))
+    .flatMap((along) => splitBetween(along, sinks.filter((sink) => within(sink, along))))
+    .map(({ along, sink }) => {
+      const slab: Footprint = { along, out: [0, COUNTER_DEPTH_M] }
+      return sink === null ? [part(wall, 'counter', { ...slab, up: COUNTER_SLAB })] : ring(wall, 'counter', slab, sinkOpening(sink), COUNTER_SLAB)
+    })
+  return [...slabs.flat(), part(wall, 'tile', { along: span, out: [0, BACKSPLASH_THICKNESS_M], up: [COUNTER_TOP_M, COUNTER_TOP_M + LOW_BACKSPLASH_M] })]
+}
+
+function underACounter(slot: Slot, layout: readonly PlacedFixture[]): boolean {
+  const onThisWall = layout.filter((placed) => placed.side === slot.wall.side)
+  const cooktops = onThisWall.filter((placed) => placed.name === 'range').map((placed) => placed.span)
+  return onThisWall.some((placed) => placed.name === 'counter' && without(placed.span, cooktops).some((top) => within(slot.span, top)))
+}
+
+function within(inner: Span, outer: Span): boolean {
+  return inner[0] >= outer[0] - FITS_M && inner[1] <= outer[1] + FITS_M
+}
+
+function splitBetween(along: Span, sinks: Span[]): { along: Span; sink: Span | null }[] {
+  if (sinks.length === 0) {
+    return [{ along, sink: null }]
+  }
+  const sorted = [...sinks].sort((first, second) => first[0] - second[0])
+  const cuts = sorted.slice(1).map((sink, index) => (sorted[index][1] + sink[0]) / 2)
+  const edges = [along[0], ...cuts, along[1]]
+  return sorted.map((sink, index) => ({ along: [edges[index], edges[index + 1]], sink }))
 }
 
 function sinkOpening(span: Span): Footprint {

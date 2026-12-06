@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Room, RoomKind, RoomSetting } from '../schemas.ts'
 import { COUNTER_TOP_M } from './cabinets.ts'
+import { inStandardPosition } from '../room.ts'
 import { fixturesInView, furnish, typicalLayout } from './furnish.ts'
 import { overlaps, partBox, type Box, type Fixture } from './parts.ts'
 import { keepClear } from './placement.ts'
@@ -46,6 +47,18 @@ function boxesOf(fixture: Fixture): Box[] {
 
 function names(room: Room): string[] {
   return furnish(room).map((fixture) => fixture.name)
+}
+
+function toTheMillimeter(fixtures: Fixture[]): Fixture[] {
+  const mm = (meters: number) => Math.round(meters * 1000) + 0
+  return fixtures.map((fixture) => ({
+    ...fixture,
+    parts: fixture.parts.map((part) => ({
+      ...part,
+      center: [mm(part.center[0]), mm(part.center[1]), mm(part.center[2])],
+      size: [mm(part.size[0]), mm(part.size[1]), mm(part.size[2])],
+    })),
+  }))
 }
 
 function topOf(fixture: Fixture): number {
@@ -97,9 +110,9 @@ describe.each(FURNISHED_KINDS)('a %s of any size', (kind) => {
     }
   })
 
-  test('looks the same when its typical layout is saved as its own', () => {
-    for (const room of rooms) {
-      expect(furnish({ ...room, layout: typicalLayout(room) }), label(room)).toEqual(furnish(room))
+  test('looks the same when its typical layout is saved as its own, unless the typical plan was mirrored to fit', () => {
+    for (const room of rooms.filter((room) => !inStandardPosition(room).turn.mirrored)) {
+      expect(toTheMillimeter(furnish({ ...room, layout: typicalLayout(room) })), label(room)).toEqual(toTheMillimeter(furnish(room)))
     }
   })
 
@@ -110,6 +123,104 @@ describe.each(FURNISHED_KINDS)('a %s of any size', (kind) => {
     }
   })
 })
+
+const MAINS_TYPICAL_ROOMS: [Room, [string, number[], number[], number[]][]][] = [
+  [
+    roomInFeet('bathroom', 5, 5),
+    [
+      ['toilet', [-69, 0, -75], [-27, 83, -5], [-48, 50, -49]],
+      ['vanity', [-76, 0, -4], [-29, 98, 76], [-52, 71, 36]],
+    ],
+  ],
+  [
+    roomInFeet('bathroom', 8, 12, 8, {
+      outsideWalls: ['south', 'east'],
+      doorWall: 'north',
+      belowGround: false,
+    }),
+    [
+      ['tub', [44, 0, 13], [122, 65, 183], [82, 39, 130]],
+      ['toilet', [-6, 0, -182], [36, 83, -112], [15, 50, -156]],
+      ['vanity', [52, 0, -183], [122, 98, -127], [87, 71, -154]],
+      ['mirror', [57, 108, -183], [117, 185, -181], [87, 147, -182]],
+    ],
+  ],
+  [
+    roomInFeet('kitchen', 12, 10),
+    [
+      ['fridge', [-180, 0, 74], [-109, 176, 150], [-123, 81, 112]],
+      ['base cabinets', [-183, 0, -152], [-120, 87, 72], [-134, 51, -10]],
+      ['base cabinets', [-120, 0, -152], [70, 87, -90], [-29, 52, -102]],
+      ['counter', [-183, 87, -152], [-120, 101, 72], [-158, 90, -16]],
+      ['counter', [-120, 87, -152], [70, 101, -90], [-25, 91, -131]],
+      ['sink', [-183, 0, -40], [-120, 108, 40], [-143, 69, 0]],
+      ['range', [-63, 0, -152], [12, 92, -86], [-25, 72, -104]],
+      ['upper cabinets', [-183, 137, -152], [70, 213, -117], [-69, 166, -123]],
+      ['backsplash', [-183, 101, -152], [70, 137, -151], [-56, 119, -152]],
+      ['range hood', [-63, 162, -152], [12, 213, -102], [-25, 178, -132]],
+    ],
+  ],
+  [
+    roomInFeet('kitchen', 12, 12, 8, {
+      outsideWalls: ['north', 'west'],
+      doorWall: 'east',
+      belowGround: false,
+    }),
+    [
+      ['fridge', [-181, 0, -180], [-105, 176, -109], [-143, 81, -123]],
+      ['base cabinets', [-103, 0, -183], [183, 87, -120], [26, 51, -134]],
+      ['base cabinets', [120, 0, -120], [183, 87, 70], [132, 52, -29]],
+      ['counter', [-103, 87, -183], [183, 101, -120], [16, 90, -158]],
+      ['counter', [120, 87, -120], [183, 101, 70], [162, 91, -25]],
+      ['sink', [-40, 0, -183], [40, 108, -120], [0, 69, -143]],
+      ['range', [117, 0, -63], [183, 92, 12], [134, 72, -25]],
+      ['dishwasher', [40, 0, -183], [100, 87, -119], [70, 51, -134]],
+      ['upper cabinets', [147, 137, -183], [183, 213, 70], [153, 166, -69]],
+      ['backsplash', [182, 101, -183], [183, 137, 70], [182, 119, -56]],
+      ['range hood', [133, 162, -63], [183, 213, 12], [163, 178, -25]],
+    ],
+  ],
+  [
+    roomInFeet('bedroom', 12, 5, 8, {
+      outsideWalls: ['south', 'east'],
+      doorWall: 'north',
+      belowGround: false,
+    }),
+    [['closet door', [-171, 0, 71], [-70, 211, 76], [-114, 120, 74]]],
+  ],
+  [
+    roomInFeet('living_room', 8, 8, 8, {
+      outsideWalls: ['south', 'east'],
+      doorWall: 'north',
+      belowGround: false,
+    }),
+    [
+      ['sofa', [27, 0, -115], [118, 78, 115], [77, 36, 0]],
+      ['media console', [-122, 0, -27], [-74, 54, 122], [-87, 27, 49]],
+      ['television', [-110, 54, -17], [-92, 132, 112], [-101, 70, 47]],
+    ],
+  ],
+]
+
+test.each(MAINS_TYPICAL_ROOMS.map(([room, expected]) => [label(room), room, expected] as const))(
+  'a %s with no saved layout is drawn as it was before layouts could be saved',
+  (_label, room, expected) => {
+    const centimeters = (meters: number) => Math.round(meters * 100)
+    const extents = furnish(room).map((fixture) => {
+      const boxes = boxesOf(fixture)
+      const axes = [0, 1, 2] as const
+      return [
+        fixture.name,
+        axes.map((axis) => centimeters(Math.min(...boxes.map((box) => box.min[axis])))),
+        axes.map((axis) => centimeters(Math.max(...boxes.map((box) => box.max[axis])))),
+        axes.map((axis) => centimeters(fixture.parts.reduce((sum, part) => sum + part.center[axis], 0) / fixture.parts.length)),
+      ]
+    })
+
+    const inAnyOrder = (fixtures: unknown[]) => fixtures.map((fixture) => JSON.stringify(fixture)).sort()
+    expect(inAnyOrder(extents)).toEqual(inAnyOrder(expected))
+  },
+)
 
 test('a typical kitchen has an L of cabinets with a sink, a range and a fridge', () => {
   const found = names(roomInFeet('kitchen', 12, 12))

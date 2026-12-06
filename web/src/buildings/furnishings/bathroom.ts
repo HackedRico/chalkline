@@ -1,8 +1,8 @@
 import { wallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import { TOE_KICK_M, basin, bodyDepth, carcass, faucet, fronts, toeKick } from './cabinets.ts'
-import { around, inset, length, middle, part, ring, type FixturePart, type Footprint, type Span } from './parts.ts'
-import { FITS_M, claim, exactly, firstSlot, freeSpans, keepClear, placedIn, type FixtureKind, type Profile, type Slot, type Width } from './placement.ts'
+import { around, inset, length, middle, part, ring, type FixturePart, type Footprint } from './parts.ts'
+import { FITS_M, claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotOf, type FixtureKind, type Profile, type Slot, type Width } from './placement.ts'
 
 const TUB_WIDTH_M = 0.78
 const TUB_HEIGHT_M = 0.54
@@ -22,12 +22,12 @@ const NARROWEST_FULL_DEPTH_VANITY_M = 0.6
 const FULL_VANITY_DEPTH_M = 0.53
 const SHALLOW_VANITY_DEPTH_M = 0.45
 
-type Fit = { toiletWidth: number; vanityWidth: Width }
+type Fit = { toiletWidth: number; vanityWidth: Width; vanityDepth: number }
 
 const FITS: Fit[] = [
-  { toiletWidth: 0.75, vanityWidth: { min: NARROWEST_FULL_DEPTH_VANITY_M, max: 1.2 } },
-  { toiletWidth: 0.75, vanityWidth: { min: 0.5, max: NARROWEST_FULL_DEPTH_VANITY_M - 0.01 } },
-  { toiletWidth: 0.5, vanityWidth: { min: 0.45, max: NARROWEST_FULL_DEPTH_VANITY_M - 0.01 } },
+  { toiletWidth: 0.75, vanityWidth: { min: NARROWEST_FULL_DEPTH_VANITY_M, max: 1.2 }, vanityDepth: FULL_VANITY_DEPTH_M },
+  { toiletWidth: 0.75, vanityWidth: { min: 0.5, max: 0.9 }, vanityDepth: SHALLOW_VANITY_DEPTH_M },
+  { toiletWidth: 0.5, vanityWidth: { min: 0.45, max: 0.9 }, vanityDepth: SHALLOW_VANITY_DEPTH_M },
 ]
 
 export function planBathroom(room: Room): PlacedFixture[] {
@@ -40,8 +40,12 @@ function usefulness(fixtures: PlacedFixture[]): number {
   return count * 2 + (found.has('toilet') ? 1 : 0)
 }
 
-function vanityDepth(span: Span): number {
-  return length(span) >= NARROWEST_FULL_DEPTH_VANITY_M - FITS_M ? FULL_VANITY_DEPTH_M : SHALLOW_VANITY_DEPTH_M
+function vanityDepth(room: Room, slot: Slot, layout: readonly PlacedFixture[]): number {
+  const others = layout.filter((placed) => placed.name === 'tub' || placed.name === 'toilet')
+  const taken = [...keepClear(room), ...others.flatMap((placed) => claim(slotOf(room, placed), [placed.name === 'tub' ? TUB : TOILET]))]
+  const wideEnough = length(slot.span) >= NARROWEST_FULL_DEPTH_VANITY_M - FITS_M
+  const deepFits = freeSpans(slot.wall, [vanityProfile(FULL_VANITY_DEPTH_M)], taken, slot.span).some((span) => length(span) >= length(slot.span) - FITS_M)
+  return wideEnough && deepFits ? FULL_VANITY_DEPTH_M : SHALLOW_VANITY_DEPTH_M
 }
 
 function vanityProfile(depth: number): Profile {
@@ -81,7 +85,7 @@ function planWith(room: Room, fit: Fit): PlacedFixture[] {
     taken.push(...claim(toiletSlot, [TOILET]))
   }
 
-  const vanity = vanityProfile(fit.vanityWidth.min >= NARROWEST_FULL_DEPTH_VANITY_M ? FULL_VANITY_DEPTH_M : SHALLOW_VANITY_DEPTH_M)
+  const vanity = vanityProfile(fit.vanityDepth)
   const mirror = mirrorProfile(room)
   const vanityChoices = [
     { wall: north, prefer: 0 },
@@ -114,13 +118,13 @@ export const BATHROOM_FIXTURES = {
   vanity: {
     label: 'Vanity',
     widths: [0.9, 0.5],
-    profiles: (_room, span) => [vanityProfile(vanityDepth(span))],
-    build: (room, slot) => {
+    profiles: () => [vanityProfile(SHALLOW_VANITY_DEPTH_M)],
+    build: (room, slot, layout) => {
       const mirror = mirrorProfile(room)
       const clear = freeSpans(slot.wall, [mirror], keepClear(room), slot.span)
       const mirrorFits = length(mirror.up) >= SHORTEST_MIRROR_M && clear.some((span) => length(span) >= length(slot.span) - FITS_M)
       return [
-        { name: 'vanity', hidesWith: null, parts: vanityCabinet(slot, vanityDepth(slot.span)) },
+        { name: 'vanity', hidesWith: null, parts: vanityCabinet(slot, vanityDepth(room, slot, layout)) },
         ...(mirrorFits ? [{ name: 'mirror', hidesWith: slot.wall.side, parts: mirrorOnWall(slot, mirror) }] : []),
       ]
     },
