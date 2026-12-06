@@ -191,9 +191,7 @@ test('says so when the project cannot be opened', async () => {
 
 test('a save the API turns down for its fields shows a sentence, not the request', async () => {
   const fetchMock = apiResponds(customerView())
-  apiRefuses(fetchMock, 422, [
-    { type: 'string_too_long', loc: ['body', 'text'], msg: 'String should have at most 2000 characters' },
-  ])
+  apiRefuses(fetchMock, 422, '`text`: String should have at most 2000 characters.')
   await openProject('/p/p_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
 
@@ -201,7 +199,7 @@ test('a save the API turns down for its fields shows a sentence, not the request
   await userEvent.click(screen.getByRole('button', { name: 'Send' }))
 
   const banner = await screen.findByRole('alert')
-  expect(banner.textContent).toContain('Check text: String should have at most 2000 characters.')
+  expect(banner.textContent).toContain('`text`: String should have at most 2000 characters.')
   expect(banner.textContent).not.toContain('/api/projects')
 })
 
