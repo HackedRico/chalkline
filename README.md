@@ -83,6 +83,7 @@ scripts/dev
 The web app is at http://localhost:5173 and the API docs are at http://localhost:8000/docs. On the start page, "Fill in a sample address" gives you a house that is known to work.
 
 With the app running, `scripts/demo` creates a sample job with a full scope, a furnished kitchen and an answered question, and prints the contractor's link and the customer's link.
+`scripts/sample-shot` creates that job again and saves its customer view as `web/public/sample-job.jpg`, the picture on the start page and at the top of this README. Run it when the job page changes enough that the picture no longer matches.
 
 `docker compose up --build` runs the same app against Postgres. That path has not been run since the first scaffold.
 

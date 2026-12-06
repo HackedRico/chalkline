@@ -156,7 +156,7 @@ export function StartPage() {
         <figure className="start-shot">
           <img
             src="/sample-job.jpg"
-            alt="A two story house as a 3D model with numbered pins on the walls, beside a list of work with prices that add up to $1,550"
+            alt="A two story house as a 3D model with numbered pins on the walls, beside a list of work with prices that add up to $3,930"
           />
           <figcaption>
             A real address in College Park. Blue pins are in the price, dashed pins are not.
