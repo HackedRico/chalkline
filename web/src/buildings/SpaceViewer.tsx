@@ -31,7 +31,7 @@ import {
   type Zoom,
 } from './camera.ts'
 import type { Point2 } from './geometry.ts'
-import { lookAroundHint, movedThisSession, rememberMoved } from './hint.ts'
+import { KEYS_HELP, lookAroundHint, movedThisSession, rememberMoved } from './hint.ts'
 import { frontHeading, planHouse, SOUTH } from './house.ts'
 import { HouseModel } from './HouseModel.tsx'
 import { isClick, type Pointer } from './input.ts'
@@ -69,7 +69,6 @@ type Steer = (controls: Controls, animate: boolean) => void
 const NOTHING_COVERED: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
 const EDGES = ['top', 'right', 'bottom', 'left'] as const
 const OPENING_VIEW: ViewState = { outlook: 'front', fromAbove: false, atStart: true }
-const KEYS_HELP = 'Arrow keys turn the model. Plus and minus zoom. Home goes back to the start view.'
 
 const SPACE_SETUP: Record<Space['kind'], SpaceSetup> = {
   room: { camera: ROOM_CAMERA, Lighting: RoomLighting },

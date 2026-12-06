@@ -51,8 +51,8 @@ export function SpotPicker({ near, picked, onPick }: Props) {
   const settled = settledUrl?.url === url ? settledUrl : null
   const offset = drag?.moved ?? (settled === null ? lastMove : NO_MOVE)
   const pin = picked === null || drag !== null ? null : fractionOf(view, picked)
-  const closer = zoomed(view, 1)
-  const wider = zoomed(view, -1)
+  const zoomedIn = zoomed(view, 1)
+  const zoomedOut = zoomed(view, -1)
 
   function moveTo(next: PickerView, moved: Fraction = NO_MOVE) {
     setLastMove(moved)
@@ -91,10 +91,10 @@ export function SpotPicker({ near, picked, onPick }: Props) {
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       onPick(view.center)
-    } else if ((event.key === '+' || event.key === '=') && closer !== null) {
-      moveTo(closer)
-    } else if (event.key === '-' && wider !== null) {
-      moveTo(wider)
+    } else if ((event.key === '+' || event.key === '=') && zoomedIn !== null) {
+      moveTo(zoomedIn)
+    } else if (event.key === '-' && zoomedOut !== null) {
+      moveTo(zoomedOut)
     }
   }
 
@@ -124,7 +124,7 @@ export function SpotPicker({ near, picked, onPick }: Props) {
         {pin !== null && isOnPhoto(pin) && (
           <span className="spot-picker-pin" style={{ left: percent(pin.x), top: percent(pin.y) }} aria-hidden="true" />
         )}
-        {settled === null && <p className="spot-picker-note">Loading the photo</p>}
+        {settled === null && <p className="spot-picker-note">Loading the photo.</p>}
         {settled?.loaded === false && (
           <p className="spot-picker-note">The aerial photo did not load. Move the photo or try again in a minute.</p>
         )}
@@ -132,11 +132,11 @@ export function SpotPicker({ near, picked, onPick }: Props) {
       <div className="spot-picker-bar">
         <span>{photoSize(view.sideM)} across. Photo: USGS The National Map</span>
         <div className="spot-picker-zoom">
-          <button type="button" className="button" disabled={closer === null} onClick={() => closer && moveTo(closer)}>
-            Closer
+          <button type="button" className="button" disabled={zoomedIn === null} onClick={() => zoomedIn && moveTo(zoomedIn)}>
+            Zoom in
           </button>
-          <button type="button" className="button" disabled={wider === null} onClick={() => wider && moveTo(wider)}>
-            Wider
+          <button type="button" className="button" disabled={zoomedOut === null} onClick={() => zoomedOut && moveTo(zoomedOut)}>
+            Zoom out
           </button>
         </div>
       </div>
