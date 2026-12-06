@@ -72,6 +72,8 @@ Routes:
 
 ### Project
 
+A Project is what the UI calls a job. The API, the code and this file say project, and every word a person reads in the app says job.
+
 ```json
 {
   "id": "p_k2m8xq",
@@ -302,9 +304,19 @@ export const PIN_COLORS: Record<PinStatus, string>
 - The viewer keeps its own controls in the bottom left corner, or on the left edge when it is narrow. The page puts the job in the top left, the place bar in the top right, the placing prompt in the top center and the legend in the bottom right. On a phone the place bar is a strip under the model.
 - The viewer measures its own controls and what the page lays over it when a space opens and when it changes size. The start view and the top view fit the building into the part left clear, and the middle of that part is where the camera looks.
 
+### What `projects/index.ts` exports
+
+```ts
+export { ProjectsPage } from './ProjectsPage.tsx'
+export { StartPage } from './StartPage.tsx'
+```
+
+- `StartPage` is the page at `/`.
+- `ProjectsPage` is the page at `/p/:projectId`. It reads the edit key from `?key=`.
+
 ### Pages, owned by `projects`
 
-- `/` asks for an address and a job title, creates the project and goes to `/p/{id}`.
+- `/` asks for an address and a job title, creates the project and goes to `/p/{id}`. It also shows the sample job, "Trim, siding and door repair" on 7403 Dartmouth Ave, and the jobs this browser opened before. `web/src/projects/sampleJob.json` holds the sample job's six lines, and `scripts/demo` creates the same job.
 - `/p/{id}?key={edit_key}` is the contractor's workspace. In a room, "Arrange the room" opens the `RoomPlanEditor` in place of the small house plan. The customer's view of a room with a saved layout says the contractor placed its doors, windows and fixtures. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
 - `/p/{id}` is the customer's view of the same project. It can ask and agree, and cannot change the scope.
 
