@@ -50,6 +50,14 @@ USA_STRUCTURES_URL = (
 USA_STRUCTURES_TIMEOUT_S = 15.0
 USA_STRUCTURES_FIELDS = "PROP_ADDR,OCC_CLS,PRIM_OCC,HEIGHT"
 HOUSE_NUMBER = re.compile(r"[0-9A-Za-z-]+")
+RESIDENTIAL = "Residential"
+UNCLASSIFIED = "Unclassified"
+MANUFACTURED_HOME = "Manufactured Home"
+HOUSE_OCCUPANCIES = frozenset({"Single Family Dwelling", MANUFACTURED_HOME})
+HALL_OCCUPANCY_CLASSES = frozenset(
+    {"Assembly", "Industrial", "Agriculture", "Utility and Misc"}
+)
+HALL_OCCUPANCIES = frozenset({"Wholesale Trade"})
 
 MARYLAND_URL = "https://opendata.maryland.gov/resource/ed4q-f8tm.json"
 MARYLAND_TIMEOUT_S = 15.0

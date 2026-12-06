@@ -49,7 +49,6 @@ NEARBY_BUILDING_RADIUS_M = 60
 NOMINATIM_AGREEMENT_M = 150.0
 ADDRESSED_STRUCTURE_RADIUS_M = 2000
 SAME_BUILDING_M = 5.0
-RESIDENTIAL = "Residential"
 ORDINAL = re.compile(r"^(\d+)(ST|ND|RD|TH)$")
 NEARBY_ROAD_RADIUS_M = 120
 STREET_KINDS = frozenset(
@@ -297,7 +296,7 @@ def addressed_structure(
     return max(
         (structure for structure in structures if _names_address(structure, census)),
         key=lambda structure: (
-            structure.occupancy_class == RESIDENTIAL,
+            structure.occupancy_class == sources.RESIDENTIAL,
             _area_m2(structure),
         ),
         default=None,
