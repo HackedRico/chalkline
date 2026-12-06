@@ -52,6 +52,7 @@ NEARBY_BUILDING_RADIUS_M = 60
 NOMINATIM_AGREEMENT_M = 150.0
 ADDRESSED_STRUCTURE_RADIUS_M = 2000
 SAME_BUILDING_M = 5.0
+LARGEST_HOUSE_M2 = 700.0
 ORDINAL = re.compile(r"^(\d+)(ST|ND|RD|TH)$")
 PLACE_NAME_PARTS = 3
 NEARBY_ROAD_RADIUS_M = 120
@@ -384,9 +385,17 @@ def addressed_structure(
         (structure for structure in structures if _names_address(structure, census)),
         key=lambda structure: (
             structure.occupancy_class == sources.RESIDENTIAL,
+            not _is_too_large_for_a_house(structure),
             _area_m2(structure),
         ),
         default=None,
+    )
+
+
+def _is_too_large_for_a_house(structure: sources.Structure) -> bool:
+    return (
+        structure.occupancy in sources.HOUSE_OCCUPANCIES
+        and _area_m2(structure) > LARGEST_HOUSE_M2
     )
 
 

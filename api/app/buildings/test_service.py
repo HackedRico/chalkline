@@ -676,6 +676,32 @@ def test_street_names_match_across_spellings(
     assert service.addressed_structure([found], census) is found
 
 
+def test_barn_at_the_address_does_not_win_over_the_house() -> None:
+    barn = dataclasses.replace(
+        structure("7503 PRINCETON AVENUE", 0, 0, side_m=34),
+        occupancy="Single Family Dwelling",
+    )
+    house = dataclasses.replace(
+        structure("7503 PRINCETON AVENUE", 100, 0, side_m=12),
+        occupancy="Single Family Dwelling",
+    )
+
+    assert service.addressed_structure([barn, house], PRINCETON) is house
+
+
+def test_large_apartment_building_at_the_address_wins_over_its_shed() -> None:
+    apartments = dataclasses.replace(
+        structure("7503 PRINCETON AVENUE", 0, 0, side_m=34),
+        occupancy="Multi - Family Dwelling",
+    )
+    shed = dataclasses.replace(
+        structure("7503 PRINCETON AVENUE", 100, 0, side_m=4),
+        occupancy="Multi - Family Dwelling",
+    )
+
+    assert service.addressed_structure([shed, apartments], PRINCETON) is apartments
+
+
 def test_no_structure_has_the_address() -> None:
     neighbor = structure("7501 PRINCETON AVENUE", 0, 0)
     unaddressed = structure(None, 20, 0)
