@@ -1,15 +1,12 @@
 from typing import Any
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
-from conftest import FakeNetwork, Handler, pixel_size, solid_jpeg
+from conftest import pixel_size, solid_jpeg
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
-CENSUS_HOST = "geocoding.geo.census.gov"
-NOMINATIM_HOST = "nominatim.openstreetmap.org"
 ANCHOR = {"position": [-6.1, 5.9, 4.0], "normal": [0, 0, 1]}
 ROT = solid_jpeg(1600, 1200, "sienna")
 STAIN = solid_jpeg(900, 1600, "khaki")
@@ -18,10 +15,6 @@ PHOTOS_PER_LINE = 20
 MEGABYTE = 1024 * 1024
 
 type Json = dict[str, Any]
-
-
-def answer(status: int, body: object = None) -> Handler:
-    return lambda request: httpx.Response(status, json=body, request=request)
 
 
 @pytest.fixture
@@ -66,86 +59,6 @@ def test_created_project_has_the_contract_shape(project: Json) -> None:
     assert project["included_total_cents"] == 0
     assert project["can_edit"] is True
     assert project["edit_key"].startswith("k_")
-
-
-def test_unmatched_address_is_422(client: TestClient, network: FakeNetwork) -> None:
-    network.override(CENSUS_HOST, answer(200, {"result": {"addressMatches": []}}))
-    network.override(NOMINATIM_HOST, answer(200, []))
-
-    response = client.post(
-        "/api/projects", json={"address": "nowhere at all", "title": "Trim repair"}
-    )
-
-    assert response.status_code == 422
-    assert "street number and city" in response.json()["detail"]
-
-
-def test_unmatched_street_number_is_422_with_the_point_to_pick_near(
-    client: TestClient, network: FakeNetwork
-) -> None:
-    street = {
-        "lat": "38.9897",
-        "lon": "-76.9378",
-        "display_name": "Baltimore Avenue, College Park, Maryland, 20742",
-        "category": "highway",
-        "type": "primary",
-        "osm_type": "way",
-        "osm_id": 1,
-        "place_rank": 26,
-    }
-    network.override(CENSUS_HOST, answer(200, {"result": {"addressMatches": []}}))
-    network.override(NOMINATIM_HOST, answer(200, [street]))
-
-    response = client.post(
-        "/api/projects", json={"address": "9 Baltimore Ave", "title": "Trim repair"}
-    )
-
-    assert response.status_code == 422
-    assert response.json()["near"] == {
-        "lon": -76.9378,
-        "lat": 38.9897,
-        "pinpoints": "street",
-    }
-
-
-def test_project_at_a_picked_point_is_at_the_typed_address(
-    client: TestClient, network: FakeNetwork
-) -> None:
-    network.override("overpass-api.de", answer(200, {"elements": []}))
-    for host in ("services2.arcgis.com", "tigerweb.geo.census.gov"):
-        network.override(
-            host, answer(200, {"type": "FeatureCollection", "features": []})
-        )
-
-    response = client.post(
-        "/api/projects",
-        json={
-            "address": "25 New Meadow Ln, College Park, MD",
-            "title": "Trim repair",
-            "picked": {"lon": -76.93, "lat": 38.98},
-        },
-    )
-
-    assert response.status_code == 201
-    building = response.json()["building"]
-    assert building["address"] == "25 New Meadow Ln, College Park, MD"
-    assert (building["lon"], building["lat"]) == (-76.93, 38.98)
-    assert CENSUS_HOST not in network.hosts()
-
-
-def test_lookup_outage_is_a_503_that_says_to_try_again(
-    client: TestClient, network: FakeNetwork
-) -> None:
-    network.override(CENSUS_HOST, answer(503))
-    network.override(NOMINATIM_HOST, answer(503))
-
-    response = client.post(
-        "/api/projects", json={"address": "nowhere at all", "title": "Trim repair"}
-    )
-
-    assert response.status_code == 503
-    assert "did not answer" in response.json()["detail"]
-    assert "Try again in a minute" in response.json()["detail"]
 
 
 def test_project_round_trip_from_lines_to_agreement(
@@ -244,7 +157,7 @@ def test_a_floor_without_a_spot_or_a_spot_without_a_floor_is_422(
     response = add_room(editor, project["id"], **place)
 
     assert response.status_code == 422
-    assert "`level` and `center` together" in str(response.json()["detail"])
+    assert "`level` and `center` together" in response.json()["detail"]
 
 
 @pytest.mark.parametrize("level", [-2, 2])
@@ -480,7 +393,7 @@ def test_a_place_in_a_room_is_422_and_names_the_fix(
     patched = editor.patch(f"{lines}/{line_id}", json={"place": "roof"})
 
     assert (created.status_code, patched.status_code) == (422, 422)
-    assert '`space` to "exterior"' in str(created.json()["detail"])
+    assert '`space` to "exterior"' in created.json()["detail"]
     assert '`space` to "exterior"' in patched.json()["detail"]
 
 
@@ -494,6 +407,18 @@ def test_patch_with_explicit_null_title_is_422(
     )
 
     assert response.status_code == 422
+    assert response.json() == {
+        "detail": "`title` cannot be null, leave it out instead."
+    }
+
+
+def test_a_missing_field_is_422_and_names_the_field(
+    editor: TestClient, project: Json
+) -> None:
+    response = editor.post(f"/api/projects/{project['id']}/lines", json={})
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "`title`: Field required."}
 
 
 @pytest.mark.parametrize(

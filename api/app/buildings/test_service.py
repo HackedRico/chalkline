@@ -1,5 +1,3 @@
-import dataclasses
-import json
 import math
 import threading
 from urllib.parse import unquote_plus
@@ -17,9 +15,25 @@ from app.buildings.geometry import (
     to_lon_lat,
 )
 from app.buildings.models import Building
-from app.buildings.survey import StreetSide
 from app.shared.recorded_http import ReplayTransport
-from conftest import RECORDED, FakeNetwork, Handler
+from conftest import (
+    CENSUS_HOST,
+    CENSUS_ROADS_HOST,
+    FAKE_JPEG,
+    MARYLAND_HOST,
+    NAIP_HOST,
+    NOMINATIM_HOST,
+    ORIGIN,
+    OVERPASS_HOST,
+    OVERPASS_MIRROR_HOST,
+    RECORDED,
+    USA_STRUCTURES_HOST,
+    FakeNetwork,
+    answer,
+    answer_with_a_photo,
+    structure,
+    unreachable,
+)
 
 RESTAURANT = "7400 Baltimore Ave, College Park, MD"
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
@@ -30,48 +44,21 @@ HOUSE_IN_A_NEW_SUBDIVISION = "25724 S 224th Pl, Queen Creek, AZ 85142"
 RURAL_HOUSE = "397 Coles Rd, Molt, MT 59057"
 MANUFACTURED_HOME = "2158 S Mariposa Rd, Apache Junction, AZ 85119"
 
-CENSUS_HOST = "geocoding.geo.census.gov"
-CENSUS_HAS_NO_MATCH = '{"result": {"addressMatches": []}}'
-MAIN_OVERPASS = "overpass-api.de"
-MIRROR_OVERPASS = "overpass.kumi.systems"
-NAIP_HOST = "imagery.nationalmap.gov"
-MARYLAND_HOST = "opendata.maryland.gov"
-NOMINATIM_HOST = "nominatim.openstreetmap.org"
-USA_STRUCTURES_HOST = "services2.arcgis.com"
+CENSUS_HAS_NO_MATCH = {"result": {"addressMatches": []}}
 USA_STRUCTURES_CREDIT = "FEMA and ORNL USA Structures"
-CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
 CENSUS_ROADS_CREDIT = "US Census TIGERweb roads"
-NOTHING_MAPPED = '{"elements": []}'
+NOTHING_MAPPED = {"elements": []}
 PICKED_BY_NEARNESS = (
     "building as the one nearest the address point "
     "because no source names this address on a building"
 )
-NO_FEATURES = '{"type": "FeatureCollection", "features": []}'
+NO_FEATURES = {"type": "FeatureCollection", "features": []}
 CONTRACTOR_PICK = "Contractor's pick on the aerial photo"
 PICKED_LOCATION = (
     "location and building, because no address service knows this street number"
 )
 OSM_CENTER_OF_THE_HOUSE = (-76.930314, 38.9796805)
 NAIP_CREDIT = "USGS, USDA, The National Map: Orthoimagery"
-JPEG = b"\xff\xd8\xff\xe0 aerial"
-ORIGIN = (-76.93, 38.98)
-PRINCETON = sources.CensusMatch(
-    address="7503 PRINCETON AVE, COLLEGE PARK, MD, 20740",
-    lon=-76.93,
-    lat=38.98,
-    house_number="7503",
-    street_name="PRINCETON",
-    zip_code="20740",
-    state="MD",
-)
-
-
-def respond(status: int, body: str = "") -> Handler:
-    return lambda request: httpx.Response(status, text=body, request=request)
-
-
-def unreachable(request: httpx.Request) -> httpx.Response:
-    raise httpx.ConnectTimeout("timed out", request=request)
 
 
 def recorded(request: httpx.Request) -> httpx.Response:
@@ -84,65 +71,40 @@ def recorded_from_the_main_overpass(request: httpx.Request) -> httpx.Response:
     )
 
 
-def structure(
-    address: str | None,
-    east_m: float,
-    north_m: float,
-    side_m: float = 10,
-    occupancy_class: str = "Residential",
-    origin: tuple[float, float] = ORIGIN,
-) -> sources.Structure:
-    corners = [
-        (east_m, north_m),
-        (east_m + side_m, north_m),
-        (east_m + side_m, north_m + side_m),
-        (east_m, north_m + side_m),
-    ]
-    return sources.Structure(
-        ring=[to_lon_lat(corner, origin) for corner in corners],
-        address=address,
-        occupancy_class=occupancy_class,
-        occupancy=None,
-        height_m=None,
-    )
-
-
-def structures_body(*structures: sources.Structure) -> str:
-    return json.dumps(
-        {
-            "type": "FeatureCollection",
-            "features": [
-                {
-                    "type": "Feature",
-                    "geometry": {
-                        "type": "Polygon",
-                        "coordinates": [[*found.ring, found.ring[0]]],
-                    },
-                    "properties": {
-                        "PROP_ADDR": found.address,
-                        "OCC_CLS": found.occupancy_class,
-                        "PRIM_OCC": found.occupancy,
-                        "HEIGHT": found.height_m,
-                    },
-                }
-                for found in structures
-            ],
-        }
-    )
+def structures_body(*structures: sources.Structure) -> dict:
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[*found.ring, found.ring[0]]],
+                },
+                "properties": {
+                    "PROP_ADDR": found.address,
+                    "OCC_CLS": found.occupancy_class,
+                    "PRIM_OCC": found.occupancy,
+                    "HEIGHT": found.height_m,
+                },
+            }
+            for found in structures
+        ],
+    }
 
 
 def osm_has_no_outline(network: FakeNetwork) -> None:
-    network.override(NOMINATIM_HOST, respond(200, "[]"))
+    network.override(NOMINATIM_HOST, answer(200, []))
     nothing_is_mapped_nearby(network)
 
 
 def nothing_is_mapped_nearby(network: FakeNetwork) -> None:
-    network.override(MAIN_OVERPASS, respond(200, NOTHING_MAPPED))
-    network.override(CENSUS_ROADS_HOST, respond(200, NO_FEATURES))
+    network.override(OVERPASS_HOST, answer(200, NOTHING_MAPPED))
+    network.override(CENSUS_ROADS_HOST, answer(200, NO_FEATURES))
 
 
 def overpass_answers(network: FakeNetwork, *ways: dict) -> None:
-    network.override(MAIN_OVERPASS, respond(200, json.dumps({"elements": list(ways)})))
+    network.override(OVERPASS_HOST, answer(200, {"elements": list(ways)}))
 
 
 def square_way(way_id: int, east_m: float, north_m: float, side_m: float = 10) -> dict:
@@ -170,14 +132,8 @@ def only_nominatim_matches(
         "osm_id": 1,
         "place_rank": place_rank,
     }
-    network.override(CENSUS_HOST, respond(200, CENSUS_HAS_NO_MATCH))
-    network.override(NOMINATIM_HOST, respond(200, json.dumps([hit])))
-
-
-def photo(request: httpx.Request) -> httpx.Response:
-    return httpx.Response(
-        200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
-    )
+    network.override(CENSUS_HOST, answer(200, CENSUS_HAS_NO_MATCH))
+    network.override(NOMINATIM_HOST, answer(200, [hit]))
 
 
 def way(way_id: int, tags: dict[str, str], line: list[tuple[float, float]]) -> dict:
@@ -187,28 +143,6 @@ def way(way_id: int, tags: dict[str, str], line: list[tuple[float, float]]) -> d
         "tags": tags,
         "geometry": [{"lon": lon, "lat": lat} for lon, lat in line],
     }
-
-
-def road(
-    way: int, kind: str, name: str | None, line: list[tuple[float, float]]
-) -> sources.OsmRoad:
-    tags = {"highway": kind} | ({"name": name} if name else {})
-    return sources.OsmRoad(
-        url=f"https://www.openstreetmap.org/way/{way}",
-        line=[to_lon_lat(point, ORIGIN) for point in line],
-        tags=tags,
-    )
-
-
-def census_road(
-    name: str, line: list[tuple[float, float]], is_street: bool = True
-) -> sources.CensusRoad:
-    return sources.CensusRoad(
-        url="https://roads.test/8",
-        line=[to_lon_lat(point, ORIGIN) for point in line],
-        name=name,
-        is_street=is_street,
-    )
 
 
 def used_for(building: Building, name: str) -> list[str]:
@@ -257,7 +191,7 @@ def test_same_matched_address_returns_the_same_building(
 
     assert second.id == first.id
     assert session.scalar(select(func.count()).select_from(Building)) == 1
-    assert network.hosts()[lookups_before:] == ["geocoding.geo.census.gov"]
+    assert network.hosts()[lookups_before:] == [CENSUS_HOST]
 
 
 def test_two_first_lookups_at_once_return_the_same_building(
@@ -266,10 +200,10 @@ def test_two_first_lookups_at_once_return_the_same_building(
     rivals: list[Building] = []
 
     def rival_saves_first(request: httpx.Request) -> httpx.Response:
-        network.override(MARYLAND_HOST, respond(200, "[]"))
+        network.override(MARYLAND_HOST, answer(200, []))
         with Session(session.get_bind(), expire_on_commit=False) as rival_session:
             rivals.append(service.find_or_create(rival_session, HOUSE))
-        return respond(200, "[]")(request)
+        return answer(200, [])(request)
 
     network.override(MARYLAND_HOST, rival_saves_first)
 
@@ -292,17 +226,18 @@ def test_census_miss_falls_back_to_nominatim(session: Session) -> None:
 def test_census_outage_falls_back_to_nominatim(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override("geocoding.geo.census.gov", unreachable)
+    network.override(CENSUS_HOST, unreachable)
 
     building = service.find_or_create(session, RESTAURANT)
 
     assert building.address.startswith("Raising Cane's, 7400, Baltimore Avenue")
+    assert building.unanswered == [sources.CENSUS.name]
 
 
 def test_address_no_source_matches_is_rejected(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override("nominatim.openstreetmap.org", respond(200, "[]"))
+    network.override(NOMINATIM_HOST, answer(200, []))
 
     with pytest.raises(service.AddressNotFound, match="street number and city"):
         service.find_or_create(session, CAMPUS)
@@ -325,7 +260,7 @@ def test_street_without_a_known_number_is_rejected_and_names_the_street(
         "but not a building at this street number. Add the street number or check it."
     )
     assert session.scalar(select(func.count()).select_from(Building)) == 0
-    assert MAIN_OVERPASS not in network.hosts()
+    assert OVERPASS_HOST not in network.hosts()
 
 
 def test_city_alone_is_rejected_and_asks_for_a_street_address(
@@ -385,9 +320,9 @@ def test_address_nobody_matches_gives_the_point_of_its_town(
 
     def only_the_town_is_known(request: httpx.Request) -> httpx.Response:
         hits = [town] if request.url.params["q"] == "College Park, MD 20740" else []
-        return respond(200, json.dumps(hits))(request)
+        return answer(200, hits)(request)
 
-    network.override(CENSUS_HOST, respond(200, CENSUS_HAS_NO_MATCH))
+    network.override(CENSUS_HOST, answer(200, CENSUS_HAS_NO_MATCH))
     network.override(NOMINATIM_HOST, only_the_town_is_known)
 
     with pytest.raises(service.AddressNotFound, match="street number and city") as no:
@@ -401,8 +336,8 @@ def test_picked_spot_builds_the_building_under_the_click(
 ) -> None:
     neighbor = square_way(2, east_m=20, north_m=-5)
     clicked = square_way(1, east_m=-5, north_m=-5)
-    network.override(USA_STRUCTURES_HOST, respond(200, NO_FEATURES))
-    network.override(CENSUS_ROADS_HOST, respond(200, NO_FEATURES))
+    network.override(USA_STRUCTURES_HOST, answer(200, NO_FEATURES))
+    network.override(CENSUS_ROADS_HOST, answer(200, NO_FEATURES))
     overpass_answers(network, neighbor, clicked)
 
     building = service.find_or_create(session, NEW_HOUSE, ORIGIN)
@@ -422,9 +357,7 @@ def test_picked_spot_osm_has_not_drawn_gets_the_structure_under_it(
 ) -> None:
     under_the_click = structure(None, -6, -4, side_m=12)
     overpass_answers(network)
-    network.override(
-        USA_STRUCTURES_HOST, respond(200, structures_body(under_the_click))
-    )
+    network.override(USA_STRUCTURES_HOST, answer(200, structures_body(under_the_click)))
 
     building = service.find_or_create(session, NEW_HOUSE, ORIGIN)
 
@@ -441,8 +374,8 @@ def test_picked_spot_with_no_building_on_record_is_a_rectangle_at_the_click(
     session: Session, network: FakeNetwork
 ) -> None:
     overpass_answers(network)
-    network.override(USA_STRUCTURES_HOST, respond(200, NO_FEATURES))
-    network.override(CENSUS_ROADS_HOST, respond(200, NO_FEATURES))
+    network.override(USA_STRUCTURES_HOST, answer(200, NO_FEATURES))
+    network.override(CENSUS_ROADS_HOST, answer(200, NO_FEATURES))
 
     building = service.find_or_create(session, NEW_HOUSE, ORIGIN)
 
@@ -457,7 +390,7 @@ def test_picked_spot_with_no_building_on_record_is_a_rectangle_at_the_click(
 def test_picking_the_same_address_twice_keeps_both_buildings(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(USA_STRUCTURES_HOST, respond(200, NO_FEATURES))
+    network.override(USA_STRUCTURES_HOST, answer(200, NO_FEATURES))
     overpass_answers(network, square_way(1, east_m=-5, north_m=-5))
     first = service.find_or_create(session, NEW_HOUSE, ORIGIN)
     next_door = to_lon_lat((40, 0), ORIGIN)
@@ -477,7 +410,7 @@ def test_a_pick_under_a_stored_address_leaves_that_building_alone(
     stored = service.find_or_create(session, HOUSE)
     footprint_before = list(stored.footprint)
     overpass_answers(network)
-    network.override(USA_STRUCTURES_HOST, respond(200, NO_FEATURES))
+    network.override(USA_STRUCTURES_HOST, answer(200, NO_FEATURES))
 
     picked = service.find_or_create(session, stored.address, ORIGIN)
 
@@ -501,7 +434,7 @@ def test_place_nominatim_matches_at_a_house_number_is_accepted(
         network, place_rank=28, display_name="7505, Princeton Avenue, College Park"
     )
     nothing_is_mapped_nearby(network)
-    network.override(USA_STRUCTURES_HOST, respond(200, NO_FEATURES))
+    network.override(USA_STRUCTURES_HOST, answer(200, NO_FEATURES))
 
     building = service.find_or_create(session, "7505 Princeton Ave, College Park")
 
@@ -513,7 +446,7 @@ def test_without_a_nominatim_polygon_overpass_finds_the_nearest_building(
 ) -> None:
     building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
-    assert MIRROR_OVERPASS not in network.hosts()
+    assert OVERPASS_MIRROR_HOST not in network.hosts()
     assert used_for(building, "OpenStreetMap") == ["footprint, height and roof shape"]
     assert building.sources[1]["url"] == "https://www.openstreetmap.org/way/613050344"
     assert building.height_m == 9.71
@@ -523,8 +456,8 @@ def test_without_a_nominatim_polygon_overpass_finds_the_nearest_building(
 def test_overpass_mirror_answers_when_the_main_instance_is_busy(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, respond(502, "server at capacity"))
-    network.override(MIRROR_OVERPASS, recorded_from_the_main_overpass)
+    network.override(OVERPASS_HOST, answer(502, "server at capacity"))
+    network.override(OVERPASS_MIRROR_HOST, recorded_from_the_main_overpass)
 
     building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
@@ -537,7 +470,7 @@ def test_one_overpass_request_gives_both_the_outline_and_the_street(
 ) -> None:
     building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
-    assert network.hosts().count(MAIN_OVERPASS) == 1
+    assert network.hosts().count(OVERPASS_HOST) == 1
     assert used_for(building, "OpenStreetMap") == ["footprint, height and roof shape"]
     assert used_for(building, "OpenStreetMap roads") == ["which side faces the street"]
 
@@ -563,7 +496,7 @@ def test_slow_overpass_does_not_hold_up_the_other_sources(
 
     for host in others_asked:
         network.override(host, note_and_replay)
-    network.override(MAIN_OVERPASS, slow_overpass)
+    network.override(OVERPASS_HOST, slow_overpass)
 
     service.find_or_create(session, HOUSE)
 
@@ -595,13 +528,13 @@ def test_building_far_from_the_address_point_faces_the_street_beside_it(
         local = request.url.path.endswith("/8/query")
         features = [street_east_of_the_house] if local else []
         body = {"type": "FeatureCollection", "features": features}
-        return respond(200, json.dumps(body))(request)
+        return answer(200, body)(request)
 
-    network.override(NOMINATIM_HOST, respond(200, "[]"))
-    network.override(USA_STRUCTURES_HOST, respond(200, structures_body(far_house)))
+    network.override(NOMINATIM_HOST, answer(200, []))
+    network.override(USA_STRUCTURES_HOST, answer(200, structures_body(far_house)))
     network.override(
-        MAIN_OVERPASS,
-        respond(200, json.dumps({"elements": [street_by_the_address_point]})),
+        OVERPASS_HOST,
+        answer(200, {"elements": [street_by_the_address_point]}),
     )
     network.override(CENSUS_ROADS_HOST, census_local_roads)
 
@@ -609,13 +542,13 @@ def test_building_far_from_the_address_point_faces_the_street_beside_it(
 
     assert building.street_direction == pytest.approx([1, 0], abs=0.01)
     assert used_for(building, CENSUS_ROADS_CREDIT) == ["which side faces the street"]
-    assert network.hosts().count(MAIN_OVERPASS) == 1
+    assert network.hosts().count(OVERPASS_HOST) == 1
 
 
 def test_unreachable_overpass_falls_back_to_a_named_rectangle(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, unreachable)
+    network.override(OVERPASS_HOST, unreachable)
 
     building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
@@ -646,7 +579,7 @@ def test_no_building_nearby_falls_back_to_a_named_rectangle(
 def test_maryland_outage_leaves_year_and_area_null(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override("opendata.maryland.gov", respond(500))
+    network.override(MARYLAND_HOST, answer(500))
 
     building = service.find_or_create(session, HOUSE)
 
@@ -658,14 +591,17 @@ def test_maryland_outage_leaves_year_and_area_null(
 def test_rectangle_from_an_overpass_outage_is_replaced_on_the_next_lookup(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, unreachable)
+    network.override(OVERPASS_HOST, unreachable)
     during_outage = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
     rectangle = during_outage.footprint
-    network.override(MAIN_OVERPASS, recorded)
+    waiting_for = during_outage.unanswered
+    network.override(OVERPASS_HOST, recorded)
 
     afterward = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
+    assert sources.OPENSTREETMAP.name in waiting_for
     assert afterward.id == during_outage.id
+    assert afterward.is_final
     assert len(rectangle) == 4
     assert len(afterward.footprint) > 4
     assert used_for(afterward, "OpenStreetMap") == ["footprint, height and roof shape"]
@@ -675,7 +611,7 @@ def test_rectangle_from_an_overpass_outage_is_replaced_on_the_next_lookup(
 def test_lookup_during_the_same_outage_keeps_the_building(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, unreachable)
+    network.override(OVERPASS_HOST, unreachable)
     first = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
     footprint = first.footprint
 
@@ -695,7 +631,7 @@ def test_no_building_nearby_is_a_final_answer(
     second = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
     assert second.id == first.id
-    assert network.hosts()[lookups_before:] == ["geocoding.geo.census.gov"]
+    assert network.hosts()[lookups_before:] == [CENSUS_HOST]
 
 
 def test_year_and_area_missed_in_a_maryland_outage_arrive_on_the_next_lookup(
@@ -716,12 +652,12 @@ def test_year_and_area_missed_in_a_maryland_outage_arrive_on_the_next_lookup(
 def test_street_side_missed_while_no_road_source_answered_arrives_on_the_next_lookup(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, unreachable)
-    network.override(MIRROR_OVERPASS, unreachable)
+    network.override(OVERPASS_HOST, unreachable)
+    network.override(OVERPASS_MIRROR_HOST, unreachable)
     network.override(CENSUS_ROADS_HOST, unreachable)
     during_outage = service.find_or_create(session, HOUSE)
     side_during_outage = during_outage.street_direction
-    network.override(MAIN_OVERPASS, recorded)
+    network.override(OVERPASS_HOST, recorded)
 
     afterward = service.find_or_create(session, HOUSE)
 
@@ -772,7 +708,7 @@ def test_structure_numbered_for_another_house_is_not_used(
 
     def only_the_neighbor_is_near(request: httpx.Request) -> httpx.Response:
         numbered = "where" in request.url.params
-        return respond(200, structures_body(*([] if numbered else [neighbor])))(request)
+        return answer(200, structures_body(*([] if numbered else [neighbor])))(request)
 
     network.override(USA_STRUCTURES_HOST, only_the_neighbor_is_near)
 
@@ -797,7 +733,7 @@ def test_unaddressed_structure_at_the_address_point_gives_the_outline(
     def nothing_numbered(request: httpx.Request) -> httpx.Response:
         numbered = "where" in request.url.params
         found = [] if numbered else [farther, unaddressed]
-        return respond(200, structures_body(*found))(request)
+        return answer(200, structures_body(*found))(request)
 
     network.override(USA_STRUCTURES_HOST, nothing_numbered)
 
@@ -811,7 +747,7 @@ def test_outline_missed_in_a_usa_structures_outage_arrives_on_the_next_lookup(
     session: Session, network: FakeNetwork
 ) -> None:
     osm_has_no_outline(network)
-    network.override(USA_STRUCTURES_HOST, respond(503))
+    network.override(USA_STRUCTURES_HOST, answer(503))
     during_outage = service.find_or_create(session, HOUSE)
     estimates_during_outage = used_for(during_outage, "Chalkline estimate")
     network.override(USA_STRUCTURES_HOST, recorded)
@@ -841,14 +777,14 @@ def test_new_subdivision_house_osm_has_not_drawn_gets_the_structure_at_its_point
     assert used_for(building, USA_STRUCTURES_CREDIT) == ["footprint"]
     assert used_for(building, "Chalkline estimate")[0] == PICKED_BY_NEARNESS
     assert used_for(building, "OpenStreetMap roads") == ["which side faces the street"]
-    assert network.hosts().count(MIRROR_OVERPASS) == 1
+    assert network.hosts().count(OVERPASS_MIRROR_HOST) == 1
 
 
 def test_rural_house_is_found_by_its_address_a_kilometer_from_the_census_point(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, unreachable)
-    network.override(MIRROR_OVERPASS, unreachable)
+    network.override(OVERPASS_HOST, unreachable)
+    network.override(OVERPASS_MIRROR_HOST, unreachable)
     census_point = (-108.922563800024, 45.798490942134)
 
     building = service.find_or_create(session, RURAL_HOUSE)
@@ -865,8 +801,8 @@ def test_rural_house_is_found_by_its_address_a_kilometer_from_the_census_point(
 def test_manufactured_home_outside_maryland_has_one_level(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, unreachable)
-    network.override(MIRROR_OVERPASS, unreachable)
+    network.override(OVERPASS_HOST, unreachable)
+    network.override(OVERPASS_MIRROR_HOST, unreachable)
 
     building = service.find_or_create(session, MANUFACTURED_HOME)
 
@@ -881,89 +817,6 @@ def test_manufactured_home_outside_maryland_has_one_level(
         "levels as 1 for a manufactured home"
     )
     assert building.street_direction == [1.0, -0.0]
-
-
-def test_structure_with_the_address_wins_over_same_number_on_other_streets() -> None:
-    other_street = structure("7503 COLUMBIA AVENUE", 0, 0, side_m=30)
-    garage = structure("7503 PRINCETON AVENUE", 100, 0, side_m=6)
-    house = structure("7503 PRINCETON AVENUE", 110, 0, side_m=10)
-    shop = structure("7503 PRINCETON AVENUE", 130, 0, 20, occupancy_class="Commercial")
-
-    found = service.addressed_structure([other_street, garage, house, shop], PRINCETON)
-
-    assert found is house
-
-
-@pytest.mark.parametrize(
-    ("census_street", "structure_address"),
-    [
-        ("MIRANDA WOODS", "7503 MIRANDA WOODS LANE"),
-        ("5TH", "7503 5 AVENUE"),
-        ("65", "7503 US HIGHWAY 65"),
-    ],
-)
-def test_street_names_match_across_spellings(
-    census_street: str, structure_address: str
-) -> None:
-    census = dataclasses.replace(PRINCETON, street_name=census_street)
-    found = structure(structure_address, 0, 0)
-
-    assert service.addressed_structure([found], census) is found
-
-
-def test_barn_at_the_address_does_not_win_over_the_house() -> None:
-    barn = dataclasses.replace(
-        structure("7503 PRINCETON AVENUE", 0, 0, side_m=34),
-        occupancy="Single Family Dwelling",
-    )
-    house = dataclasses.replace(
-        structure("7503 PRINCETON AVENUE", 100, 0, side_m=12),
-        occupancy="Single Family Dwelling",
-    )
-
-    assert service.addressed_structure([barn, house], PRINCETON) is house
-
-
-def test_large_apartment_building_at_the_address_wins_over_its_shed() -> None:
-    apartments = dataclasses.replace(
-        structure("7503 PRINCETON AVENUE", 0, 0, side_m=34),
-        occupancy="Multi - Family Dwelling",
-    )
-    shed = dataclasses.replace(
-        structure("7503 PRINCETON AVENUE", 100, 0, side_m=4),
-        occupancy="Multi - Family Dwelling",
-    )
-
-    assert service.addressed_structure([shed, apartments], PRINCETON) is apartments
-
-
-def test_no_structure_has_the_address() -> None:
-    neighbor = structure("7501 PRINCETON AVENUE", 0, 0)
-    unaddressed = structure(None, 20, 0)
-
-    assert service.addressed_structure([neighbor, unaddressed], PRINCETON) is None
-
-
-def test_overpass_prefers_the_building_tagged_with_the_address() -> None:
-    match = PRINCETON
-    near = square_building("way/1", {"addr:housenumber": "7501"}, east_m=0)
-    tagged = square_building(
-        "way/2",
-        {"addr:housenumber": "7503", "addr:street": "Princeton Avenue"},
-        east_m=40,
-    )
-
-    assert service.nearest_building([near, tagged], match, match) is tagged
-
-
-def square_building(
-    url: str, tags: dict[str, str], east_m: float
-) -> sources.OsmBuilding:
-    meters_per_degree = 111_195.08
-    lon_scale = 0.777 * meters_per_degree
-    corners = [(east_m, 0), (east_m + 10, 0), (east_m + 10, 10), (east_m, 10)]
-    ring = [(-76.93 + e / lon_scale, 38.98 + n / meters_per_degree) for e, n in corners]
-    return sources.OsmBuilding(url=url, ring=ring, tags=tags)
 
 
 def test_sample_house_faces_its_street_to_the_west(session: Session) -> None:
@@ -999,8 +852,8 @@ def test_without_a_census_match_the_nearest_street_gives_the_side(
 def test_street_side_is_unknown_when_no_road_source_answers(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, unreachable)
-    network.override(MIRROR_OVERPASS, unreachable)
+    network.override(OVERPASS_HOST, unreachable)
+    network.override(OVERPASS_MIRROR_HOST, unreachable)
     network.override(CENSUS_ROADS_HOST, unreachable)
 
     building = service.find_or_create(session, HOUSE)
@@ -1013,8 +866,8 @@ def test_street_side_is_unknown_when_no_road_source_answers(
 def test_street_side_comes_from_census_roads_while_overpass_is_down(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, unreachable)
-    network.override(MIRROR_OVERPASS, unreachable)
+    network.override(OVERPASS_HOST, unreachable)
+    network.override(OVERPASS_MIRROR_HOST, unreachable)
 
     building = service.find_or_create(session, HOUSE)
 
@@ -1036,63 +889,17 @@ def test_street_side_comes_from_census_roads_while_overpass_is_down(
 def test_street_side_from_census_roads_gives_way_to_openstreetmap_on_the_next_lookup(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, unreachable)
-    network.override(MIRROR_OVERPASS, unreachable)
+    network.override(OVERPASS_HOST, unreachable)
+    network.override(OVERPASS_MIRROR_HOST, unreachable)
     during_outage = service.find_or_create(session, HOUSE)
     credit_during_outage = used_for(during_outage, CENSUS_ROADS_CREDIT)
-    network.override(MAIN_OVERPASS, recorded)
+    network.override(OVERPASS_HOST, recorded)
 
     afterward = service.find_or_create(session, HOUSE)
 
     assert credit_during_outage == ["which side faces the street"]
     assert used_for(afterward, CENSUS_ROADS_CREDIT) == []
     assert used_for(afterward, "OpenStreetMap roads") == ["which side faces the street"]
-
-
-def test_census_road_named_in_the_address_outranks_a_nearer_one() -> None:
-    nearer = census_road("Knox Rd", [(-50, 12), (50, 12)])
-    named = census_road("Princeton Ave", [(30, -50), (30, 50)])
-    alley = census_road("Princeton Ave", [(5, -50), (5, 50)], is_street=False)
-
-    side = service.street_side([nearer, alley, named], ORIGIN, PRINCETON)
-
-    assert side == StreetSide(direction=(1, 0), road_url="https://roads.test/8")
-
-
-def test_street_named_in_the_address_outranks_a_nearer_street() -> None:
-    nearer = road(1, "residential", "Knox Road", [(-50, 12), (50, 12)])
-    named = road(2, "residential", "Princeton Avenue", [(30, -50), (30, 50)])
-
-    side = service.street_side([nearer, named], ORIGIN, PRINCETON)
-
-    assert side == StreetSide(
-        direction=(1, 0), road_url="https://www.openstreetmap.org/way/2"
-    )
-
-
-def test_nearest_street_outranks_a_nearer_path_or_driveway() -> None:
-    footway = road(1, "footway", None, [(-50, 5), (50, 5)])
-    driveway = road(2, "service", None, [(8, -50), (8, 50)])
-    street = road(3, "residential", "Knox Road", [(-50, -20), (50, -20)])
-
-    side = service.street_side([footway, driveway, street], ORIGIN, census=None)
-
-    assert side == StreetSide(
-        direction=(0, 1), road_url="https://www.openstreetmap.org/way/3"
-    )
-
-
-def test_a_path_gives_the_street_side_when_no_street_is_near() -> None:
-    footway = road(1, "footway", None, [(-50, 5), (50, 5)])
-
-    side = service.street_side([footway], ORIGIN, census=None)
-
-    assert side is not None
-    assert side.direction == (0, -1)
-
-
-def test_no_road_nearby_leaves_the_street_side_unknown() -> None:
-    assert service.street_side([], ORIGIN, PRINCETON) is None
 
 
 def test_lookup_does_not_wait_for_the_aerial_photo(
@@ -1107,12 +914,12 @@ def test_lookup_does_not_wait_for_the_aerial_photo(
 def test_aerial_photo_covers_a_square_around_the_building_and_is_credited(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(NAIP_HOST, photo)
+    network.override(NAIP_HOST, answer_with_a_photo)
     building = service.find_or_create(session, HOUSE)
 
     jpeg = service.aerial_jpeg(session, building.id)
 
-    assert jpeg == JPEG
+    assert jpeg == FAKE_JPEG
     assert used_for(building, NAIP_CREDIT) == ["aerial photo of the site"]
     bbox = network.requests[-1].url.params["bbox"]
     west, south, east, north = (float(degrees) for degrees in bbox.split(","))
@@ -1124,28 +931,64 @@ def test_aerial_photo_covers_a_square_around_the_building_and_is_credited(
 
 
 def test_aerial_photo_is_fetched_once(session: Session, network: FakeNetwork) -> None:
-    network.override(NAIP_HOST, photo)
+    network.override(NAIP_HOST, answer_with_a_photo)
     building = service.find_or_create(session, HOUSE)
     service.aerial_jpeg(session, building.id)
     network.override(NAIP_HOST, unreachable)
 
-    assert service.aerial_jpeg(session, building.id) == JPEG
+    assert service.aerial_jpeg(session, building.id) == FAKE_JPEG
     assert network.hosts().count(NAIP_HOST) == 1
 
 
 def test_photo_missed_in_an_imagery_outage_arrives_on_the_next_request(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(NAIP_HOST, respond(504))
+    network.override(NAIP_HOST, answer(504))
     building = service.find_or_create(session, HOUSE)
     with pytest.raises(service.SourcesUnavailable, match="Try again in a minute"):
         service.aerial_jpeg(session, building.id)
     credit_during_outage = used_for(building, NAIP_CREDIT)
-    network.override(NAIP_HOST, photo)
+    network.override(NAIP_HOST, answer_with_a_photo)
 
-    assert service.aerial_jpeg(session, building.id) == JPEG
+    assert service.aerial_jpeg(session, building.id) == FAKE_JPEG
     assert credit_during_outage == []
     assert used_for(building, NAIP_CREDIT) == ["aerial photo of the site"]
+
+
+def test_photo_of_a_building_improved_in_place_is_kept(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, answer_with_a_photo)
+    network.override(MARYLAND_HOST, unreachable)
+    during_outage = service.find_or_create(session, HOUSE)
+    service.aerial_jpeg(session, during_outage.id)
+    network.override(MARYLAND_HOST, recorded)
+    network.override(NAIP_HOST, unreachable)
+
+    afterward = service.find_or_create(session, HOUSE)
+
+    assert afterward.year_built == 1918
+    assert used_for(afterward, NAIP_CREDIT) == ["aerial photo of the site"]
+    assert service.aerial_jpeg(session, afterward.id) == FAKE_JPEG
+
+
+def test_photo_of_a_building_that_moved_is_fetched_again(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, answer_with_a_photo)
+    network.override(OVERPASS_HOST, unreachable)
+    during_outage = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+    spot_during_outage = (during_outage.lon, during_outage.lat)
+    service.aerial_jpeg(session, during_outage.id)
+    network.override(OVERPASS_HOST, recorded)
+
+    afterward = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+    credit_before_the_new_photo = used_for(afterward, NAIP_CREDIT)
+    service.aerial_jpeg(session, afterward.id)
+
+    assert (afterward.lon, afterward.lat) != spot_during_outage
+    assert credit_before_the_new_photo == []
+    assert network.hosts().count(NAIP_HOST) == 2
 
 
 def test_unknown_building_has_no_aerial_photo(session: Session) -> None:

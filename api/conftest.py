@@ -12,13 +12,63 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.buildings import sources
+from app.buildings.geometry import LonLat, to_lon_lat
 from app.main import app
 from app.shared.db import Base, get_session
+from app.shared.media import JPEG
 from app.shared.recorded_http import ReplayTransport
 
 RECORDED = Path(__file__).parent / "app" / "buildings" / "fixtures"
+CENSUS_HOST = httpx.URL(sources.CENSUS_URL).host
+NOMINATIM_HOST = httpx.URL(sources.NOMINATIM_URL).host
+OVERPASS_HOST, OVERPASS_MIRROR_HOST = (
+    httpx.URL(url).host for url in sources.OVERPASS_URLS
+)
+NAIP_HOST = httpx.URL(sources.NAIP_URL).host
+USA_STRUCTURES_HOST = httpx.URL(sources.USA_STRUCTURES_URL).host
+CENSUS_ROADS_HOST = httpx.URL(sources.CENSUS_ROADS_URL).host
+MARYLAND_HOST = httpx.URL(sources.MARYLAND_URL).host
+FAKE_JPEG = b"\xff\xd8\xff\xe0 aerial"
+ORIGIN = (-76.93, 38.98)
 
 type Handler = Callable[[httpx.Request], httpx.Response]
+
+
+def answer(status: int, body: object = None) -> Handler:
+    return lambda request: httpx.Response(status, json=body, request=request)
+
+
+def unreachable(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectTimeout("timed out", request=request)
+
+
+def answer_with_a_photo(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(
+        200, content=FAKE_JPEG, headers={"content-type": JPEG}, request=request
+    )
+
+
+def structure(
+    address: str | None,
+    east_m: float,
+    north_m: float,
+    side_m: float = 10,
+    occupancy_class: str = "Residential",
+    origin: LonLat = ORIGIN,
+) -> sources.Structure:
+    corners = [
+        (east_m, north_m),
+        (east_m + side_m, north_m),
+        (east_m + side_m, north_m + side_m),
+        (east_m, north_m + side_m),
+    ]
+    return sources.Structure(
+        ring=[to_lon_lat(corner, origin) for corner in corners],
+        address=address,
+        occupancy_class=occupancy_class,
+        occupancy=None,
+        height_m=None,
+    )
 
 
 def solid_jpeg(width: int, height: int, color: str) -> bytes:

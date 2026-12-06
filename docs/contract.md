@@ -23,7 +23,7 @@ All geometry is in meters. Y is up. For a building, the origin is the footprint 
 
 ## API
 
-JSON in and out. Field names are snake_case. Ids are strings. Money is integer cents. Times are ISO 8601 in UTC. A missing resource returns 404 with `{"detail": "..."}`.
+JSON in and out. Field names are snake_case. Ids are strings. Money is integer cents. Times are ISO 8601 in UTC. Every error body is `{"detail": "..."}`, where `detail` is one sentence that says what to fix. A missing resource returns 404. A request that does not fit its schema returns 422 with the first problem: the rule's own sentence, such as ``"`title` cannot be null, leave it out instead."``, or otherwise the field and what is wrong with it, such as ``"`title`: Field required."``. The 422 from a building lookup adds `near`, as below.
 
 ### Building
 
@@ -68,7 +68,7 @@ Routes:
 - `GET /api/buildings/{id}` returns the Building.
 - `GET /api/buildings/{id}/aerial.jpg` returns the photo as `image/jpeg`. The first request fetches it from USGS and stores it, and adds its entry to `sources`. The response has a one year cache header, or `no-cache` while the Building still waits for a source, because its center may move. When USGS does not answer, the route returns 503, stores nothing and tries again on the next request. An unknown building returns 404.
 
-`app.buildings.service` exposes `find_or_create(session, address, picked=None) -> Building`, where `picked` is a `(lon, lat)` tuple, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. `find_or_create` raises `AddressNotFound` for an address no source can match, with the rough point in its `near` attribute, a `Near(lon, lat, pinpoints)` or None, and for a picked lookup of an address with no street number. It raises `SourcesUnavailable` when the address services did not answer, which a picked lookup never does. `aerial_jpeg` returns None for an unknown building and raises `SourcesUnavailable` when the photo service did not answer.
+`app.buildings.service` exposes `find_or_create(session, address, picked=None) -> Building`, where `picked` is a `(lon, lat)` tuple, `get(session, building_id) -> Building | None`, `aerial_jpeg(session, building_id) -> bytes | None` and `footprint_contains(building, point) -> bool`, where `point` is `(x, z)` in the building's coordinates. It also exposes `LOOKUP_RESPONSES`, the OpenAPI entry for the 422 body with `near`, for any route that looks up a building. `find_or_create` raises `AddressNotFound` for an address no source can match, with the rough point in its `near` attribute, a `Near(lon, lat, pinpoints)` or None, and for a picked lookup of an address with no street number. It raises `SourcesUnavailable` when the address services did not answer, which a picked lookup never does. `aerial_jpeg` returns None for an unknown building and raises `SourcesUnavailable` when the photo service did not answer.
 
 ### Project
 

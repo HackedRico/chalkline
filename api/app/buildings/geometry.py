@@ -48,10 +48,7 @@ def localize(ring: Sequence[LonLat]) -> LocalFootprint:
     open_ring = _without_closing_point(ring)
     if len(open_ring) < 3:
         raise DegenerateFootprint("A footprint needs three corners.")
-    reference = (
-        sum(lon for lon, _ in open_ring) / len(open_ring),
-        sum(lat for _, lat in open_ring) / len(open_ring),
-    )
+    reference = average_point(open_ring)
     projected = to_east_north(open_ring, reference)
     area = signed_area(projected)
     if math.isclose(area, 0, abs_tol=1e-6):
@@ -66,6 +63,22 @@ def localize(ring: Sequence[LonLat]) -> LocalFootprint:
         ring=[to_xz(point) for point in counterclockwise],
         area_m2=abs(area),
     )
+
+
+def average_point(ring: Sequence[LonLat]) -> LonLat:
+    return (
+        sum(lon for lon, _ in ring) / len(ring),
+        sum(lat for _, lat in ring) / len(ring),
+    )
+
+
+def ring_contains(ring: Sequence[EastNorth], point: EastNorth) -> bool:
+    x, y = point
+    inside = False
+    for (x1, y1), (x2, y2) in _edges(ring):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
 
 
 def rectangle(width_m: float, depth_m: float) -> list[XZ]:
@@ -85,7 +98,7 @@ def to_xz(point: EastNorth) -> XZ:
 
 
 def distance_to_ring(point: EastNorth, ring: Sequence[EastNorth]) -> float:
-    if _contains(ring, point):
+    if ring_contains(ring, point):
         return 0.0
     return min(
         math.dist(point, _nearest_on_segment(point, a, b)) for a, b in _edges(ring)
@@ -131,15 +144,6 @@ def _centroid(ring: Sequence[EastNorth], area: float) -> EastNorth:
     east = sum((a[0] + b[0]) * _cross(a, b) for a, b in _edges(ring))
     north = sum((a[1] + b[1]) * _cross(a, b) for a, b in _edges(ring))
     return (east / (6 * area), north / (6 * area))
-
-
-def _contains(ring: Sequence[EastNorth], point: EastNorth) -> bool:
-    x, y = point
-    inside = False
-    for (x1, y1), (x2, y2) in _edges(ring):
-        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
-            inside = not inside
-    return inside
 
 
 def _nearest_on_segment(point: EastNorth, a: EastNorth, b: EastNorth) -> EastNorth:

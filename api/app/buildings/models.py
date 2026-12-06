@@ -29,7 +29,6 @@ class Building(Base):
     year_built: Mapped[int | None]
     living_area_sqft: Mapped[int | None]
     street_direction: Mapped[list[float] | None] = mapped_column(JSON)
-    has_aerial: Mapped[bool] = mapped_column(default=False)
     unanswered: Mapped[list[str]] = mapped_column(JSON, default=list)
     sources: Mapped[list[dict[str, str | None]]] = mapped_column(JSON)
 

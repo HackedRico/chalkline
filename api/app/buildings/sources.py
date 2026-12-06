@@ -11,13 +11,15 @@ import httpx
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from app.buildings.geometry import LonLat
-from app.shared.recorded_http import ReplayTransport
+from app.shared.media import JPEG
+from app.shared.recorded_http import RecordingTransport, ReplayTransport
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "Chalkline/0.1 (hackathon prototype, building lookup)"
 DEFAULT_TIMEOUT_S = 15.0
 REPLAY_DIR_VARIABLE = "BUILDINGS_REPLAY_DIR"
+RECORD_DIR_VARIABLE = "BUILDINGS_RECORD_DIR"
 BUSY_STATUSES = frozenset({408, 429})
 
 CENSUS_URL = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
@@ -42,7 +44,6 @@ NAIP_URL = (
     "/USGSNAIPImagery/ImageServer/exportImage"
 )
 NAIP_TIMEOUT_S = 15.0
-JPEG = "image/jpeg"
 
 USA_STRUCTURES_URL = (
     "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services"
@@ -87,6 +88,39 @@ MD_STYLE = (
 )
 MD_STORIES = re.compile(r"^STRY\b.*?(\d+)( 1/2)? Story")
 MD_DWELLING_PREFIX = "STRY"
+OSM_LICENSE = "ODbL 1.0"
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    url: str | None
+    license: str | None
+
+
+CENSUS = Source(
+    "US Census Geocoder", "https://geocoding.geo.census.gov", "Public domain"
+)
+NOMINATIM = Source(
+    "OpenStreetMap Nominatim", "https://nominatim.openstreetmap.org", OSM_LICENSE
+)
+MARYLAND = Source(
+    "Maryland Real Property Assessments",
+    "https://opendata.maryland.gov/d/ed4q-f8tm",
+    "Public domain",
+)
+NAIP = Source(
+    "USGS, USDA, The National Map: Orthoimagery",
+    "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer",
+    "Public domain",
+)
+USA_STRUCTURES = Source(
+    "FEMA and ORNL USA Structures",
+    "https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24",
+    "CC BY 4.0",
+)
+OPENSTREETMAP = Source("OpenStreetMap", None, OSM_LICENSE)
+CENSUS_ROADS = Source("US Census TIGERweb roads", None, "Public domain")
 
 
 @dataclass(frozen=True)
@@ -177,14 +211,16 @@ class Throttle:
 nominatim_throttle = Throttle(NOMINATIM_INTERVAL_S)
 
 
-def recorded_transport() -> httpx.BaseTransport | None:
-    directory = os.environ.get(REPLAY_DIR_VARIABLE)
-    return ReplayTransport(Path(directory)) if directory else None
+def transport_from_environment() -> httpx.BaseTransport | None:
+    if record_directory := os.environ.get(RECORD_DIR_VARIABLE):
+        return RecordingTransport(Path(record_directory))
+    replay_directory = os.environ.get(REPLAY_DIR_VARIABLE)
+    return ReplayTransport(Path(replay_directory)) if replay_directory else None
 
 
 def open_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
     return httpx.Client(
-        transport=transport or recorded_transport(),
+        transport=transport or transport_from_environment(),
         headers={"User-Agent": USER_AGENT},
         timeout=DEFAULT_TIMEOUT_S,
         follow_redirects=True,
@@ -323,7 +359,7 @@ def census_match(client: httpx.Client, address: str) -> CensusMatch | None | NoA
     request = client.build_request(
         "GET", CENSUS_URL, params=params, timeout=CENSUS_TIMEOUT_S
     )
-    response = _parse(_CENSUS, _fetch(client, request), "US Census geocoder")
+    response = _parse(_CENSUS, _fetch(client, request, CENSUS), CENSUS)
     if isinstance(response, NoAnswer):
         return response
     if response is None or not response.result.address_matches:
@@ -354,7 +390,7 @@ def nominatim_search(
     request = client.build_request(
         "GET", NOMINATIM_URL, params=params, timeout=NOMINATIM_TIMEOUT_S
     )
-    hits = _parse(_NOMINATIM, _fetch(client, request), "Nominatim")
+    hits = _parse(_NOMINATIM, _fetch(client, request, NOMINATIM), NOMINATIM)
     if isinstance(hits, NoAnswer):
         return hits
     if not hits:
@@ -413,7 +449,7 @@ def naip_aerial(
     request = client.build_request(
         "GET", NAIP_URL, params=params, timeout=NAIP_TIMEOUT_S
     )
-    response = _send(client, request)
+    response = _send(client, request, NAIP)
     if isinstance(response, NoAnswer):
         return response
     content_type = response.headers.get("content-type", "")
@@ -423,7 +459,7 @@ def naip_aerial(
             response.status_code,
             content_type,
         )
-        return NoAnswer("USGS NAIP")
+        return NoAnswer(NAIP.name)
     return response.content
 
 
@@ -442,7 +478,9 @@ def usa_structures(
     request = client.build_request(
         "GET", USA_STRUCTURES_URL, params=params, timeout=USA_STRUCTURES_TIMEOUT_S
     )
-    response = _parse(_STRUCTURES, _fetch(client, request), "USA Structures")
+    response = _parse(
+        _STRUCTURES, _fetch(client, request, USA_STRUCTURES), USA_STRUCTURES
+    )
     if isinstance(response, NoAnswer):
         return response
     if response is None:
@@ -473,7 +511,9 @@ def census_roads(
             params=_arcgis_features_around(lon, lat, radius_m, "NAME,MTFCC"),
             timeout=CENSUS_ROADS_TIMEOUT_S,
         )
-        response = _parse(_CENSUS_ROADS, _fetch(client, request), "Census TIGERweb")
+        response = _parse(
+            _CENSUS_ROADS, _fetch(client, request, CENSUS_ROADS), CENSUS_ROADS
+        )
         if isinstance(response, NoAnswer):
             return response
         roads += [
@@ -507,7 +547,7 @@ def maryland_assessment(
     request = client.build_request(
         "GET", MARYLAND_URL, params=params, timeout=MARYLAND_TIMEOUT_S
     )
-    records = _parse(_MARYLAND, _fetch(client, request), "Maryland real property")
+    records = _parse(_MARYLAND, _fetch(client, request, MARYLAND), MARYLAND)
     if isinstance(records, NoAnswer):
         return records
     if not records:
@@ -535,14 +575,16 @@ def _overpass_ways(
         request = client.build_request(
             "POST", url, data={"data": query}, timeout=OVERPASS_TIMEOUT_S
         )
-        response = _parse(_OVERPASS, _fetch(client, request), "Overpass")
+        response = _parse(
+            _OVERPASS, _fetch(client, request, OPENSTREETMAP), OPENSTREETMAP
+        )
         if response is None or isinstance(response, NoAnswer):
             continue
         if response.remark is not None and not response.elements:
             logger.warning("Overpass at %s failed: %s", url, response.remark)
             continue
         return [element for element in response.elements if element.type == "way"]
-    return NoAnswer("Overpass")
+    return NoAnswer(OPENSTREETMAP.name)
 
 
 def _roads(ways: list[_OverpassElement]) -> list[OsmRoad]:
@@ -629,21 +671,25 @@ def _positive_int(text: str) -> int | None:
     return value if value > 0 else None
 
 
-def _send(client: httpx.Client, request: httpx.Request) -> httpx.Response | NoAnswer:
+def _send(
+    client: httpx.Client, request: httpx.Request, source: Source
+) -> httpx.Response | NoAnswer:
     host = request.url.host
     try:
         response = client.send(request)
     except httpx.HTTPError as error:
         logger.warning("%s did not answer, skipping it: %r", host, error)
-        return NoAnswer(host)
+        return NoAnswer(source.name)
     if response.is_server_error or response.status_code in BUSY_STATUSES:
         logger.warning("%s answered %s, skipping it.", host, response.status_code)
-        return NoAnswer(host)
+        return NoAnswer(source.name)
     return response
 
 
-def _fetch(client: httpx.Client, request: httpx.Request) -> object | None | NoAnswer:
-    response = _send(client, request)
+def _fetch(
+    client: httpx.Client, request: httpx.Request, source: Source
+) -> object | None | NoAnswer:
+    response = _send(client, request, source)
     if isinstance(response, NoAnswer):
         return response
     if response.is_client_error:
@@ -657,16 +703,18 @@ def _fetch(client: httpx.Client, request: httpx.Request) -> object | None | NoAn
         return response.json()
     except ValueError as error:
         logger.warning("%s failed, skipping it: %r", request.url.host, error)
-        return NoAnswer(request.url.host)
+        return NoAnswer(source.name)
 
 
 def _parse[T](
-    adapter: TypeAdapter[T], body: object | None | NoAnswer, source: str
+    adapter: TypeAdapter[T], body: object | None | NoAnswer, source: Source
 ) -> T | None | NoAnswer:
     if body is None or isinstance(body, NoAnswer):
         return body
     try:
         return adapter.validate_python(body)
     except ValidationError as error:
-        logger.warning("%s sent an unexpected shape, skipping it: %s", source, error)
-        return NoAnswer(source)
+        logger.warning(
+            "%s sent an unexpected shape, skipping it: %s", source.name, error
+        )
+        return NoAnswer(source.name)
