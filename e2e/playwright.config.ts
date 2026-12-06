@@ -25,7 +25,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: 'npm run dev -- --port 5183 --strictPort',
+      command: 'npm run dev -- --port 5183 --strictPort --bypass-lock',
       cwd: '../web',
       env: { API_URL },
       url: WEB_URL,
