@@ -199,3 +199,47 @@ def test_naip_answer_that_is_not_a_photo_is_skipped(
         )
 
     assert isinstance(jpeg, sources.NoAnswer)
+
+
+def test_usa_structures_gives_outline_address_use_and_height(
+    network: FakeNetwork,
+) -> None:
+    with sources.open_client() as client:
+        structures = sources.usa_structures(
+            client, -76.930669226443, 38.979307301809, 2000, "7403"
+        )
+
+    assert not isinstance(structures, sources.NoAnswer)
+    house = next(
+        found for found in structures if found.address == "7403 DARTMOUTH AVENUE"
+    )
+    assert (house.occupancy_class, house.occupancy) == (
+        "Residential",
+        "Single Family Dwelling",
+    )
+    assert house.height_m == 7.47
+    assert len(house.ring) == 5
+    assert network.requests[-1].url.params["where"] == "PROP_ADDR LIKE '7403 %'"
+
+
+def test_usa_structures_error_body_counts_as_no_answer(network: FakeNetwork) -> None:
+    network.override(
+        "services2.arcgis.com",
+        lambda request: httpx.Response(
+            200, json={"error": {"code": 504, "message": "timeout"}}, request=request
+        ),
+    )
+
+    with sources.open_client() as client:
+        reply = sources.usa_structures(client, -76.93, 38.98, 60)
+
+    assert isinstance(reply, sources.NoAnswer)
+
+
+def test_usa_structures_is_not_asked_about_an_unusual_house_number(
+    network: FakeNetwork,
+) -> None:
+    with sources.open_client() as client:
+        assert sources.usa_structures(client, -76.93, 38.98, 2000, "12' OR 1=1") == []
+
+    assert network.requests == []

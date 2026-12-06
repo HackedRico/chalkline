@@ -43,6 +43,14 @@ NAIP_URL = (
 NAIP_TIMEOUT_S = 15.0
 JPEG = "image/jpeg"
 
+USA_STRUCTURES_URL = (
+    "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services"
+    "/USA_Structures_View/FeatureServer/0/query"
+)
+USA_STRUCTURES_TIMEOUT_S = 15.0
+USA_STRUCTURES_FIELDS = "PROP_ADDR,OCC_CLS,PRIM_OCC,HEIGHT"
+HOUSE_NUMBER = re.compile(r"[0-9A-Za-z-]+")
+
 MARYLAND_URL = "https://opendata.maryland.gov/resource/ed4q-f8tm.json"
 MARYLAND_TIMEOUT_S = 15.0
 MD_NUMBER = "premise_address_number_mdp_field_premsnum_sdat_field_20"
@@ -90,6 +98,15 @@ class OsmRoad:
     url: str
     line: list[LonLat]
     tags: dict[str, str]
+
+
+@dataclass(frozen=True)
+class Structure:
+    ring: list[LonLat]
+    address: str | None
+    occupancy_class: str | None
+    occupancy: str | None
+    height_m: float | None
 
 
 @dataclass(frozen=True)
@@ -204,6 +221,22 @@ class _OverpassResponse(BaseModel):
     remark: str | None = None
 
 
+class _StructureProperties(BaseModel):
+    address: str | None = Field(default=None, alias="PROP_ADDR")
+    occupancy_class: str | None = Field(default=None, alias="OCC_CLS")
+    occupancy: str | None = Field(default=None, alias="PRIM_OCC")
+    height: float | None = Field(default=None, alias="HEIGHT")
+
+
+class _StructureFeature(BaseModel):
+    geometry: _Polygon | _MultiPolygon | _OtherGeometry | None = None
+    properties: _StructureProperties
+
+
+class _StructuresResponse(BaseModel):
+    features: list[_StructureFeature]
+
+
 class _MarylandRecord(BaseModel):
     year_built: str = Field(default="0", alias=MD_YEAR_BUILT)
     area: str = Field(default="0", alias=MD_AREA)
@@ -214,6 +247,7 @@ _CENSUS = TypeAdapter(_CensusResponse)
 _NOMINATIM = TypeAdapter(list[_NominatimHit])
 _OVERPASS = TypeAdapter(_OverpassResponse)
 _MARYLAND = TypeAdapter(list[_MarylandRecord])
+_STRUCTURES = TypeAdapter(_StructuresResponse)
 
 
 def census_match(client: httpx.Client, address: str) -> CensusMatch | None | NoAnswer:
@@ -336,6 +370,51 @@ def naip_aerial(
     return response.content
 
 
+def usa_structures(
+    client: httpx.Client,
+    lon: float,
+    lat: float,
+    radius_m: int,
+    house_number: str | None = None,
+) -> list[Structure] | NoAnswer:
+    params = {
+        "geometry": f"{lon:.6f},{lat:.6f}",
+        "geometryType": "esriGeometryPoint",
+        "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects",
+        "distance": str(radius_m),
+        "units": "esriSRUnit_Meter",
+        "outFields": USA_STRUCTURES_FIELDS,
+        "outSR": "4326",
+        "geometryPrecision": "7",
+        "f": "geojson",
+    }
+    if house_number is not None:
+        if not HOUSE_NUMBER.fullmatch(house_number):
+            return []
+        params["where"] = f"PROP_ADDR LIKE '{house_number} %'"
+    request = client.build_request(
+        "GET", USA_STRUCTURES_URL, params=params, timeout=USA_STRUCTURES_TIMEOUT_S
+    )
+    response = _parse(_STRUCTURES, _fetch(client, request), "USA Structures")
+    if isinstance(response, NoAnswer):
+        return response
+    if response is None:
+        return []
+    return [
+        Structure(
+            ring=ring,
+            address=feature.properties.address,
+            occupancy_class=feature.properties.occupancy_class,
+            occupancy=feature.properties.occupancy,
+            height_m=feature.properties.height,
+        )
+        for feature in response.features
+        if (ring := _outer_ring(feature.geometry)) is not None
+        and len(ring) >= MIN_CLOSED_WAY_NODES
+    ]
+
+
 def maryland_assessment(
     client: httpx.Client, match: CensusMatch
 ) -> Assessment | None | NoAnswer:
@@ -405,18 +484,26 @@ def _nominatim_building(hit: _NominatimHit) -> OsmBuilding | None:
         tags.setdefault("building", hit.type)
     if "building" not in tags:
         return None
-    match hit.geojson:
-        case _Polygon(coordinates=rings):
-            outer = rings[0]
-        case _MultiPolygon(coordinates=polygons):
-            outer = max((polygon[0] for polygon in polygons), key=len)
-        case _:
-            return None
+    outer = _outer_ring(hit.geojson)
+    if outer is None:
+        return None
     return OsmBuilding(
         url=f"https://www.openstreetmap.org/{hit.osm_type}/{hit.osm_id}",
         ring=outer,
         tags=tags,
     )
+
+
+def _outer_ring(
+    geometry: _Polygon | _MultiPolygon | _OtherGeometry | None,
+) -> list[LonLat] | None:
+    match geometry:
+        case _Polygon(coordinates=rings) if rings:
+            return rings[0]
+        case _MultiPolygon(coordinates=polygons) if polygons:
+            return max((polygon[0] for polygon in polygons), key=len)
+        case _:
+            return None
 
 
 def _positive_int(text: str) -> int | None:

@@ -83,6 +83,11 @@ NAIP = Source(
     "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer",
     "Public domain",
 )
+USA_STRUCTURES = Source(
+    "FEMA and ORNL USA Structures",
+    "https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24",
+    "CC BY 4.0",
+)
 ESTIMATE = Source("Dry Fit estimate", None, None)
 OSM_ROADS = "OpenStreetMap roads"
 
@@ -111,12 +116,13 @@ def describe(
     osm: sources.OsmBuilding | MissingBuilding,
     assessment: sources.Assessment | None,
     geocoder: Source,
+    structure: sources.Structure | None = None,
 ) -> Building:
     osm_url = osm.url if isinstance(osm, sources.OsmBuilding) else None
     credits = Credits(osm=Source("OpenStreetMap", osm_url, OSM_LICENSE))
     credits.add(geocoder, "address match and coordinates")
     tags = osm.tags if isinstance(osm, sources.OsmBuilding) else {}
-    footprint = _footprint(match, osm, credits)
+    footprint = _footprint(match, osm, structure, credits)
     house = _looks_like_house(tags.get("building"), assessment, footprint.area_m2)
     tagged_height = _parse_height(tags.get("height"))
     levels = _levels(tags, tagged_height, assessment, house, credits)
@@ -160,6 +166,7 @@ def credit_aerial(building: Building) -> None:
 def _footprint(
     match: sources.AddressMatch,
     osm: sources.OsmBuilding | MissingBuilding,
+    structure: sources.Structure | None,
     credits: Credits,
 ) -> LocalFootprint:
     reason = osm.reason if isinstance(osm, MissingBuilding) else ""
@@ -171,6 +178,15 @@ def _footprint(
             reason = "the OpenStreetMap footprint has no area"
         else:
             credits.add_osm("footprint")
+            return footprint
+    if structure is not None:
+        try:
+            footprint = localize(structure.ring)
+        except DegenerateFootprint as error:
+            logger.warning("A USA Structures footprint is unusable: %s", error)
+            reason = f"{reason} and the USA Structures footprint has no area"
+        else:
+            credits.add(USA_STRUCTURES, "footprint")
             return footprint
     credits.add(
         ESTIMATE,

@@ -1,3 +1,4 @@
+import dataclasses
 import json
 
 import httpx
@@ -21,6 +22,11 @@ MAIN_OVERPASS = "overpass-api.de"
 MIRROR_OVERPASS = "overpass.kumi.systems"
 NAIP_HOST = "imagery.nationalmap.gov"
 MARYLAND_HOST = "opendata.maryland.gov"
+NOMINATIM_HOST = "nominatim.openstreetmap.org"
+USA_STRUCTURES_HOST = "services2.arcgis.com"
+USA_STRUCTURES_CREDIT = "FEMA and ORNL USA Structures"
+NOTHING_MAPPED = '{"elements": []}'
+OSM_CENTER_OF_THE_HOUSE = (-76.930314, 38.9796805)
 NAIP_CREDIT = "USGS, USDA, The National Map: Orthoimagery"
 JPEG = b"\xff\xd8\xff\xe0 aerial"
 ORIGIN = (-76.93, 38.98)
@@ -53,6 +59,58 @@ def unreachable(request: httpx.Request) -> httpx.Response:
 
 def recorded(request: httpx.Request) -> httpx.Response:
     return ReplayTransport(RECORDED).handle_request(request)
+
+
+def structure(
+    address: str | None,
+    east_m: float,
+    north_m: float,
+    side_m: float = 10,
+    occupancy_class: str = "Residential",
+    origin: tuple[float, float] = ORIGIN,
+) -> sources.Structure:
+    corners = [
+        (east_m, north_m),
+        (east_m + side_m, north_m),
+        (east_m + side_m, north_m + side_m),
+        (east_m, north_m + side_m),
+    ]
+    return sources.Structure(
+        ring=[to_lon_lat(corner, origin) for corner in corners],
+        address=address,
+        occupancy_class=occupancy_class,
+        occupancy=None,
+        height_m=None,
+    )
+
+
+def structures_body(*structures: sources.Structure) -> str:
+    return json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[*found.ring, found.ring[0]]],
+                    },
+                    "properties": {
+                        "PROP_ADDR": found.address,
+                        "OCC_CLS": found.occupancy_class,
+                        "PRIM_OCC": found.occupancy,
+                        "HEIGHT": found.height_m,
+                    },
+                }
+                for found in structures
+            ],
+        }
+    )
+
+
+def osm_has_no_outline(network: FakeNetwork) -> None:
+    network.override(NOMINATIM_HOST, respond(200, "[]"))
+    network.override(MAIN_OVERPASS, respond(200, NOTHING_MAPPED))
 
 
 def photo(request: httpx.Request) -> httpx.Response:
@@ -209,7 +267,8 @@ def test_unreachable_overpass_falls_back_to_a_named_rectangle(
 
     assert building.footprint == [[-6, 4.5], [6, 4.5], [6, -4.5], [-6, -4.5]]
     assert used_for(building, "Dry Fit estimate")[0] == (
-        "footprint as a 12 m by 9 m rectangle because Overpass could not be reached"
+        "footprint as a 12 m by 9 m rectangle because Overpass could not be reached "
+        "and USA Structures has no building for this address within 60 m"
     )
     assert building.levels == 2
     assert building.height_m == 6.4
@@ -225,7 +284,8 @@ def test_no_building_nearby_falls_back_to_a_named_rectangle(
 
     assert used_for(building, "Dry Fit estimate")[0] == (
         "footprint as a 12 m by 9 m rectangle because "
-        "OpenStreetMap has no building within 60 m"
+        "OpenStreetMap has no building within 60 m "
+        "and USA Structures has no building for this address within 60 m"
     )
 
 
@@ -313,6 +373,136 @@ def test_street_side_missed_in_an_overpass_outage_arrives_on_the_next_lookup(
     assert side_during_outage is None
     assert afterward.street_direction is not None
     assert used_for(afterward, "OpenStreetMap roads") == ["which side faces the street"]
+
+
+def test_house_osm_has_no_outline_for_gets_it_from_usa_structures(
+    session: Session, network: FakeNetwork
+) -> None:
+    osm_has_no_outline(network)
+
+    building = service.find_or_create(session, HOUSE)
+
+    assert len(building.footprint) == 4
+    assert building.sources[1] == {
+        "name": USA_STRUCTURES_CREDIT,
+        "url": "https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24",
+        "license": "CC BY 4.0",
+        "used_for": building.sources[1]["used_for"],
+    }
+    assert used_for(building, USA_STRUCTURES_CREDIT)[0].startswith("footprint")
+    assert not any(
+        use.startswith("footprint") for use in used_for(building, "Dry Fit estimate")
+    )
+
+
+def test_usa_structures_outline_is_the_house_with_the_address_not_the_nearest(
+    session: Session, network: FakeNetwork
+) -> None:
+    osm_has_no_outline(network)
+
+    building = service.find_or_create(session, HOUSE)
+
+    lon, lat = OSM_CENTER_OF_THE_HOUSE
+    assert building.lon == pytest.approx(lon, abs=5 / METERS_PER_DEGREE)
+    assert building.lat == pytest.approx(lat, abs=5 / METERS_PER_DEGREE)
+
+
+def test_structure_numbered_for_another_house_is_not_used(
+    session: Session, network: FakeNetwork
+) -> None:
+    osm_has_no_outline(network)
+    census_point = (-76.930669226443, 38.979307301809)
+    neighbor = structure("7303 DARTMOUTH AVENUE", 5, 5, origin=census_point)
+
+    def only_the_neighbor_is_near(request: httpx.Request) -> httpx.Response:
+        numbered = "where" in request.url.params
+        return respond(200, structures_body(*([] if numbered else [neighbor])))(request)
+
+    network.override(USA_STRUCTURES_HOST, only_the_neighbor_is_near)
+
+    building = service.find_or_create(session, HOUSE)
+
+    assert used_for(building, USA_STRUCTURES_CREDIT) == []
+    assert used_for(building, "Dry Fit estimate")[0] == (
+        "footprint as a 12 m by 9 m rectangle because "
+        "OpenStreetMap has no building within 60 m "
+        "and USA Structures has no building for this address within 60 m"
+    )
+
+
+def test_unaddressed_structure_at_the_address_point_gives_the_outline(
+    session: Session, network: FakeNetwork
+) -> None:
+    osm_has_no_outline(network)
+    census_point = (-76.930669226443, 38.979307301809)
+    unaddressed = structure(None, 5, 5, side_m=8, origin=census_point)
+    farther = structure(None, 30, 30, origin=census_point)
+
+    def nothing_numbered(request: httpx.Request) -> httpx.Response:
+        numbered = "where" in request.url.params
+        found = [] if numbered else [farther, unaddressed]
+        return respond(200, structures_body(*found))(request)
+
+    network.override(USA_STRUCTURES_HOST, nothing_numbered)
+
+    building = service.find_or_create(session, HOUSE)
+
+    assert building.footprint == [[-4, 4], [4, 4], [4, -4], [-4, -4]]
+
+
+def test_outline_missed_in_a_usa_structures_outage_arrives_on_the_next_lookup(
+    session: Session, network: FakeNetwork
+) -> None:
+    osm_has_no_outline(network)
+    network.override(USA_STRUCTURES_HOST, respond(503))
+    during_outage = service.find_or_create(session, HOUSE)
+    estimates_during_outage = used_for(during_outage, "Dry Fit estimate")
+    network.override(USA_STRUCTURES_HOST, recorded)
+
+    afterward = service.find_or_create(session, HOUSE)
+
+    assert estimates_during_outage[0] == (
+        "footprint as a 12 m by 9 m rectangle because "
+        "OpenStreetMap has no building within 60 m "
+        "and USA Structures did not answer"
+    )
+    assert afterward.id == during_outage.id
+    assert used_for(afterward, USA_STRUCTURES_CREDIT)[0].startswith("footprint")
+
+
+def test_structure_with_the_address_wins_over_same_number_on_other_streets() -> None:
+    other_street = structure("7503 COLUMBIA AVENUE", 0, 0, side_m=30)
+    garage = structure("7503 PRINCETON AVENUE", 100, 0, side_m=6)
+    house = structure("7503 PRINCETON AVENUE", 110, 0, side_m=10)
+    shop = structure("7503 PRINCETON AVENUE", 130, 0, 20, occupancy_class="Commercial")
+
+    found = service.addressed_structure([other_street, garage, house, shop], PRINCETON)
+
+    assert found is house
+
+
+@pytest.mark.parametrize(
+    ("census_street", "structure_address"),
+    [
+        ("MIRANDA WOODS", "7503 MIRANDA WOODS LANE"),
+        ("5TH", "7503 5 AVENUE"),
+        ("65", "7503 US HIGHWAY 65"),
+    ],
+)
+def test_street_names_match_across_spellings(
+    census_street: str, structure_address: str
+) -> None:
+    census = dataclasses.replace(PRINCETON, street_name=census_street)
+    found = structure(structure_address, 0, 0)
+
+    assert service.addressed_structure([found], census) is found
+
+
+def test_no_structure_has_the_address() -> None:
+    neighbor = structure("7501 PRINCETON AVENUE", 0, 0)
+    unaddressed = structure(None, 20, 0)
+
+    assert service.addressed_structure([neighbor, unaddressed], PRINCETON) is None
 
 
 def test_overpass_prefers_the_building_tagged_with_the_address() -> None:
