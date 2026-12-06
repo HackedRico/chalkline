@@ -1,0 +1,6 @@
+{
+ "request": "GET https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query?geometry=-76.929767%2C38.981971&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&distance=15&units=esriSRUnit_Meter&outFields=PROP_ADDR%2COCC_CLS%2CPRIM_OCC%2CHEIGHT&outSR=4326&geometryPrecision=7&f=geojson ",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "body": "{\"type\":\"FeatureCollection\",\"crs\":{\"type\":\"name\",\"properties\":{\"name\":\"EPSG:4326\"}},\"features\":[{\"type\":\"Feature\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[-76.9299111,38.9819532],[-76.9299448,38.9818574],[-76.9300076,38.9818708],[-76.929974,38.9819666],[-76.9299111,38.9819532]]]},\"properties\":{\"PROP_ADDR\":\"4710 NORWICH ROAD\",\"OCC_CLS\":\"Residential\",\"PRIM_OCC\":\"Single Family Dwelling\",\"HEIGHT\":6.63}}]}"
+}

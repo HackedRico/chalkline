@@ -84,13 +84,15 @@ def create_project(
     contractor_name: str,
     customer_name: str,
     edit_key: str,
+    picked: buildings.PickedPoint | None = None,
 ) -> Project:
+    spot = None if picked is None else (picked.lon, picked.lat)
     project = Project(
         title=title,
         edit_key_hash=_digest(edit_key),
         contractor_name=contractor_name,
         customer_name=customer_name,
-        building=buildings.find_or_create(session, address),
+        building=buildings.find_or_create(session, address, spot),
     )
     session.add(project)
     session.commit()
