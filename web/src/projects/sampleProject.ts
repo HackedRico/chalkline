@@ -1,4 +1,9 @@
-import type { Project, ProjectRoom, ScopeLine } from './schemas.ts'
+import type { LinePhoto, Project, ProjectRoom, ScopeLine } from './schemas.ts'
+
+export function samplePhoto(id: string): LinePhoto {
+  const path = `/api/projects/p_1/lines/l_1/photos/${id}`
+  return { id, url: `${path}.jpg`, thumbnail_url: `${path}/thumbnail.jpg` }
+}
 
 export function sampleLine(changes: Partial<ScopeLine> = {}): ScopeLine {
   return {

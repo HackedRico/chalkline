@@ -98,7 +98,11 @@ Routes:
         {"id": "q_1", "author": "customer", "text": "Is paint included?", "created_at": "2026-12-05T21:40:00Z"}
       ],
       "photos": [
-        {"id": "ph_4t7c2m", "url": "/api/projects/p_k2m8xq/lines/l_1/photos/ph_4t7c2m.jpg"}
+        {
+          "id": "ph_4t7c2m",
+          "url": "/api/projects/p_k2m8xq/lines/l_1/photos/ph_4t7c2m.jpg",
+          "thumbnail_url": "/api/projects/p_k2m8xq/lines/l_1/photos/ph_4t7c2m/thumbnail.jpg"
+        }
       ]
     }
   ],
@@ -118,7 +122,7 @@ Routes:
 - `position` starts at 1 and follows creation order. The web app shows a line's number in the grouped list instead.
 - `included_total_cents` is the sum of `price_cents` over `included` lines.
 - `author` is `customer` or `contractor`.
-- `photos` lists the line's photos in the order they were added. Each has an `id` and a `url`, the path that serves it. The JSON never holds the image. A line holds at most 6 photos.
+- `photos` lists the line's photos in the order they were added. Each has an `id`, a `url`, the path that serves the photo, and a `thumbnail_url`, the path that serves a copy at most 320 pixels on its long side. The JSON never holds the image. A line holds at most 20 photos.
 - `can_edit` is true when the request carries the project's edit key.
 - `revision` counts the scope changes. It starts at 0, and every route that adds, changes or removes a line, a room or a photo adds 1. A question and an agreement leave it as it is. Two responses with the same `revision` hold the same lines, rooms, photos and prices, and the one with more questions or a later `agreed_at` is the newer one.
 
@@ -135,9 +139,10 @@ Routes:
 - `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor", "place"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` and `place` may be null. A `place` on a line in a room returns 422 with a detail that says to set `space` to `"exterior"` or `place` to null.
 - `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project. A PATCH that sets an `anchor` clears the `place`, because the contractor picked the exact spot by hand, unless the same PATCH sets a `place` too. A PATCH that moves the line to another `space` clears both. A `place` on a line that ends up in a room returns 422 as above.
 - `DELETE /api/projects/{id}/lines/{line_id}` returns the Project. The line's questions and photos go with it.
-- `POST /api/projects/{id}/lines/{line_id}/photos` takes the photo as the raw request body with `Content-Type: image/jpeg`, and returns 201 and the Project. There is no JSON and no form around the image. Another content type returns 415. A body over 2 MB returns 413 with a detail that says to shrink the photo to 1600 pixels on its long side. A body that does not start like a JPEG returns 422. A seventh photo on a line returns 422 with a detail that says to remove one first.
+- `POST /api/projects/{id}/lines/{line_id}/photos` takes the photo as the raw request body with `Content-Type: image/jpeg`, and returns 201 and the Project. There is no JSON and no form around the image. Another content type returns 415. A body over 2 MB returns 413 with a detail that says to shrink the photo to 1600 pixels on its long side. A body that does not start like a JPEG, or does not decode as one, returns 422. The API makes the thumbnail when it keeps the photo. A 21st photo on a line returns 422 with a detail that says to remove one first.
 - `DELETE /api/projects/{id}/lines/{line_id}/photos/{photo_id}` returns the Project.
 - `GET /api/projects/{id}/lines/{line_id}/photos/{photo_id}.jpg` returns the photo as `image/jpeg` with the header `Cache-Control: private, max-age=31536000, immutable`. A stored photo never changes. A photo that was removed, or one asked for through another project or line, returns 404.
+- `GET /api/projects/{id}/lines/{line_id}/photos/{photo_id}/thumbnail.jpg` returns the photo scaled to at most 320 pixels on its long side, as `image/jpeg` with the same cache header and the same 404s. A photo kept before thumbnails existed gets its thumbnail on the first request for it.
 - `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
 - `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing.
 
@@ -266,7 +271,7 @@ export const PIN_COLORS: Record<PinStatus, string>
 
 The page shows the contractor's workspace when the API answers `can_edit: true`, so a link with a wrong key opens the customer's view.
 
-On an open line the contractor adds a photo from the phone's camera or from a file. Before the upload the browser scales the photo down to at most 1600 pixels on its long side and encodes it again as a JPEG through a canvas. That keeps the upload under the API's limit, and the new file carries none of the location or device data a phone writes into a photo. Both pages show a line's photos as thumbnails on the open line and a count on the closed line, open a photo large with previous and next, and include the photos in the printed copy. Every image has alt text that names its line, such as "Photo 1 of 2 for Replace the rotted corner board".
+On an open line the contractor adds a photo from the phone's camera or from a file. Before the upload the browser scales the photo down to at most 1600 pixels on its long side and encodes it again as a JPEG through a canvas. That keeps the upload under the API's limit, and the new file carries none of the location or device data a phone writes into a photo. Both pages show a line's photos as thumbnails on the open line and a count on the closed line, open a photo large with previous and next, and include the photos in the printed copy. The thumbnails and the printed copy load `thumbnail_url`. Only the large view loads `url`. The thumbnails wrap into rows, so a full line of 20 fits on a phone. Every image has alt text that names its line, such as "Photo 1 of 2 for Replace the rotted corner board".
 
 The place bar says what the model shows, "Outside" or a room with its place in the house, and opens a list of every place, with the rooms grouped by floor. "Add a room" is a button beside it, on the contractor's page only. In a room the bar also shows a small plan of that floor.
 

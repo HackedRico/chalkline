@@ -112,4 +112,4 @@ scripts/e2e
 - A link is the only credential. Anyone who has the contractor's link can change the scope, and anyone who has the customer's link can see the photos and agree.
 - A room is a sketch from its size and kind. No public source has a floor plan, so the fixtures are typical ones in typical places, not the real ones.
 - The front faces south when no road service answered or no road lies within 120 m of the building, and the top view has no photo while the USGS server does not answer. The photo is asked for again each time the model is opened.
-- A line holds six photos. A photo is kept at 1600 pixels on its long side at most, and the full photo is also what a thumbnail loads.
+- A line holds 20 photos. A photo is kept at 1600 pixels on its long side at most. The thumbnails and the printed copy load a copy 320 pixels on its long side, so a printed photo comes out at about 150 dots per inch.
