@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import type { Point2 } from './footprint.ts'
+import type { Point2 } from './geometry.ts'
 import { added, alongWall, fixtureDepth, moved, nearestWall, removed, type Addition, type Piece } from './fixtures/arrange.ts'
 import { FIXTURES, roomLayout, typicalLayout } from './fixtures/furnish.ts'
 import { toRoomBox, type Box } from './fixtures/parts.ts'

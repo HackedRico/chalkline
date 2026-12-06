@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { SAMPLE_BUILDINGS } from './samples.ts'
 import { FloorPlan, type FloorPlanRoom } from './FloorPlan.tsx'
-import type { Point2 } from './footprint.ts'
+import type { Point2 } from './geometry.ts'
 
 afterEach(() => {
   cleanup()

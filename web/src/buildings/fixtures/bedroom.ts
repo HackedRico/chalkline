@@ -1,8 +1,9 @@
+import type { Span } from '../geometry.ts'
 import { roomOpenings, wallFrame, type WallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import { cabinet } from './cabinets.ts'
-import { around, inset, length, middle, part, type Box, type Fixture, type FixturePart, type Span } from './parts.ts'
-import { claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotIn, slotOf, type FixtureKind, type Profile, type Slot, type Width } from './placement.ts'
+import { around, inset, length, middle, part, type Box, type Fixture, type FixturePart } from './parts.ts'
+import { claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotIn, slotOf, type FixtureKind, type Profile, type Slot } from './placement.ts'
 import { RUG_THICKNESS_M, rug } from './rug.ts'
 
 type Bed = { width: number; length: number; pillows: number }
@@ -30,7 +31,7 @@ const BESIDE_THE_BED_M = 0.05
 const HEADBOARD_TOP_M = 1.12
 const HEAD_OF_THE_BED: Profile = { out: [0, 0.46], up: [0, HEADBOARD_TOP_M + 0.03] }
 const MATTRESS_TOP_M = 0.55
-const CLOSET_WIDTH: Width = { min: 0.85, max: 1.6 }
+const CLOSET_WIDTH: Span = [0.85, 1.6]
 const CLOSET_CASING_M = 0.075
 const CLOSET_DOOR_HEIGHT_M = 2.03
 const CLEAR_IN_FRONT_OF_CLOSET_M = 0.5
@@ -62,7 +63,7 @@ export const BEDROOM_FIXTURES = {
   },
   closet: {
     label: 'Closet',
-    widths: [1.2, CLOSET_WIDTH.min],
+    widths: [1.2, CLOSET_WIDTH[0]],
     profiles: (room) => [closetProfile(room)],
     build: (room, slot) => [{ name: 'closet door', hidesWith: slot.wall.side, parts: closetDoor(slot, closetDoorHeight(room)) }],
   },
@@ -167,7 +168,7 @@ function rugUnderBed(sleeping: Sleeping, taken: Box[]): FixturePart[] {
   const span = bedSpan(sleeping)
   const out: Span = [0.9, Math.min(sleeping.arrangement.bed.length + RUG_PAST_THE_BED_M, wall.reach - 0.1)]
   const clear = freeSpans(wall, [{ out, up: [0, RUG_THICKNESS_M] }], taken)
-  const along = slotIn(clear, { min: length(span) + 0.3, max: length(span) + 1 }, middle(span))
+  const along = slotIn(clear, [length(span) + 0.3, length(span) + 1], middle(span))
   return along === null || length(out) < 1 ? [] : rug(wall, along, out)
 }
 

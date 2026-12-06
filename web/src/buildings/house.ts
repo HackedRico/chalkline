@@ -1,5 +1,6 @@
 import type { Bounds } from './camera.ts'
-import { dot, normalizedRing, rectangleAlong, subtract, wallSegments, type Point2, type WallSegment } from './footprint.ts'
+import { normalizedRing, rectangleAlong, wallSegments, type WallSegment } from './footprint.ts'
+import { dot, subtract, type Point2 } from './geometry.ts'
 import { frontWallIndex, planOpenings, type Opening } from './openings.ts'
 import { planRoof, profileAlong, type ProfilePoint, type Roof } from './roof.ts'
 import type { Building } from './schemas.ts'

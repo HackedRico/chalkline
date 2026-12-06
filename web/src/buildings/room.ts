@@ -1,4 +1,4 @@
-import type { Point2 } from './footprint.ts'
+import { dot, type Point2 } from './geometry.ts'
 import type { Room, RoomKind, RoomOpening, RoomSetting, RoomWallSide, Vec3 } from './schemas.ts'
 
 export type { RoomOpening, RoomWallSide } from './schemas.ts'
@@ -33,7 +33,7 @@ export function roomWalls(room: Room): RoomWall[] {
 export function hiddenSurfaces(room: Room, camera: Vec3): { walls: Set<RoomWallSide>; ceiling: boolean } {
   const walls = roomWalls(room).filter((wall) => {
     const toCamera: Point2 = [camera[0] - wall.center[0], camera[2] - wall.center[2]]
-    return wall.outward[0] * toCamera[0] + wall.outward[1] * toCamera[1] > 0
+    return dot(wall.outward, toCamera) > 0
   })
   return { walls: new Set(walls.map((wall) => wall.side)), ceiling: camera[1] > room.height_m }
 }

@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { isArrowKey, overlap, planSheet, roomOnPlan, shareOfSheet, spotOnSheet, steppedFrom, windowsNote, type PlanBox, type PlanSheet, type RoomOnPlan } from './floorPlan.ts'
-import type { Point2 } from './footprint.ts'
+import type { Point2 } from './geometry.ts'
 import { floorName, type PlacedRoom } from './roomPlace.ts'
 import type { Building } from './schemas.ts'
 import './FloorPlan.css'

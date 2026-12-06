@@ -1,4 +1,4 @@
-import type { Point2 } from './footprint.ts'
+import type { Point2 } from './geometry.ts'
 import type { Placement, Vec3 } from './schemas.ts'
 
 const BADGE_CROWDING_PX = 32

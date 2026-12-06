@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { Point2 } from './footprint.ts'
+import type { Point2 } from './geometry.ts'
 import { calloutSpot, clearBox, coveredEdges, type Box, type Size } from './layout.ts'
 
 const PHONE_BAND: Size = { width: 390, height: 388 }

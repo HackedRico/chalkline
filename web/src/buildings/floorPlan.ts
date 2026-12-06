@@ -1,4 +1,4 @@
-import type { Point2 } from './footprint.ts'
+import type { Point2 } from './geometry.ts'
 import { fromHouse, houseFrame, placeRoom, toHouse, type HouseFrame, type PlacedRoom, type RoomPlace } from './roomPlace.ts'
 import type { Building, RoomWallSide } from './schemas.ts'
 

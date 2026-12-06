@@ -1,7 +1,7 @@
+import type { Span } from '../geometry.ts'
 import type { RoomWallSide, WallFrame } from '../room.ts'
 import type { Vec3 } from '../schemas.ts'
 
-export type Span = readonly [number, number]
 export type Box = { min: Vec3; max: Vec3 }
 export type Footprint = { along: Span; out: Span }
 export type WallBox = Footprint & { up: Span }
@@ -108,8 +108,4 @@ export function inset(span: Span, by: number): Span {
 
 export function around(center: number, width: number): Span {
   return [center - width / 2, center + width / 2]
-}
-
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
 }

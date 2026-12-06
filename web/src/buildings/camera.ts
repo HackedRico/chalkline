@@ -1,4 +1,4 @@
-import type { Point2 } from './footprint.ts'
+import { clamp, type Point2 } from './geometry.ts'
 import type { Insets, Size } from './layout.ts'
 import type { Vec3 } from './schemas.ts'
 
@@ -272,8 +272,4 @@ export function blocksView(input: { eye: Vec3; focus: Vec3; center: Vec3; radius
   }
   const closest: Vec3 = [eye[0] + sight[0] * along, eye[1] + sight[1] * along, eye[2] + sight[2] * along]
   return Math.hypot(center[0] - closest[0], center[1] - closest[1], center[2] - closest[2]) < radius
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
 }

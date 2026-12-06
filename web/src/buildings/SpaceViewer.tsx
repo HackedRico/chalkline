@@ -28,7 +28,7 @@ import {
   type Zoom,
 } from './camera.ts'
 import { useAerialPhoto } from './aerial.ts'
-import type { Point2 } from './footprint.ts'
+import type { Point2 } from './geometry.ts'
 import { lookAroundHint, movedThisSession, rememberMoved } from './hint.ts'
 import { frontHeading, planHouse, SOUTH } from './house.ts'
 import { HouseModel } from './HouseModel.tsx'

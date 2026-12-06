@@ -1,4 +1,4 @@
-import type { Point2 } from './footprint.ts'
+import type { Point2 } from './geometry.ts'
 
 export type Size = { width: number; height: number }
 

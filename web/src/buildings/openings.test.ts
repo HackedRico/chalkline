@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { normalizedRing, wallSegments, type Point2 } from './footprint.ts'
+import { normalizedRing, wallSegments } from './footprint.ts'
+import { type Point2 } from './geometry.ts'
 import { frontWallIndex, planOpenings, windowCenters, WINDOW_WIDTH_M, type Opening } from './openings.ts'
 
 const SOUTH: Point2 = [0, 1]
@@ -73,8 +74,8 @@ test('every level gets windows and upper windows sit above the ground floor open
 })
 
 test('a short wall gets no window', () => {
-  expect(windowCenters({ from: 0.75, to: 1.2 })).toEqual([])
-  expect(windowCenters({ from: 0, to: WINDOW_WIDTH_M + 0.3 })).toHaveLength(1)
+  expect(windowCenters([0.75, 1.2])).toEqual([])
+  expect(windowCenters([0, WINDOW_WIDTH_M + 0.3])).toHaveLength(1)
 })
 
 test('without a south facing wall the door goes on the wall closest to south', () => {

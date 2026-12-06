@@ -1,4 +1,5 @@
-import { cross, distance, distanceToSegment, dot, isInsideRing, normalizedRing, ringCentroid, subtract, wallSegments, type Point2, type WallSegment } from './footprint.ts'
+import { distanceToSegment, isInsideRing, normalizedRing, ringCentroid, wallSegments, type WallSegment } from './footprint.ts'
+import { cross, distance, dot, subtract, type Point2 } from './geometry.ts'
 import { SOUTH } from './house.ts'
 import { frontWallIndex } from './openings.ts'
 import type { Building, Room, RoomWallSide } from './schemas.ts'

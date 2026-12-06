@@ -1,4 +1,5 @@
-import { distanceToRing, dot, isInsideRing, ringCentroid, shoelaceArea, type Point2, type WallSegment } from './footprint.ts'
+import { distanceToRing, isInsideRing, ringCentroid, shoelaceArea, type WallSegment } from './footprint.ts'
+import { dot, type Point2 } from './geometry.ts'
 import { planHouse, type HousePlan } from './house.ts'
 import { frontWallIndex as longestWallFacing, type Opening } from './openings.ts'
 import { heightOnPlane, type RoofFace } from './roof.ts'

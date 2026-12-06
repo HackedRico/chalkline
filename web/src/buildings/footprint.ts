@@ -1,4 +1,4 @@
-export type Point2 = readonly [number, number]
+import { cross, distance, dot, normalize, subtract, type Point2 } from './geometry.ts'
 
 export type WallSegment = {
   start: Point2
@@ -133,27 +133,6 @@ export function isInsideRing([x, z]: Point2, ring: readonly Point2[]): boolean {
     const crossesRay = edgeSpansZ && x < startX + ((z - startZ) * (endX - startX)) / (endZ - startZ)
     return crossesRay ? !inside : inside
   }, false)
-}
-
-export function dot(a: Point2, b: Point2): number {
-  return a[0] * b[0] + a[1] * b[1]
-}
-
-export function cross(a: Point2, b: Point2): number {
-  return a[0] * b[1] - a[1] * b[0]
-}
-
-export function subtract(a: Point2, b: Point2): Point2 {
-  return [a[0] - b[0], a[1] - b[1]]
-}
-
-export function distance(a: Point2, b: Point2): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1])
-}
-
-export function normalize(vector: Point2): Point2 {
-  const length = Math.hypot(vector[0], vector[1])
-  return length < EPSILON ? [0, 0] : [vector[0] / length, vector[1] / length]
 }
 
 export function rectangleAlong(input: { origin: Point2; direction: Point2; from: number; to: number; near: number; far: number }): Point2[] {

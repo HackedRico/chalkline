@@ -1,8 +1,8 @@
-import type { Point2 } from '../footprint.ts'
+import { clamp, dot, subtract, type Point2 } from '../geometry.ts'
 import { newOpening, wallFrame, type RoomWallSide } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room, RoomLayout, RoomOpening } from '../schemas.ts'
 import { FIXTURES } from './furnish.ts'
-import { length, middle, type Box, type Span } from './parts.ts'
+import { length, middle, type Box } from './parts.ts'
 import { claim, clearance, exactly, freeSpans, keepClear, slotIn, slotOf, type Profile } from './placement.ts'
 
 export type Piece = { kind: 'fixture'; index: number } | { kind: 'opening'; index: number }
@@ -25,8 +25,7 @@ export function nearestWall(room: Room, [x, z]: Point2): WallSpot {
 
 export function alongWall(room: Room, side: RoomWallSide, [x, z]: Point2): number {
   const wall = wallFrame(room, side)
-  const along = (x - wall.start[0]) * wall.along[0] + (z - wall.start[1]) * wall.along[1]
-  return Math.min(Math.max(along, 0), wall.length)
+  return clamp(dot(subtract([x, z], wall.start), wall.along), 0, wall.length)
 }
 
 export function moved(room: Room, layout: RoomLayout, piece: Piece, spot: WallSpot): RoomLayout | null {
@@ -80,7 +79,7 @@ function fixtureSpanNear(arranged: Room, name: FixtureName, width: number, spot:
   const others = arranged.layout?.fixtures ?? []
   const taken = [...keepClear(arranged), ...claims(arranged, others.filter((other) => !sharesFloor(name, other.name)))]
   const profiles = FIXTURES[name].profiles(arranged, [0, width])
-  return asPair(slotIn(freeSpans(wallFrame(arranged, spot.side), profiles, taken), exactly(width), spot.along))
+  return slotIn(freeSpans(wallFrame(arranged, spot.side), profiles, taken), exactly(width), spot.along)
 }
 
 function openingCenterNear(arranged: Room, opening: RoomOpening, spot: WallSpot): number | null {
@@ -97,8 +96,4 @@ function claims(room: Room, fixtures: readonly PlacedFixture[]): Box[] {
 
 function sharesFloor(first: FixtureName, second: FixtureName): boolean {
   return (first === 'counter' && SITS_IN_A_COUNTER.has(second)) || (second === 'counter' && SITS_IN_A_COUNTER.has(first))
-}
-
-function asPair(span: Span | null): [number, number] | null {
-  return span === null ? null : [span[0], span[1]]
 }

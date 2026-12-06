@@ -1,3 +1,4 @@
+import type { Span } from '../geometry.ts'
 import { roomOpenings, turnSide, wallFrame, wallLength, type RoomWallSide, type Turn, type WallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import {
@@ -17,7 +18,7 @@ import {
   fronts,
   toeKick,
 } from './cabinets.ts'
-import { around, inset, length, middle, part, ring, type Box, type Fixture, type FixturePart, type Footprint, type Span } from './parts.ts'
+import { around, inset, length, middle, part, ring, type Box, type Fixture, type FixturePart, type Footprint } from './parts.ts'
 import { claim, exactly, firstSlot, freeSpans, keepClear, FITS_M, placedIn, slotIn, slotOf, without, type FixtureKind, type Profile, type Slot } from './placement.ts'
 
 const BASE_RUN: Profile = { out: [0, COUNTER_DEPTH_M], up: [0, 1.1] }

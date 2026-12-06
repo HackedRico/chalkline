@@ -1,11 +1,11 @@
+import { clamp, type Span } from '../geometry.ts'
 import { roomOpenings, wallFrame, type RoomOpening, type WallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
-import { clamp, length, spansOverlap, toRoomBox, toWallBox, type Box, type Fixture, type Span, type WallBox } from './parts.ts'
+import { length, spansOverlap, toRoomBox, toWallBox, type Box, type Fixture, type WallBox } from './parts.ts'
 
 export type Profile = { out: Span; up: Span }
 export type Slot = { wall: WallFrame; span: Span }
 export type SlotChoice = { wall: WallFrame; prefer: number; within?: Span }
-export type Width = { min: number; max: number }
 export type FixtureKind = {
   label: string
   widths: readonly number[]
@@ -19,8 +19,8 @@ const WINDOW_TRIM_M = 0.1
 const CLEAR_IN_FRONT_OF_WINDOW_M = 0.6
 export const FITS_M = 1e-6
 
-export function exactly(width: number): Width {
-  return { min: width, max: width }
+export function exactly(width: number): Span {
+  return [width, width]
 }
 
 export function slotOf(room: Room, placed: PlacedFixture): Slot {
@@ -68,22 +68,23 @@ export function freeSpans(wall: WallFrame, profiles: Profile[], taken: Box[], wi
   return without([Math.max(within[0], 0), Math.min(within[1], wall.length)], blocked)
 }
 
-export function slotIn(spans: Span[], width: Width, prefer: number): Span | null {
+export function slotIn(spans: Span[], widths: Span, prefer: number): [number, number] | null {
+  const [narrowest, widest] = widths
   const choices = spans
-    .filter((span) => length(span) >= width.min - FITS_M)
+    .filter((span) => length(span) >= narrowest - FITS_M)
     .map((span) => {
-      const size = Math.min(width.max, length(span))
+      const size = Math.min(widest, length(span))
       const center = clamp(prefer, span[0] + size / 2, span[1] - size / 2)
-      const slot: Span = [center - size / 2, center + size / 2]
+      const slot: [number, number] = [center - size / 2, center + size / 2]
       return { slot, miss: Math.abs(center - prefer), size }
     })
     .sort((first, second) => first.miss - second.miss || second.size - first.size)
   return choices.length === 0 ? null : choices[0].slot
 }
 
-export function firstSlot(choices: SlotChoice[], width: Width, profiles: Profile[], taken: Box[]): Slot | null {
+export function firstSlot(choices: SlotChoice[], widths: Span, profiles: Profile[], taken: Box[]): Slot | null {
   for (const { wall, prefer, within } of choices) {
-    const span = slotIn(freeSpans(wall, profiles, taken, within), width, prefer)
+    const span = slotIn(freeSpans(wall, profiles, taken, within), widths, prefer)
     if (span !== null) {
       return { wall, span }
     }

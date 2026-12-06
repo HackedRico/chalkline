@@ -1,5 +1,6 @@
+import type { Span } from '../geometry.ts'
 import type { WallFrame } from '../room.ts'
-import { around, inset, length, middle, part, ring, type FixtureMaterial, type FixturePart, type Footprint, type Span } from './parts.ts'
+import { around, inset, length, middle, part, ring, type FixtureMaterial, type FixturePart, type Footprint } from './parts.ts'
 
 export const COUNTER_TOP_M = 0.91
 export const COUNTER_DEPTH_M = 0.625
