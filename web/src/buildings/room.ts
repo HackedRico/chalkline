@@ -1,7 +1,7 @@
 import type { Point2 } from './footprint.ts'
-import type { Room, RoomKind, Vec3 } from './schemas.ts'
+import type { Room, RoomKind, RoomSetting, RoomWallSide, Vec3 } from './schemas.ts'
 
-export type RoomWallSide = 'north' | 'east' | 'south' | 'west'
+export type { RoomWallSide } from './schemas.ts'
 
 export type RoomWall = {
   side: RoomWallSide
@@ -66,12 +66,73 @@ export function wallFrame(room: Room, side: RoomWallSide): WallFrame {
   }
 }
 
-type WindowRule = { sill: number; maxWidth: number; maxHeight: number; center: (depth: number, width: number) => number }
+export type Turn = { quarterTurns: number; mirrored: boolean }
 
-const MIDDLE_OF_THE_WALL = (depth: number) => depth / 2
+const CLOCKWISE: readonly RoomWallSide[] = ['north', 'east', 'south', 'west']
+const DOOR_WALL_WHEN_STANDARD: RoomWallSide = 'north'
+
+function turnOf(setting: RoomSetting | null): Turn {
+  if (setting === null) {
+    return { quarterTurns: 0, mirrored: false }
+  }
+  const quarterTurns = CLOCKWISE.indexOf(setting.doorWall)
+  const windowWalls = setting.outsideWalls.filter((side) => side !== setting.doorWall).map((side) => turnedBy(side, -quarterTurns))
+  return { quarterTurns, mirrored: windowWalls.includes('east') && !windowWalls.includes('west') }
+}
+
+function turnedBy(side: RoomWallSide, quarterTurns: number): RoomWallSide {
+  return CLOCKWISE[(CLOCKWISE.indexOf(side) + quarterTurns + CLOCKWISE.length) % CLOCKWISE.length]
+}
+
+function mirrored(side: RoomWallSide): RoomWallSide {
+  return CLOCKWISE[(CLOCKWISE.length - CLOCKWISE.indexOf(side)) % CLOCKWISE.length]
+}
+
+export function turnSide(side: RoomWallSide, turn: Turn): RoomWallSide {
+  return turnedBy(turn.mirrored ? mirrored(side) : side, turn.quarterTurns)
+}
+
+function standardSide(side: RoomWallSide, turn: Turn): RoomWallSide {
+  const unturned = turnedBy(side, -turn.quarterTurns)
+  return turn.mirrored ? mirrored(unturned) : unturned
+}
+
+export function turnPoint([x, z]: Point2, turn: Turn): Point2 {
+  let turned: Point2 = [turn.mirrored ? -x : x, z]
+  for (let quarter = 0; quarter < turn.quarterTurns; quarter += 1) {
+    turned = [-turned[1], turned[0]]
+  }
+  return turned
+}
+
+export function isSideways(turn: Turn): boolean {
+  return turn.quarterTurns % 2 === 1
+}
+
+export function inStandardPosition(room: Room): { room: Room; turn: Turn } {
+  const turn = turnOf(room.setting)
+  if (room.setting === null) {
+    return { room, turn }
+  }
+  const [width_m, depth_m] = isSideways(turn) ? [room.depth_m, room.width_m] : [room.width_m, room.depth_m]
+  const setting: RoomSetting = {
+    ...room.setting,
+    doorWall: DOOR_WALL_WHEN_STANDARD,
+    outsideWalls: room.setting.outsideWalls.map((side) => standardSide(side, turn)),
+  }
+  return { room: { ...room, width_m, depth_m, setting }, turn }
+}
+
+type WindowRule = { sill: number; maxWidth: number; maxHeight: number; center: (wallLength: number, width: number) => number }
+
+const MIDDLE_OF_THE_WALL = (wallLength: number) => wallLength / 2
 const PLAIN_WINDOW: WindowRule = { sill: 0.9, maxWidth: 1.4, maxHeight: 1.3, center: MIDDLE_OF_THE_WALL }
 const HEAD_ROOM_ABOVE_WINDOW_M = 0.3
 const CORNER_TO_DOOR_M = 0.15
+const BASEMENT_WINDOW_HEIGHT_M = 0.45
+const BASEMENT_WINDOW_WIDTH_M = 0.8
+const WINDOW_WALLS_WHEN_STANDARD: readonly RoomWallSide[] = ['west', 'south', 'east']
+const WALL_WITH_THE_FITTED_WINDOW: RoomWallSide = 'west'
 
 const WINDOWS: Record<RoomKind, WindowRule> = {
   other: PLAIN_WINDOW,
@@ -84,18 +145,43 @@ const WINDOWS: Record<RoomKind, WindowRule> = {
 const DOOR_WIDTHS: Record<RoomKind, number> = { other: 0.9, living_room: 0.9, kitchen: 0.9, bedroom: 0.9, bathroom: 0.76 }
 
 export function roomOpenings(room: Room): RoomOpening[] {
-  return [roomDoor(room), roomWindow(room)]
+  const { room: standard, turn } = inStandardPosition(room)
+  return [roomDoor(standard), ...windowWalls(standard).map((side) => windowOn(standard, side))].map((opening) => ({
+    ...opening,
+    side: turnSide(opening.side, turn),
+    center: turn.mirrored ? lengthOfWall(standard, opening.side) - opening.center : opening.center,
+  }))
+}
+
+function windowWalls(standard: Room): RoomWallSide[] {
+  const { setting } = standard
+  return setting === null ? [WALL_WITH_THE_FITTED_WINDOW] : WINDOW_WALLS_WHEN_STANDARD.filter((side) => setting.outsideWalls.includes(side))
+}
+
+function lengthOfWall(room: Room, side: RoomWallSide): number {
+  return OUTWARD[side][0] === 0 ? room.width_m : room.depth_m
 }
 
 function roomDoor(room: Room): RoomOpening {
   const width = Math.min(DOOR_WIDTHS[room.kind], room.width_m - 0.4)
-  const center = room.kind === 'other' ? room.width_m * 0.72 : room.width_m - CORNER_TO_DOOR_M - width / 2
-  return { side: 'north', kind: 'door', center, bottom: 0, width, height: Math.min(2.05, room.height_m - 0.2) }
+  const byTheCorner = room.width_m - CORNER_TO_DOOR_M - width / 2
+  const center = room.kind === 'other' ? Math.min(room.width_m * 0.72, byTheCorner) : byTheCorner
+  return { side: DOOR_WALL_WHEN_STANDARD, kind: 'door', center, bottom: 0, width, height: Math.min(2.05, room.height_m - 0.2) }
 }
 
-function roomWindow(room: Room): RoomOpening {
-  const rule = WINDOWS[room.kind]
-  const width = Math.min(rule.maxWidth, room.depth_m - 0.8)
+function windowRule(room: Room): WindowRule {
+  if (room.setting?.belowGround !== true) {
+    return WINDOWS[room.kind]
+  }
+  const sill = room.height_m - HEAD_ROOM_ABOVE_WINDOW_M - BASEMENT_WINDOW_HEIGHT_M
+  return { sill, maxWidth: BASEMENT_WINDOW_WIDTH_M, maxHeight: BASEMENT_WINDOW_HEIGHT_M, center: MIDDLE_OF_THE_WALL }
+}
+
+function windowOn(room: Room, side: RoomWallSide): RoomOpening {
+  const rule = windowRule(room)
+  const wallLength = lengthOfWall(room, side)
+  const width = Math.min(rule.maxWidth, wallLength - 0.8)
   const height = Math.min(rule.maxHeight, room.height_m - rule.sill - HEAD_ROOM_ABOVE_WINDOW_M)
-  return { side: 'west', kind: 'window', center: rule.center(room.depth_m, width), bottom: rule.sill, width, height }
+  const center = side === WALL_WITH_THE_FITTED_WINDOW ? rule.center(wallLength, width) : wallLength / 2
+  return { side, kind: 'window', center, bottom: rule.sill, width, height }
 }

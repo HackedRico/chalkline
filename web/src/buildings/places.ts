@@ -1,4 +1,4 @@
-import { distanceToRing, dot, ringCentroid, shoelaceArea, type Point2, type WallSegment } from './footprint.ts'
+import { distanceToRing, dot, isInsideRing, ringCentroid, shoelaceArea, type Point2, type WallSegment } from './footprint.ts'
 import { planHouse, type HousePlan } from './house.ts'
 import { frontWallIndex as longestWallFacing, type Opening } from './openings.ts'
 import { heightOnPlane, type RoofFace } from './roof.ts'
@@ -155,16 +155,7 @@ function deepestPoint(polygon: readonly Point2[]): Point2 {
 
 function clearance(point: Point2, polygon: readonly Point2[]): number {
   const toEdge = distanceToRing(point, polygon)
-  return isInside(point, polygon) ? toEdge : -toEdge
-}
-
-function isInside([x, z]: Point2, polygon: readonly Point2[]): boolean {
-  return polygon.reduce((inside, [startX, startZ], index) => {
-    const [endX, endZ] = polygon[(index + 1) % polygon.length]
-    const edgeSpansZ = startZ > z !== endZ > z
-    const crossesRay = edgeSpansZ && x < startX + ((z - startZ) * (endX - startX)) / (endZ - startZ)
-    return crossesRay ? !inside : inside
-  }, false)
+  return isInsideRing(point, polygon) ? toEdge : -toEdge
 }
 
 function firstBest<T>(candidates: readonly T[], score: (candidate: T) => number): T {

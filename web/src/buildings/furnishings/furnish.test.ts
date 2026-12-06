@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { Room, RoomKind } from '../schemas.ts'
+import type { Room, RoomKind, RoomSetting } from '../schemas.ts'
 import { COUNTER_TOP_M } from './cabinets.ts'
 import { fixturesInView, furnish } from './furnish.ts'
 import { overlaps, partBox, type Box, type Fixture } from './parts.ts'
@@ -12,17 +12,32 @@ const CEILINGS_FT = [7, 8, 10]
 const TALL_ENOUGH_TO_BLOCK_THE_VIEW_M = 1.25
 const LIES_FLAT_ON_THE_FLOOR = new Set(['rug'])
 
-function roomInFeet(kind: RoomKind, width: number, depth: number, height = 8): Room {
-  return { id: 'r_1', name: kind, kind, width_m: width * FOOT_M, depth_m: depth * FOOT_M, height_m: height * FOOT_M }
+function roomInFeet(kind: RoomKind, width: number, depth: number, height = 8, setting: RoomSetting | null = null): Room {
+  return { id: 'r_1', name: kind, kind, width_m: width * FOOT_M, depth_m: depth * FOOT_M, height_m: height * FOOT_M, setting }
 }
 
-const EVERY_ROOM: Room[] = FURNISHED_KINDS.flatMap((kind) =>
-  SIDES_FT.flatMap((width) => SIDES_FT.flatMap((depth) => CEILINGS_FT.map((height) => roomInFeet(kind, width, depth, height)))),
-)
+const PLACES_IN_A_HOUSE: RoomSetting[] = [
+  { outsideWalls: ['north', 'west'], doorWall: 'east', belowGround: false },
+  { outsideWalls: ['south', 'east'], doorWall: 'north', belowGround: false },
+  { outsideWalls: ['south'], doorWall: 'west', belowGround: false },
+  { outsideWalls: ['west'], doorWall: 'east', belowGround: false },
+  { outsideWalls: [], doorWall: 'south', belowGround: false },
+  { outsideWalls: ['north', 'east', 'south'], doorWall: 'west', belowGround: false },
+  { outsideWalls: ['north', 'east'], doorWall: 'south', belowGround: true },
+]
+const SIDES_IN_A_HOUSE_FT = [5, 8, 12, 16]
+
+const EVERY_ROOM: Room[] = FURNISHED_KINDS.flatMap((kind) => [
+  ...SIDES_FT.flatMap((width) => SIDES_FT.flatMap((depth) => CEILINGS_FT.map((height) => roomInFeet(kind, width, depth, height)))),
+  ...PLACES_IN_A_HOUSE.flatMap((setting) =>
+    SIDES_IN_A_HOUSE_FT.flatMap((width) => SIDES_IN_A_HOUSE_FT.map((depth) => roomInFeet(kind, width, depth, 8, setting))),
+  ),
+])
 
 function label(room: Room): string {
   const feet = (meters: number) => Math.round(meters / FOOT_M)
-  return `${room.kind} ${feet(room.width_m)} by ${feet(room.depth_m)} by ${feet(room.height_m)} ft`
+  const place = room.setting === null ? 'with no place in the house' : `with outside walls ${room.setting.outsideWalls.join(' and ') || 'nowhere'} and its door ${room.setting.doorWall}`
+  return `${room.kind} ${feet(room.width_m)} by ${feet(room.depth_m)} by ${feet(room.height_m)} ft ${place}`
 }
 
 function boxesOf(fixture: Fixture): Box[] {
@@ -159,4 +174,27 @@ test('fixtures against a cut away wall leave the view with it', () => {
   expect(fromTheBack).not.toContain('fridge')
   expect(fromTheBack).toContain('counter')
   expect(fixturesInView(fixtures, new Set(['south', 'east']))).toEqual(fixtures)
+})
+
+test('a kitchen in the back left corner keeps its sink under a window and its tall fridge against a wall that hides with it', () => {
+  const corner = roomInFeet('kitchen', 12, 12, 8, { outsideWalls: ['north', 'west'], doorWall: 'east', belowGround: false })
+  const fixtures = furnish(corner)
+  const fridge = fixtures.find((fixture) => fixture.name === 'fridge')
+
+  expect(fixtures.map((fixture) => fixture.name)).toEqual(expect.arrayContaining(['counter', 'sink', 'range', 'fridge']))
+  expect(fridge?.hidesWith).not.toBeNull()
+  expect(fixturesInView(fixtures, new Set(fridge?.hidesWith === null || fridge === undefined ? [] : [fridge.hidesWith]))).not.toContain(fridge)
+})
+
+test('turning a room with its house turns its fixtures with it', () => {
+  const doorAtTheBack = roomInFeet('bedroom', 12, 10, 8, { outsideWalls: ['west'], doorWall: 'north', belowGround: false })
+  const doorOnTheRight = roomInFeet('bedroom', 10, 12, 8, { outsideWalls: ['north'], doorWall: 'east', belowGround: false })
+  const bedOf = (room: Room) => furnish(room).find((fixture) => fixture.name === 'bed')?.parts[0]
+
+  const bed = bedOf(doorAtTheBack)
+  const turnedBed = bedOf(doorOnTheRight)
+
+  expect(turnedBed?.center[0]).toBeCloseTo(-(bed?.center[2] ?? 0))
+  expect(turnedBed?.center[2]).toBeCloseTo(bed?.center[0] ?? 0)
+  expect(turnedBed?.size).toEqual([bed?.size[2], bed?.size[1], bed?.size[0]])
 })

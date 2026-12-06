@@ -23,6 +23,8 @@ const roomSchema = z.object({
   width_m: z.number(),
   depth_m: z.number(),
   height_m: z.number(),
+  level: z.number().int().nullable().default(null),
+  center: z.tuple([z.number(), z.number()]).nullable().default(null),
 })
 
 const lineSchema = z.object({
@@ -58,6 +60,7 @@ export const createdProjectSchema = projectSchema.extend({ edit_key: z.string() 
 
 export type Project = z.infer<typeof projectSchema>
 export type CreatedProject = z.infer<typeof createdProjectSchema>
+export type ProjectRoom = z.infer<typeof roomSchema>
 export type ScopeLine = z.infer<typeof lineSchema>
 export type LineStatus = z.infer<typeof lineStatusSchema>
 export type Question = z.infer<typeof questionSchema>

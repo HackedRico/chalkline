@@ -1,14 +1,15 @@
-import { SpaceViewer, type Pin, type Placement, type Space } from '../buildings/index.ts'
+import { useMemo } from 'react'
+import { roomInHouse, SpaceViewer, type Pin, type Placement, type Space } from '../buildings/index.ts'
 import { displayAddress } from './address.ts'
+import { PlaceBar } from './PlaceBar.tsx'
 import { STATUS_LABELS, STATUS_ORDER } from './lineStatus.ts'
-import { EXTERIOR, type Project, type Role } from './schemas.ts'
+import type { Project, ProjectRoom, Role } from './schemas.ts'
 import { StatusBadge } from './StatusBadge.tsx'
 
 type Props = {
   project: Project
   role: Role
-  space: Space
-  spaceId: string
+  openRoom: ProjectRoom | null
   pins: Pin[]
   selectedLineId: string | null
   hotLineId: string | null
@@ -40,7 +41,12 @@ function Wordmark({ role }: { role: Role }) {
 }
 
 export function Stage(props: Props) {
-  const { project, role, space, spaceId, pins, placing } = props
+  const { project, role, openRoom, pins, placing } = props
+  const { building } = project
+  const space = useMemo<Space>(
+    () => (openRoom === null ? { kind: 'exterior', building } : { kind: 'room', room: roomInHouse(building, openRoom) }),
+    [building, openRoom],
+  )
   const shownPinId = (lineId: string | null) =>
     lineId !== null && pins.some((pin) => pin.id === lineId) ? lineId : null
 
@@ -70,41 +76,16 @@ export function Stage(props: Props) {
         </button>
       </header>
 
-      <nav className="spaces" aria-label="Parts of the building">
-        <button
-          type="button"
-          className={spaceId === EXTERIOR ? 'tab tab-on' : 'tab'}
-          aria-pressed={spaceId === EXTERIOR}
-          onClick={() => props.onOpenSpace(EXTERIOR)}
-        >
-          Outside
-        </button>
-        {project.rooms.map((room) => (
-          <button
-            key={room.id}
-            type="button"
-            className={spaceId === room.id ? 'tab tab-on' : 'tab'}
-            aria-pressed={spaceId === room.id}
-            onClick={() => props.onOpenSpace(room.id)}
-          >
-            {room.name}
-          </button>
-        ))}
-        {role === 'contractor' && (
-          <button type="button" className="tab tab-add" onClick={props.onAddRoom}>
-            Add a room
-          </button>
-        )}
-        {role === 'contractor' && space.kind === 'room' && (
-          <button type="button" className="tab tab-add" onClick={props.onRemoveRoom}>
-            Remove this room
-          </button>
-        )}
-      </nav>
-
-      {space.kind === 'room' && placing === null && (
-        <p className="stage-note">A sketch from the room's size and kind. The real fixtures may sit elsewhere.</p>
-      )}
+      <PlaceBar
+        building={building}
+        rooms={project.rooms}
+        openRoom={openRoom}
+        role={role}
+        showPlan={placing === null}
+        onOpenSpace={props.onOpenSpace}
+        onAddRoom={props.onAddRoom}
+        onRemoveRoom={props.onRemoveRoom}
+      />
 
       {placing !== null && (
         <div className="placing" role="status">

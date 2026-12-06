@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Placement, Space } from '../buildings/index.ts'
+import type { Placement } from '../buildings/index.ts'
 import { AddRoomDialog } from './AddRoomDialog.tsx'
 import { AgreeDialog } from './AgreeDialog.tsx'
 import {
@@ -65,10 +65,6 @@ export function Workspace({ project, editKey, apply }: Props) {
 
   const openRoom = project.rooms.find((room) => room.id === openSpaceId)
   const spaceId = openRoom === undefined ? EXTERIOR : openRoom.id
-  const space: Space =
-    openRoom === undefined
-      ? { kind: 'exterior', building: project.building }
-      : { kind: 'room', room: openRoom }
   const numbers = numberLines(project.lines)
   const lineById = (lineId: string | null) =>
     project.lines.find((line) => line.id === lineId) ?? null
@@ -204,8 +200,7 @@ export function Workspace({ project, editKey, apply }: Props) {
       <Stage
         project={project}
         role={role}
-        space={space}
-        spaceId={spaceId}
+        openRoom={openRoom ?? null}
         pins={pinsInSpace(project, spaceId, numbers)}
         selectedLineId={selectedLineId}
         hotLineId={hotLineId}
@@ -248,7 +243,9 @@ export function Workspace({ project, editKey, apply }: Props) {
         onToggleTour={tour.touring ? tour.stop : tour.start}
       />
       <PrintSheet project={project} numbers={numbers} spaceNameOf={spaceNameOf} />
-      {openDialog.kind === 'room' && <AddRoomDialog onAdd={addNewRoom} onClose={closeDialog} />}
+      {openDialog.kind === 'room' && (
+        <AddRoomDialog building={project.building} rooms={project.rooms} onAdd={addNewRoom} onClose={closeDialog} />
+      )}
       {openDialog.kind === 'remove-room' && openRoom !== undefined && (
         <RemoveRoomDialog
           roomName={openRoom.name}

@@ -1,4 +1,4 @@
-import type { Project, ScopeLine } from './schemas.ts'
+import type { Project, ProjectRoom, ScopeLine } from './schemas.ts'
 
 export function sampleLine(changes: Partial<ScopeLine> = {}): ScopeLine {
   return {
@@ -15,6 +15,10 @@ export function sampleLine(changes: Partial<ScopeLine> = {}): ScopeLine {
     photos: [],
     ...changes,
   }
+}
+
+export function sampleRoom(changes: Partial<ProjectRoom> = {}): ProjectRoom {
+  return { id: 'r_1', name: 'Kitchen', kind: 'kitchen', width_m: 4, depth_m: 3, height_m: 2.6, level: null, center: null, ...changes }
 }
 
 export function sampleProject(changes: Partial<Project> = {}): Project {

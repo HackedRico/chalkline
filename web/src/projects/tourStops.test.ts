@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
-import { sampleLine, sampleProject } from './sampleProject.ts'
+import { sampleLine, sampleProject, sampleRoom } from './sampleProject.ts'
 import { tourStops } from './tourStops.ts'
 
-const kitchen = { id: 'r_1', name: 'Kitchen', kind: 'kitchen' as const, width_m: 4, depth_m: 3, height_m: 2.6 }
+const kitchen = sampleRoom()
 
 test('the walk through finishes the outside before it goes into a room', () => {
   const project = sampleProject({
