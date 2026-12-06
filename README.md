@@ -53,6 +53,7 @@ Codex reads the description, splits it into lines, gives each line its status, i
 | Which side faces the street where OpenStreetMap has no road | US Census TIGERweb roads | Public domain |
 | Aerial photo of the lot, shown from above | USGS and USDA NAIP orthoimagery | Public domain |
 | Floors, year built and living area | Maryland Real Property Assessments | Public domain |
+| Floors of a house outside Maryland | USACE National Structure Inventory | Public domain |
 
 When no source gives a value, Chalkline estimates it and says so. A missing height becomes 3.2 m per floor, a missing floor count comes from the measured height when there is one, and a missing outline becomes a plain rectangle. "About this model" on every project page lists each source, its license and what it was used for, with every estimate named.
 
@@ -106,7 +107,7 @@ scripts/e2e
 
 ## Limits
 
-- The lookup is built for US addresses. Outside Maryland the floor count is an estimate and the year built is unknown. The estimate uses the building's measured height where USA Structures has one.
+- The lookup is built for US addresses. Outside Maryland a house takes its floor count from the National Structure Inventory, which reads it from the county parcel record and estimates it where that record has none. The year built and living area are unknown there, because no free source gives them for the whole country. An apartment block, a shop, a house the inventory has no parcel record for, or any lookup while the inventory is down gets an estimated floor count, from the building's measured height where USA Structures has one.
 - An address needs a street number that the Census geocoder or OpenStreetMap knows. A street too new for both is turned away, and so is an address with no street number, with a message that says what to add or check.
 - A public data service that is down does not fail the lookup. Chalkline builds the model from the services that answered and asks the others again the next time the same address is looked up. The model can change then, and a pin placed on the earlier model stays where it was put.
 - A link is the only credential. Anyone who has the contractor's link can change the scope, and anyone who has the customer's link can see the photos and agree.

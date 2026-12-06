@@ -29,6 +29,7 @@ Evidence labels: **[page]** read on the source page, **[tested]** tested by requ
 1. Maryland SDAT real property dataset `ed4q-f8tm` on opendata.maryland.gov (tested). Free, public domain, SODA query by address. Gives year built, structure area, construction code (Brick, Frame), building style and grade. There is no separate exterior siding field beyond the construction code.
 2. Prince George's County Property_Flattened ArcGIS layer (fields read, not queried). Same SDAT data, adds a polygon.
 3. Zillow, Redfin and Realtor.com are not usable (terms forbid it).
+4. Outside Maryland: the USACE National Structure Inventory gives a story count for any US building (tested). No free source gives a per-building year built for the whole country. See "Year built and floors outside Maryland".
 
 **(e) Realistic imagery or a realistic mesh**
 1. Google Photorealistic 3D Tiles through Map3DElement or CesiumJS. The only real textured mesh with national coverage. Needs a key, billed, 1,000 free root requests per month, and it must be shown only on a Google map with attribution. You cannot cache tiles, derive a model from them or extract a mesh. Whether you may draw your own pins on top is allowed in Map3DElement (markers, polygons, models) and in CesiumJS when your objects are not traced from the tiles. Not tested, needs a key.
@@ -52,6 +53,7 @@ Evidence labels: **[page]** read on the source page, **[tested]** tested by requ
 | Microsoft ML footprints | Footprint, some heights | No | No | Yes, CDLA Permissive 2.0 | Bulk files only, quality varies, no roof shape |
 | USGS 3DEP and TNM | Bare-earth elevation, lidar tiles, DEM | No | Yes | Yes, public domain | EPQS is ground, not roof. Tiles are 200 to 400 MB |
 | Maryland SDAT dataset ed4q-f8tm | Year built, area, style, construction, address | No | Yes | Yes, public domain | Zero-padded numbers, stories field is 0, owner names hidden |
+| USACE National Structure Inventory | Story count, wall type, square footage, occupancy per building point | No | Yes | Yes, public domain | Year field is a tract median, many story counts are NSI's own estimates |
 | PG County GIS | Address points, parcels with SDAT data | No | Partly | Check layer notes | Some layers ask for approval and acknowledgement |
 | Google Photorealistic 3D Tiles | Textured 3D mesh | Yes | No | Yes, paid | No cache, no derived models, Google map only |
 | Google Maps JS 3D | Same, with markers and polygons | Yes | No | Yes, paid | Uses v=beta in the docs, billing SKU unclear |
@@ -149,6 +151,49 @@ where bbox.xmin<=-76.93798 and bbox.xmax>=-76.93838 and bbox.ymin<=38.98113 and 
 - 7400 Baltimore Ave returned no row under the pattern I tried (the number may be stored differently on a commercial or condo account) [tested].
 - Rate limit: Socrata allows unauthenticated use but throttles by IP. I did not read the policy page, so mark the limit as **not determined**.
 - Catch: the structure area field is the footprint-level building area, not necessarily finished living area. Stories must be parsed from the style text. Vacant parcels return year 0000.
+
+## Year built and floors outside Maryland
+
+Checked 5 Dec 2026 for any free, keyless source that gives the real year built, or a real story count, for an address outside Maryland.
+
+**National Structure Inventory (NSI).** `GET https://nsi.sec.usace.army.mil/nsiapi/structures?bbox=<closed lon,lat ring>` returns GeoJSON points with no key [tested]. At 7403 Dartmouth Ave, College Park the point gave `num_story: 2`, `source: "P"`, `occtype: "RES1-2SWB"` and `usastrucid: "7305607"`, which is the `BUILD_ID` of the same house in USA Structures [tested]. A malformed `bbox` still returns a feature from somewhere else in the country, so a caller has to check that the point falls inside its footprint [tested].
+
+- `med_yr_blt` is "the median year built of structures within the Census tract" in the current technical documentation [page]. Older catalogs call it a block median [search]. Either way it is an area median, not the house. At 4602 Hartwick Rd it is 2002 and SDAT says 1943 [tested]. Chalkline does not show it.
+- A per-building year built field exists but is a Private Field, "restricted to federal users and mission partners" [page].
+- `source` is the source of the first version of the record: P for parcel, H for HIFLD [page].
+- `num_story` comes from parcel data where the parcel has it. Otherwise NSI estimates it: over 5 m tall means at least two stories, plus one per further 3.1 m, and with no height or footprint it is drawn at random from a distribution by year built and Census region. For multi-family (RES3) and non-residential buildings the documentation says parcel values are "generally less reliable" and the count is mostly estimated [page]. The record does not say which method set its value.
+- Chalkline uses `num_story` only from parcel records (`source` P) of single-family and manufactured homes (`occtype` RES1 and RES2), the case the documentation says comes from parcels. Campus buildings in College Park came back as HIFLD records all set to 6 stories, and a Montana farmhouse as an HIFLD agricultural record [tested]. Both now fall back to Chalkline's own estimate.
+- Documentation: https://www.hec.usace.army.mil/confluence/nsi/technicalreferences/latest/technical-documentation [page].
+
+**Other nationwide sources.** None gives a free per-building year built.
+
+| Source | Year built | Notes |
+|---|---|---|
+| FEMA and ORNL USA Structures | No | Field list has height, occupancy and area, no year [tested] |
+| Microsoft building footprints | No | Geometry and an imagery date only [page] |
+| Overture buildings | No | Height, floors, roof and facade, no construction date [page] |
+| OpenStreetMap `start_date` | Rarely | About 2.4% of buildings worldwide, most from Dutch and LA County imports [page]. US coverage elsewhere not measured |
+| Census ACS `B25035_001E` | Block group median only | Not per building, and the API now asks for a free key [tested] |
+| Regrid `yearbuilt` | Yes, paid | Free use is a trial or 2,000 records a month, web app terms unconfirmed [page] |
+| ATTOM, LightBox | Yes, paid | Not priced |
+| Federal parcel layer | None exists | No nationally consistent parcel data [page] |
+
+**Statewide open parcels.** Some states publish assessor data with a year built through a keyless ArcGIS service. These answered a live query with real values on 5 Dec 2026 [tested]. Only Connecticut states an open license. The others carry a disclaimer and no stated license, so ask before using them.
+
+| State | Year built field | Service | License |
+|---|---|---|---|
+| Massachusetts | `YEAR_BUILT`, also `STORIES` | services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0 | Disclaimer only |
+| North Carolina | `structyear`, filled for 2.7M of 5.9M parcels | services.nconemap.gov/secure/rest/services/NC1Map_Parcels/MapServer/1 | Terms page did not load |
+| Florida | `ACT_YR_BLT`, `EFF_YR_BLT` | services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0 | Counties own the data, disclaimer only |
+| New Jersey | `YR_CONSTR` (MOD-IV) | services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0 | Asks for NJOGIS credit |
+| Connecticut | `AYB` actual, `EYB` effective | services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_CAMA_and_Parcel_Layer/FeatureServer/0 | CC0 |
+| Minnesota | `year_built`, 60 of 87 counties | enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/plan_parcels_open/FeatureServer/0 | Disclaimer only |
+| Utah | `BUILT_YR`, also `FLOORS_CNT`, one service per county | e.g. services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/Parcels_SaltLake_LIR/FeatureServer/0 | Disclaimer only |
+| Texas | `year_built`, not every county | StratMap land parcels, download only, the query endpoint refused | No formal license |
+
+Montana, Wisconsin, Washington, Vermont, Ohio, Indiana, Tennessee and Arkansas publish statewide parcels without a year built field [tested]. Montana's separate per-county CAMA downloads may have one, unconfirmed.
+
+**Decision.** Nothing free covers the whole country, so `year_built` stays null outside Maryland rather than showing the NSI tract median. The state services above are candidates for a later, per-state source. Connecticut is the first to add, since it is CC0.
 
 ## Prince George's County open data
 
