@@ -383,6 +383,13 @@ button.places-current:hover {
   gap: 8px;
 }
 
+@media (max-width: 1360px) {
+  .legend {
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
 .panel {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;

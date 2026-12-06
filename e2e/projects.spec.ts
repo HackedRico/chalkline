@@ -1,6 +1,28 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 const RECORDED_ADDRESS = '7403 Dartmouth Ave, College Park, MD'
+
+type PageBox = { x: number; y: number; width: number; height: number }
+
+async function recordedProject(request: APIRequestContext): Promise<{ id: string; editKey: string }> {
+  const created = await request.post('/api/projects', {
+    data: { address: RECORDED_ADDRESS, title: 'Trim and porch repair', contractor_name: 'Harlan & Sons', customer_name: 'Sam Rivera' },
+  })
+  const project = await created.json()
+  return { id: project.id, editKey: project.edit_key }
+}
+
+async function boxOf(locator: Locator): Promise<PageBox> {
+  const box = await locator.boundingBox()
+  if (box === null) {
+    throw new Error('The element has no box. Wait for it to be visible first.')
+  }
+  return box
+}
+
+function overlap(a: PageBox, b: PageBox): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
 
 test('a contractor scopes a job on the model and the customer agrees to it', async ({ page }) => {
   await page.goto('/')
@@ -155,4 +177,98 @@ test('a contractor puts a kitchen in a corner of the house, and the customer fin
   await expect(bar.getByRole('group', { name: 'Places in the building' })).toContainText('First floor')
   await bar.getByRole('button', { name: 'Kitchen', exact: true }).click()
   await expect(lookingAt).toContainText('First floor, back left corner of the house')
+})
+
+test('a person who never drags looks around with the buttons and the keyboard', async ({ page, request }) => {
+  const { id } = await recordedProject(request)
+  await page.goto(`/p/${id}`)
+  await expect(page.locator('canvas')).toBeVisible()
+
+  const lookAround = page.getByRole('group', { name: 'Look around' })
+  const hint = page.getByText('Drag to turn the model. Scroll to zoom.')
+  const startView = lookAround.getByRole('button', { name: 'Start view' })
+  const fromAbove = lookAround.getByRole('button', { name: 'From above' })
+
+  await expect(hint).toBeVisible()
+  await expect(lookAround).toContainText('Looking at the front, from the street')
+  await expect(startView).toHaveAttribute('aria-current', 'true')
+
+  await lookAround.getByRole('button', { name: 'Turn left' }).click()
+  await expect(lookAround).toContainText('Looking at the front right corner')
+  await expect(hint).toBeHidden()
+  await expect(startView).not.toHaveAttribute('aria-current')
+
+  await lookAround.getByRole('button', { name: 'Turn left' }).click()
+  await expect(lookAround).toContainText('Looking at the right side')
+
+  await fromAbove.click()
+  await expect(lookAround).toContainText('Looking down from above')
+  await expect(fromAbove).toHaveAttribute('aria-current', 'true')
+
+  await startView.click()
+  await expect(lookAround).toContainText('Looking at the front, from the street')
+  await expect(startView).toHaveAttribute('aria-current', 'true')
+
+  await lookAround.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(startView).not.toHaveAttribute('aria-current')
+
+  await page.getByRole('application', { name: '3D model of the building from outside' }).focus()
+  await page.keyboard.press('Home')
+  await expect(startView).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(lookAround).toContainText('Looking at the front left corner')
+  await page.keyboard.press('-')
+  await page.keyboard.press('Home')
+  await expect(startView).toHaveAttribute('aria-current', 'true')
+
+  await page.reload()
+  await expect(page.locator('canvas')).toBeVisible()
+  await expect(lookAround).toContainText('Looking at the front, from the street')
+  await expect(hint).toBeHidden()
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('the label of a selected pin stays inside the model and clear of everything laid over it', async ({ page, request }) => {
+    const { id, editKey } = await recordedProject(request)
+    await request.post(`/api/projects/${id}/lines`, {
+      headers: { 'X-Edit-Key': editKey },
+      data: {
+        title: 'Rebuild the porch steps and the handrail on the right side',
+        reason: '',
+        status: 'included',
+        price_cents: 128000,
+        space: 'exterior',
+        anchor: null,
+        place: 'front_right_corner',
+      },
+    })
+    await page.goto(`/p/${id}`)
+    await expect(page.locator('canvas')).toBeVisible()
+    await expect(page.getByText('Drag with one finger to turn. Pinch to zoom.')).toBeVisible()
+
+    const lookAround = page.getByRole('group', { name: 'Look around' })
+    await expect(lookAround.getByRole('button')).toHaveText(['Turn left', 'Turn right', 'From above', 'Start view'])
+
+    await page.getByRole('button', { name: /^Line 1, In the price: Rebuild the porch steps/ }).tap()
+    const label = page.locator('.sv-callout')
+    await expect(label).toContainText('$1,280')
+
+    const laidOver = [page.getByRole('banner'), page.getByRole('navigation', { name: 'Where you are in the building' }), lookAround]
+    for (const turn of ['Turn left', 'Turn left', 'Turn right', 'Turn right', 'Turn right', 'Turn right']) {
+      await lookAround.getByRole('button', { name: turn }).tap()
+      await page.waitForTimeout(1500)
+      const model = await boxOf(page.locator('canvas'))
+      const labelBox = await boxOf(label)
+      expect(labelBox.x).toBeGreaterThanOrEqual(model.x)
+      expect(labelBox.y).toBeGreaterThanOrEqual(model.y)
+      expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(model.x + model.width)
+      expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(model.y + model.height)
+      for (const cover of laidOver) {
+        expect(overlap(labelBox, await boxOf(cover))).toBe(false)
+      }
+    }
+  })
 })

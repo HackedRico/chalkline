@@ -230,11 +230,17 @@ export const PIN_COLORS: Record<PinStatus, string>
 - `SpaceViewer` fills its parent element. The parent sets the size.
 - `buildingSchema` reads a missing `street_direction` or `aerial_url` as null.
 - The front wall is the longest wall that faces `street_direction`, or south when it is null. The front door, the walk and the garage go on that wall.
-- The camera views are named from the street. "Front" looks at the front wall, "Back" at the wall behind it, and "Left" and "Right" at the sides as a person standing in the street sees them. "Top" looks down with the front wall at the bottom. The viewer opens on "Front", turned to a three quarter angle.
+- The viewer opens on the front wall, turned to a three quarter angle. This is the start view.
+- The viewer has six look-around buttons in a group named "Look around". "Turn left" and "Turn right" turn the model one 30 degree step, the way a drag to that side does. "Zoom out" and "Zoom in" step the distance. The top view looks straight down with the front wall at the bottom. Its button is named "Aerial photo" when the building has an `aerial_url`, and "From above" otherwise and in a room. "Start view" goes back to the start view. Holding a turn or zoom button repeats it. The top view button and the start view button carry `aria-current` while the camera is on that view.
+- Outside, a line beside the buttons says what is in view, such as "Looking at the front right corner". It names the front, the back, the left side, the right side or one of the four corners, with left and right as a person standing in the street sees them. The front reads "Looking at the front, from the street" when `street_direction` is known. From above it reads "Looking down from above". In a room it names no side.
+- When the model itself has keyboard focus, the left and right arrow keys turn it, the up and down arrow keys tilt it, plus and minus zoom, and Home goes back to the start view.
+- A move that a button or a key starts eases. It is instant under `prefers-reduced-motion`.
+- A hint over the model teaches the gesture for the device: drag and scroll for a mouse, one finger and a pinch for a touch screen, the keys when the model has keyboard focus. The hint leaves when the person first moves the model and stays away for the rest of the browser session. It hides while a pin is selected.
+- In a viewer narrower than 700 px the buttons stack as a rail on the left edge. On a touch screen that rail leaves out the two zoom buttons, because a pinch zooms.
 - The viewer draws a lawn, street, sidewalk, trees and shrubs around the building. When `aerial_url` is set, the photo has loaded and the camera looks down at 62 degrees or steeper, as in the top view, the viewer lays the photo on the ground instead, north toward -Z, at its real size of 200 m, with its edge faded into the haze.
 - `label` is the line's number in the scope list, as text such as `"3"`. The list groups lines by status, and numbers run from the top of the list down. The viewer draws the label on the pin.
 - `description` is the pin's accessible name, such as `"Line 4, Not in the price: Garage door trim"`.
-- The selected pin shows `title` and `price` in a label beside it. No other pin shows them.
+- The selected pin shows `title` and `price` in a label beside it. No other pin shows them. The label stays inside the viewer and off the look-around buttons and anything the page lays over the viewer.
 - Selecting a pin moves the camera to face it and keeps most of the building in view. Clicking empty space calls `onSelectPin(null)`.
 - `hotPinId` is the pin whose line the pointer is over in the list. The viewer enlarges it. `onHoverPin` reports the pin under the pointer, or null.
 - While `placing` is true, the cursor shows where a pin would land on the surface, and a click calls `onPlace` with the surface point and its normal. A click does not select pins while placing.
@@ -249,7 +255,8 @@ export const PIN_COLORS: Record<PinStatus, string>
 - `FloorPlan` draws the footprint from above with the street at the bottom, labelled "Street", the `rooms` by name and the `marked` room in tape yellow with a mark on each wall that gets a window. Without `onMove` it is a picture with a text alternative. With `onMove` a click or a tap on the plan asks to put the marked room there, a drag moves it, the arrow keys move it one foot and five feet with Shift, and a line of text under the plan says where the room is. The caller holds the center and passes it back in `marked`.
 - `PIN_COLORS` is `{ included: '#1B5FC1', excluded: '#8A938D', done: '#17201C' }`. An included pin is blue with white text, a done pin is ink with white text, and an excluded pin is white with ink text and a dashed ink ring. The lists draw the same three badges.
 - Tape yellow `#F5C518` marks the selected or hot line, on the model and in the list.
-- The viewer keeps its own controls in the bottom left corner. The page puts the job in the top left, the place bar in the top right, the placing prompt in the top center and the legend in the bottom right. On a phone the place bar is a strip under the model.
+- The viewer keeps its own controls in the bottom left corner, or on the left edge when it is narrow. The page puts the job in the top left, the place bar in the top right, the placing prompt in the top center and the legend in the bottom right. On a phone the place bar is a strip under the model.
+- The viewer measures its own controls and what the page lays over it when a space opens and when it changes size. The start view and the top view fit the building into the part left clear, and the middle of that part is where the camera looks.
 
 ### Pages, owned by `projects`
 
