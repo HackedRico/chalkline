@@ -66,7 +66,7 @@ def http_errors() -> Iterator[None]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from error
     except service.ScopeChanged as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except (service.InvalidScope, AddressNotFound) as error:
+    except (service.InvalidScope, service.RoomOutOfPlace, AddressNotFound) as error:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
         ) from error

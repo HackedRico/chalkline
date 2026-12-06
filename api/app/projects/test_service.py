@@ -256,6 +256,31 @@ def test_agreeing_to_a_scope_that_changed_since_is_refused(
     assert service.get_project(session, project.id).agreed_at is None
 
 
+def test_a_room_placed_in_the_house_keeps_its_floor_and_spot(
+    session: Session, project: Project
+) -> None:
+    placed = LIVING_ROOM.model_copy(update={"level": 1, "center": (0.5, -1.25)})
+
+    service.add_room(session, project.id, LIVING_ROOM)
+    service.add_room(session, project.id, placed)
+
+    assert [(room.level, room.center) for room in project.rooms] == [
+        (None, None),
+        (1, [0.5, -1.25]),
+    ]
+
+
+def test_a_room_in_a_notch_of_the_outline_is_refused(
+    session: Session, project: Project
+) -> None:
+    in_the_notch = LIVING_ROOM.model_copy(update={"level": 0, "center": (-5.2, 1.5)})
+
+    with pytest.raises(service.RoomOutOfPlace, match="outside the building"):
+        service.add_room(session, project.id, in_the_notch)
+
+    assert project.rooms == []
+
+
 def test_deleting_a_room_moves_its_lines_outside_unpinned(
     session: Session, project: Project
 ) -> None:

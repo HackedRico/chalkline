@@ -55,6 +55,8 @@ class Room(Base):
     width_m: Mapped[float]
     depth_m: Mapped[float]
     height_m: Mapped[float]
+    level: Mapped[int | None]
+    center: Mapped[list[float] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
