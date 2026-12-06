@@ -516,6 +516,33 @@ test('a place chosen outside is dropped when the contractor walks into a room be
   expect(sentBody(fetchMock, 1)).toMatchObject({ space: 'r_1', place: null })
 })
 
+test('closing Add a room puts focus back on the button that opened it', async () => {
+  apiResponds(sampleProject())
+  openProject('/p/p_1?key=k_1')
+  const addRoom = await screen.findByRole('button', { name: 'Add a room' })
+
+  await userEvent.click(addRoom)
+  expect(document.activeElement).toBe(screen.getByLabelText('What kind of room?'))
+  await userEvent.keyboard('{Escape}')
+
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(addRoom)
+})
+
+test('Shift+Tab in the agree dialog stays in the dialog, and Escape still closes it', async () => {
+  apiResponds(customerView())
+  openProject('/p/p_1')
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Agree to this work and price' }),
+  )
+
+  await userEvent.tab({ shift: true })
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Not yet' }))
+  await userEvent.keyboard('{Escape}')
+
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 test('the walk through stops when the customer starts typing a question', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
