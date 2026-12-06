@@ -38,7 +38,7 @@ A contractor can set up a job from Codex in plain words. The plugin in [plugin/]
 codex exec "Start a job at 7403 Dartmouth Ave, College Park, MD for trim and porch repair. Replace the rotted corner trim for \$450, patch the siding under the window for \$300, repainting the whole side wall is not included, and the far corner trim was already replaced last spring."
 ```
 
-Codex reads the description, splits it into lines, gives each line its status, its price and the place the contractor named, and replies with the total and two links. "The front left corner" in the sentence becomes a pin on the front left corner of the model. The skill tells the model to ask when a status is unclear and never to invent a price, a line or a reason. An open project page picks the new lines up within a few seconds, so the scope appears on the model while Codex works.
+Codex reads the description, splits it into lines, gives each line its status, its price and the place the contractor named, and replies with the total and two links. "The front left corner" in the sentence becomes a pin on the front left corner of the model. The skill tells the model to ask when a status is unclear and never to invent a price, a line or a reason. An open job page picks the new lines up within a few seconds, so the scope appears on the model while Codex works.
 
 [plugin/README.md](plugin/README.md) has the install steps.
 
@@ -55,11 +55,11 @@ Codex reads the description, splits it into lines, gives each line its status, i
 | Photo for picking the building when the address is not found | USGS The National Map, Imagery Only basemap | Public domain |
 | Floors, year built and living area | Maryland Real Property Assessments | Public domain |
 
-When no source gives a value, Chalkline estimates it and says so. A missing height becomes 3.2 m per floor, a missing floor count comes from the measured height when there is one, and a missing outline becomes a plain rectangle. "About this model" on every project page lists each source, its license and what it was used for, with every estimate named.
+When no source gives a value, Chalkline estimates it and says so. A missing height becomes 3.2 m per floor, a missing floor count comes from the measured height when there is one, and a missing outline becomes a plain rectangle. "About this model" on every job page lists each source, its license and what it was used for, with every estimate named.
 
 The model shows where each line is. It is not a survey, and the printed copy says so.
 
-Chalkline does not take data from Zillow, Redfin or Realtor.com, because their terms forbid reuse. The viewer has a path for Google's photorealistic 3D tiles behind a Maps key. It is off by default and has not been tested, and Google's terms do not allow caching the tiles.
+Chalkline does not take data from Zillow, Redfin or Realtor.com, because their terms forbid reuse. The viewer has a path for Google's photorealistic 3D tiles, turned on by setting `VITE_GOOGLE_MAPS_API_KEY` in `.env`. It is off by default and has not been tested, and Google's terms do not allow caching the tiles.
 
 ## What keeps it honest
 
@@ -96,7 +96,7 @@ scripts/test
 scripts/e2e
 ```
 
-`scripts/check` runs the import rules, the linters and the type checker, and it runs on every commit. `scripts/test` runs the API, web and plugin tests. `scripts/e2e` drives a browser through the whole flow: an address becomes a model, a line is pinned to it, and the customer agrees. The browser test replays recorded lookups, so it does not depend on the public data services being up.
+`scripts/check` runs the import rules, the linters and the web type checker, and it runs on every commit. `scripts/test` runs the API, web and plugin tests. `scripts/e2e` drives a browser through the whole flow: an address becomes a model, a line is pinned to it, and the customer agrees. The browser test replays recorded lookups, so it does not depend on the public data services being up. `scripts/lookup "<address>"` prints the Building for an address from the live services, and `--record` saves the responses for the tests to replay. Images are not recorded, so the browser test shows the top view without its aerial photo.
 
 ## Where things are
 
@@ -104,6 +104,7 @@ scripts/e2e
 - `plugin/` is the Codex plugin.
 - [docs/contract.md](docs/contract.md) has the API shapes and what the viewer exports.
 - [docs/research/](docs/research/) has the research on data sources, 3D realism and scope disputes.
+- [docs/adr/](docs/adr/) records the decisions that are hard to reverse: the link as the only credential, public data only, and no migrations.
 - [CLAUDE.md](CLAUDE.md) has the rules for where new code goes.
 
 ## Limits

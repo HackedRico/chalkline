@@ -18,7 +18,7 @@ WEB_PUBLIC = "index"
 API_FIX = "Import `app.{feature}.service` instead, or move the code both features need into `app/shared/`."
 WEB_FIX = "Import `{feature}/index.ts` instead, or move the code both features need into `src/shared/`."
 TS_IMPORT = re.compile(
-    r"""(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']"""
+    r"""(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\bvi\.mock\s*\(\s*)["']([^"']+)["']"""
 )
 
 

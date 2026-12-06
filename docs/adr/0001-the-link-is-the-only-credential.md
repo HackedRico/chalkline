@@ -1,0 +1,3 @@
+# The link is the only credential
+
+Chalkline has no accounts. Creating a project makes one edit key, which goes in the contractor's link as `?key=` and is stored only as a hash. The customer's link is the same path without the key, so it can read, ask and agree but not change the scope. A contractor and a customer at a kitchen table can start in seconds with nothing to sign up for, and that mattered more than recovering a lost link or revoking one. Anyone who holds the contractor's link can change the scope, and a leaked link cannot be revoked short of a new project. Adding accounts later means a migration for every existing project and a second way to prove who may edit.
