@@ -1,5 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { PlaceBar } from './PlaceBar.tsx'
 import { sampleProject, sampleRoom } from './sampleProject.ts'
@@ -12,8 +13,8 @@ const bedroom = sampleRoom({ id: 'r_2', name: 'Bedroom', kind: 'bedroom', level:
 const laundry = sampleRoom({ id: 'r_3', name: 'Laundry', kind: 'other', level: -1, center: [0, 0] })
 const shed = sampleRoom({ id: 'r_4', name: 'Shed', kind: 'other' })
 
-function showBar(options: { rooms?: ProjectRoom[]; openRoom?: ProjectRoom | null; role?: Role } = {}) {
-  const handlers = { onOpenSpace: vi.fn(), onAddRoom: vi.fn(), onRemoveRoom: vi.fn() }
+function showBar(options: { rooms?: ProjectRoom[]; openRoom?: ProjectRoom | null; role?: Role; arrangement?: ReactNode } = {}) {
+  const handlers = { onOpenSpace: vi.fn(), onAddRoom: vi.fn(), onRemoveRoom: vi.fn(), onArrange: vi.fn() }
   render(
     <PlaceBar
       building={sampleProject().building}
@@ -21,6 +22,7 @@ function showBar(options: { rooms?: ProjectRoom[]; openRoom?: ProjectRoom | null
       openRoom={options.openRoom ?? null}
       role={options.role ?? 'contractor'}
       showPlan
+      arrangement={options.arrangement ?? null}
       {...handlers}
     />,
   )
@@ -85,6 +87,26 @@ test('a room that was never placed in the house says so and has no plan', () => 
 
   expect(bar().getByRole('button', { name: /^Looking at/ }).textContent).toContain('No place in the house given')
   expect(bar().queryByRole('img')).toBeNull()
+})
+
+test('in a room, the contractor can open the arrangement, which then takes the place of the small plan', async () => {
+  const user = userEvent.setup()
+  const handlers = showBar({ openRoom: kitchen })
+
+  await user.click(bar().getByRole('button', { name: 'Arrange the room' }))
+  cleanup()
+  showBar({ openRoom: kitchen, arrangement: <p>The arrangement</p> })
+
+  expect(handlers.onArrange).toHaveBeenCalledOnce()
+  expect(bar().getByText('The arrangement')).toBeTruthy()
+  expect(bar().queryByRole('img')).toBeNull()
+})
+
+test('the customer cannot arrange a room, and reads that the contractor placed a saved layout', () => {
+  showBar({ openRoom: { ...kitchen, layout: { openings: [], fixtures: [] } }, role: 'customer' })
+
+  expect(bar().queryByRole('button', { name: 'Arrange the room' })).toBeNull()
+  expect(bar().getByText('The doors, windows and fixtures are where the contractor placed them.')).toBeTruthy()
 })
 
 test('the open list marks the room you are in and offers to remove it, to the contractor only', async () => {

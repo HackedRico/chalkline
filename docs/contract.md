@@ -168,7 +168,14 @@ export type RoomSetting = {
   doorWall: 'north' | 'east' | 'south' | 'west'
   belowGround: boolean
 }
-export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; setting: RoomSetting | null }
+export type FixtureName =
+  | 'tub' | 'toilet' | 'vanity' | 'fridge' | 'counter' | 'sink' | 'range' | 'dishwasher'
+  | 'upper_cabinets' | 'bed' | 'closet' | 'sofa' | 'media_console'
+export type RoomLayout = {
+  openings: { side: 'north' | 'east' | 'south' | 'west'; kind: 'door' | 'window'; center: number; bottom: number; width: number; height: number }[]
+  fixtures: { name: FixtureName; side: 'north' | 'east' | 'south' | 'west'; span: [number, number] }[]
+}
+export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; setting: RoomSetting | null; layout: RoomLayout | null }
 export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
 export type PinStatus = 'included' | 'excluded' | 'done'
 export type Pin = {
@@ -222,6 +229,13 @@ export function FloorPlan(props: {
   onMove?: (center: Point2) => void
 }): JSX.Element
 
+export function RoomPlanEditor(props: {
+  room: Room
+  onSave: (layout: RoomLayout) => Promise<boolean>
+  onUseTypical: () => void
+  onDone: () => void
+}): JSX.Element
+
 export function SpaceViewer(props: {
   space: Space
   pins: Pin[]
@@ -235,6 +249,7 @@ export function SpaceViewer(props: {
 
 export const buildingSchema: z.ZodType
 export const roomKindSchema: z.ZodType<RoomKind>
+export const roomLayoutSchema: z.ZodType<RoomLayout>
 export const PIN_COLORS: Record<PinStatus, string>
 ```
 
@@ -259,6 +274,8 @@ export const PIN_COLORS: Record<PinStatus, string>
 - A room of a kind other than `other` is drawn with typical fixtures for that kind, sized and placed from the room's measurements. They are a sketch of where such fixtures usually go, not a survey of the real room. A fixture is a surface like a wall: a pin can land on a counter or a tub. A tall fixture, such as a fridge or upper cabinets, is cut away together with the wall it stands against.
 - A room whose `setting` is null has its door by the east end of the north wall and, when it is furnished, its window on the west wall. An `other` room keeps the door at 72 percent along the north wall, or by the corner when the wall is too short for that.
 - A room with a `setting` gets a window on each wall in `outsideWalls` except `doorWall`, and its door on `doorWall`. A room with no outside wall has no window. When `belowGround` is true the windows are small and sit just under the ceiling. The fixtures follow: the layouts are the same ones, turned so the door and the first window are where the room has them.
+- A room whose `layout` is not null is drawn from it: its doors and windows, and each fixture on its wall and span. Saving the layout the viewer drew for a room with a null `layout` draws the same room.
+- `RoomPlanEditor` draws the room from above with the front wall at the bottom, and starts from the room's `layout` or, when that is null, the typical one. Each door, window and fixture is a button named for its wall, such as "Toilet on the front wall". Dragging one along a wall or onto another wall moves it to the nearest stretch of that wall clear of the doors' swing, the space in front of the windows and the other fixtures, and saves on drop. A sink, a range or a dishwasher may sit inside a counter. A piece with no room on the wall it is dropped on stays where it was. With a piece focused, the arrow keys along its wall slide it 0.1 m, 0.5 m with Shift, and Delete removes it. "Add" puts a new door, window or fixture on the first wall with room for it. Every change calls `onSave` with the whole layout. "Go back to the typical layout" shows only when the room has a saved `layout`.
 - `floorName` gives the name people use for a floor: "First floor" for level 0, "Second floor" for level 1, "Basement" for any level below 0. `floorsOf` lists the levels a room can be on, the basement first.
 - `houseSize` is the size of the box around the footprint, with the width along the front wall.
 - `placeRoom` takes the spot a caller wants and answers with the nearest spot where a room of that size lies inside the footprint. A room within 0.25 m of an outside wall moves flush against it. `fits` is false when the room is too big for the footprint at any spot. `outsideWalls` lists the room's walls that lie on the footprint, `doorWall` is the inside wall that faces the middle of the house most, and `description` is words such as "First floor, front left corner of the house", with front, back, left and right as in `Place`.
@@ -273,7 +290,7 @@ export const PIN_COLORS: Record<PinStatus, string>
 ### Pages, owned by `projects`
 
 - `/` asks for an address and a job title, creates the project and goes to `/p/{id}`.
-- `/p/{id}?key={edit_key}` is the contractor's workspace. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
+- `/p/{id}?key={edit_key}` is the contractor's workspace. In a room, "Arrange the room" opens the `RoomPlanEditor` in place of the small house plan. The customer's view of a room with a saved layout says the contractor placed its doors, windows and fixtures. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
 - `/p/{id}` is the customer's view of the same project. It can ask and agree, and cannot change the scope.
 
 The page shows the contractor's workspace when the API answers `can_edit: true`, so a link with a wrong key opens the customer's view.

@@ -1,0 +1,157 @@
+.room-plan {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--paper, #fff);
+  border: 2px solid var(--ink, #17201c);
+  color: var(--ink, #17201c);
+}
+
+.room-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.room-plan-head h2 {
+  margin: 0;
+  font-family: var(--heading-font, system-ui);
+  font-size: 19px;
+}
+
+.room-plan-help,
+.room-plan-status {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--soft-ink, #55605a);
+}
+
+.room-plan-status:empty {
+  display: none;
+}
+
+.room-plan-sheet {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.room-plan-sheet svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.room-plan-floor {
+  fill: var(--ground, #f3f4f1);
+}
+
+.room-plan-walls {
+  fill: none;
+  stroke: var(--ink, #17201c);
+  stroke-width: 0.14;
+}
+
+.room-plan-piece {
+  stroke: var(--ink, #17201c);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+  touch-action: none;
+}
+
+.room-plan-piece:focus {
+  outline: none;
+}
+
+.room-plan-piece:focus-visible,
+.room-plan-piece[data-selected] {
+  stroke-width: 3;
+}
+
+.room-plan-piece[data-dragging] {
+  cursor: grabbing;
+}
+
+.room-plan-fixture {
+  fill: var(--paper, #fff);
+}
+
+.room-plan-fixture[data-selected],
+.room-plan-fixture[data-dragging] {
+  fill: var(--tape, #f5c518);
+}
+
+.room-plan-door {
+  fill: var(--paper, #fff);
+  stroke-dasharray: 4 3;
+}
+
+.room-plan-window {
+  fill: var(--blue-wash, #eaf0fa);
+  stroke: var(--blue, #1b5fc1);
+}
+
+.room-plan-door[data-selected],
+.room-plan-window[data-selected],
+.room-plan-door[data-dragging],
+.room-plan-window[data-dragging] {
+  fill: var(--tape, #f5c518);
+}
+
+.room-plan-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.room-plan-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.room-plan-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.room-plan-add select,
+.room-plan-button {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 2px solid var(--ink, #17201c);
+  background: var(--paper, #fff);
+  color: var(--ink, #17201c);
+  font: inherit;
+  font-weight: 600;
+}
+
+.room-plan-button {
+  cursor: pointer;
+}
+
+.room-plan-button:hover {
+  background: var(--ground, #f3f4f1);
+}
+
+.room-plan-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue, #1b5fc1);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}

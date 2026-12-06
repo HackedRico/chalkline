@@ -1,4 +1,4 @@
-import type { Place, Point2, RoomKind } from '../buildings/index.ts'
+import type { Place, Point2, RoomKind, RoomLayout } from '../buildings/index.ts'
 import { requestJson } from '../shared/http.ts'
 import type { ProjectAccess } from './links.ts'
 import {
@@ -70,6 +70,14 @@ export function addRoom(access: ProjectAccess, room: NewRoom): Promise<Project> 
 
 export function deleteRoom(access: ProjectAccess, roomId: string): Promise<Project> {
   return sendForProject(access, { method: 'DELETE', path: `/rooms/${roomId}` })
+}
+
+export function setRoomLayout(access: ProjectAccess, roomId: string, layout: RoomLayout): Promise<Project> {
+  return sendForProject(access, { method: 'PUT', path: `/rooms/${roomId}/layout`, body: layout })
+}
+
+export function clearRoomLayout(access: ProjectAccess, roomId: string): Promise<Project> {
+  return sendForProject(access, { method: 'DELETE', path: `/rooms/${roomId}/layout` })
 }
 
 export async function addPhoto(
