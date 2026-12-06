@@ -23,6 +23,8 @@ def find_or_create_building(payload: BuildingLookup, session: SessionDep) -> Bui
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
         ) from error
+    except service.SourcesUnavailable as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
 
 
 @router.get("/{building_id}", response_model=BuildingRead)

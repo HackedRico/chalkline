@@ -1,10 +1,15 @@
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
+from conftest import FakeNetwork, Handler
+
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
+CENSUS_HOST = "geocoding.geo.census.gov"
+NOMINATIM_HOST = "nominatim.openstreetmap.org"
 ANCHOR = {"position": [-6.1, 5.9, 4.0], "normal": [0, 0, 1]}
 ROT = b"\xff\xd8\xff rot along the bottom edge"
 STAIN = b"\xff\xd8\xff stain beside the window"
@@ -13,6 +18,10 @@ PHOTOS_PER_LINE = 6
 MEGABYTE = 1024 * 1024
 
 type Json = dict[str, Any]
+
+
+def answer(status: int, body: object = None) -> Handler:
+    return lambda request: httpx.Response(status, json=body, request=request)
 
 
 @pytest.fixture
@@ -59,13 +68,31 @@ def test_created_project_has_the_contract_shape(project: Json) -> None:
     assert project["edit_key"].startswith("k_")
 
 
-def test_unmatched_address_is_422(client: TestClient) -> None:
+def test_unmatched_address_is_422(client: TestClient, network: FakeNetwork) -> None:
+    network.override(CENSUS_HOST, answer(200, {"result": {"addressMatches": []}}))
+    network.override(NOMINATIM_HOST, answer(200, []))
+
     response = client.post(
         "/api/projects", json={"address": "nowhere at all", "title": "Trim repair"}
     )
 
     assert response.status_code == 422
     assert "street number and city" in response.json()["detail"]
+
+
+def test_lookup_outage_is_a_503_that_says_to_try_again(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(CENSUS_HOST, answer(503))
+    network.override(NOMINATIM_HOST, answer(503))
+
+    response = client.post(
+        "/api/projects", json={"address": "nowhere at all", "title": "Trim repair"}
+    )
+
+    assert response.status_code == 503
+    assert "did not answer" in response.json()["detail"]
+    assert "Try again in a minute" in response.json()["detail"]
 
 
 def test_project_round_trip_from_lines_to_agreement(

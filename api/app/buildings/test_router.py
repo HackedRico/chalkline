@@ -1,11 +1,25 @@
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
-from conftest import FakeNetwork
+from conftest import FakeNetwork, Handler
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
+UNRECORDED = "1 Anywhere St, Sometown, MD"
+CENSUS_HOST = "geocoding.geo.census.gov"
+NOMINATIM_HOST = "nominatim.openstreetmap.org"
 NAIP_HOST = "imagery.nationalmap.gov"
 JPEG = b"\xff\xd8\xff\xe0 aerial"
+NO_CENSUS_MATCH = {"result": {"addressMatches": []}}
+TOO_LONG = {"errors": ["Address cannot exceed 100 characters"], "status": "400"}
+
+
+def answer(status: int, body: object = None) -> Handler:
+    return lambda request: httpx.Response(status, json=body, request=request)
+
+
+def unreachable(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectTimeout("timed out", request=request)
 
 
 def test_lookup_returns_the_contract_shape(client: TestClient) -> None:
@@ -52,6 +66,41 @@ def test_unmatched_address_says_what_to_check(
     response = client.post(
         "/api/buildings", json={"address": "4130 Campus Dr, College Park, MD"}
     )
+
+    assert response.status_code == 422
+    assert "street number and city" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("census", "nominatim"),
+    [
+        (unreachable, unreachable),
+        (answer(503), answer(429)),
+        (answer(200, NO_CENSUS_MATCH), answer(502)),
+        (unreachable, answer(200, [])),
+    ],
+)
+def test_lookup_outage_is_a_503_that_says_to_try_again(
+    client: TestClient, network: FakeNetwork, census: Handler, nominatim: Handler
+) -> None:
+    network.override(CENSUS_HOST, census)
+    network.override(NOMINATIM_HOST, nominatim)
+
+    response = client.post("/api/buildings", json={"address": UNRECORDED})
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "The address lookup services did not answer. Try again in a minute."
+    }
+
+
+def test_address_a_source_refuses_is_a_miss_not_an_outage(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(CENSUS_HOST, answer(400, TOO_LONG))
+    network.override(NOMINATIM_HOST, answer(200, []))
+
+    response = client.post("/api/buildings", json={"address": UNRECORDED})
 
     assert response.status_code == 422
     assert "street number and city" in response.json()["detail"]

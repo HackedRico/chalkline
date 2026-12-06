@@ -31,6 +31,7 @@ __all__ = [
     "AddressNotFound",
     "Building",
     "BuildingRead",
+    "SourcesUnavailable",
     "aerial_jpeg",
     "find_or_create",
     "get",
@@ -65,14 +66,26 @@ class AddressNotFound(LookupError):
     pass
 
 
+class SourcesUnavailable(RuntimeError):
+    pass
+
+
 def find_or_create(session: Session, address: str) -> Building:
     with sources.open_client() as client:
-        census = sources.census_match(client, address)
+        census_reply = sources.census_match(client, address)
+        census = _answered(census_reply)
         if census is not None and (known := _find(session, census.address)):
             return known
-        nominatim = sources.nominatim_search(client, address)
+        nominatim_reply = sources.nominatim_search(client, address)
+        nominatim = _answered(nominatim_reply)
         match = census or nominatim
         if match is None:
+            if isinstance(census_reply, sources.NoAnswer) or isinstance(
+                nominatim_reply, sources.NoAnswer
+            ):
+                raise SourcesUnavailable(
+                    "The address lookup services did not answer. Try again in a minute."
+                )
             raise AddressNotFound(
                 "No source matched this address. Check the street number and city."
             )
@@ -85,7 +98,7 @@ def find_or_create(session: Session, address: str) -> Building:
             AERIAL_SIZE_PX,
         )
     session.add(building)
-    if jpeg is not None:
+    if isinstance(jpeg, bytes):
         credit_aerial(building)
         session.flush()
         session.add(BuildingAerial(building_id=building.id, jpeg=jpeg))
@@ -103,6 +116,10 @@ def aerial_jpeg(session: Session, building_id: str) -> bytes | None:
     )
 
 
+def _answered[T](reply: T | sources.NoAnswer) -> T | None:
+    return None if isinstance(reply, sources.NoAnswer) else reply
+
+
 def _find(session: Session, matched_address: str) -> Building | None:
     return session.scalar(select(Building).where(Building.address == matched_address))
 
@@ -114,12 +131,14 @@ def _survey(
     nominatim: sources.NominatimMatch | None,
 ) -> Building:
     osm = _osm_building(client, match, census, nominatim)
-    assessment = sources.maryland_assessment(client, census) if census else None
+    assessment = (
+        _answered(sources.maryland_assessment(client, census)) if census else None
+    )
     building = describe(
         match, osm, assessment, geocoder=CENSUS if census else NOMINATIM
     )
-    roads = sources.overpass_roads(
-        client, building.lon, building.lat, NEARBY_ROAD_RADIUS_M
+    roads = _answered(
+        sources.overpass_roads(client, building.lon, building.lat, NEARBY_ROAD_RADIUS_M)
     )
     side = street_side(roads or [], (building.lon, building.lat), census)
     if side is not None:
@@ -144,7 +163,7 @@ def _osm_building(
     nearby = sources.overpass_buildings(
         client, match.lon, match.lat, NEARBY_BUILDING_RADIUS_M
     )
-    if nearby is None:
+    if isinstance(nearby, sources.NoAnswer):
         return MissingBuilding("Overpass could not be reached")
     if not nearby:
         return MissingBuilding(

@@ -105,8 +105,9 @@ def test_overpass_runtime_remark_counts_as_a_failure(network: FakeNetwork) -> No
     )
 
     with sources.open_client() as client:
-        assert sources.overpass_buildings(client, -76.93, 38.98, 60) is None
+        reply = sources.overpass_buildings(client, -76.93, 38.98, 60)
 
+    assert isinstance(reply, sources.NoAnswer)
     assert network.hosts() == ["overpass-api.de", "overpass.kumi.systems"]
 
 
@@ -197,4 +198,4 @@ def test_naip_answer_that_is_not_a_photo_is_skipped(
             client, (-76.9315, 38.9788), (-76.9292, 38.9806), 1536
         )
 
-    assert jpeg is None
+    assert isinstance(jpeg, sources.NoAnswer)

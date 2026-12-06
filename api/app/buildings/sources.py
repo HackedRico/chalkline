@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 USER_AGENT = "DryFit/0.1 (hackathon prototype, building lookup)"
 DEFAULT_TIMEOUT_S = 15.0
 REPLAY_DIR_VARIABLE = "BUILDINGS_REPLAY_DIR"
+BUSY_STATUSES = frozenset({408, 429})
 
 CENSUS_URL = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
 CENSUS_TIMEOUT_S = 15.0
@@ -55,6 +56,11 @@ MD_STYLE = (
 )
 MD_STORIES = re.compile(r"^STRY\b.*?(\d+)( 1/2)? Story")
 MD_DWELLING_PREFIX = "STRY"
+
+
+@dataclass(frozen=True)
+class NoAnswer:
+    source: str
 
 
 @dataclass(frozen=True)
@@ -210,7 +216,7 @@ _OVERPASS = TypeAdapter(_OverpassResponse)
 _MARYLAND = TypeAdapter(list[_MarylandRecord])
 
 
-def census_match(client: httpx.Client, address: str) -> CensusMatch | None:
+def census_match(client: httpx.Client, address: str) -> CensusMatch | None | NoAnswer:
     params = {
         "address": address,
         "benchmark": "Public_AR_Current",
@@ -220,6 +226,8 @@ def census_match(client: httpx.Client, address: str) -> CensusMatch | None:
         "GET", CENSUS_URL, params=params, timeout=CENSUS_TIMEOUT_S
     )
     response = _parse(_CENSUS, _fetch(client, request), "US Census geocoder")
+    if isinstance(response, NoAnswer):
+        return response
     if response is None or not response.result.address_matches:
         return None
     match = response.result.address_matches[0]
@@ -234,7 +242,9 @@ def census_match(client: httpx.Client, address: str) -> CensusMatch | None:
     )
 
 
-def nominatim_search(client: httpx.Client, address: str) -> NominatimMatch | None:
+def nominatim_search(
+    client: httpx.Client, address: str
+) -> NominatimMatch | None | NoAnswer:
     params = {
         "q": address,
         "format": "jsonv2",
@@ -247,6 +257,8 @@ def nominatim_search(client: httpx.Client, address: str) -> NominatimMatch | Non
         "GET", NOMINATIM_URL, params=params, timeout=NOMINATIM_TIMEOUT_S
     )
     hits = _parse(_NOMINATIM, _fetch(client, request), "Nominatim")
+    if isinstance(hits, NoAnswer):
+        return hits
     if not hits:
         return None
     hit = hits[0]
@@ -260,15 +272,15 @@ def nominatim_search(client: httpx.Client, address: str) -> NominatimMatch | Non
 
 def overpass_buildings(
     client: httpx.Client, lon: float, lat: float, radius_m: int
-) -> list[OsmBuilding] | None:
+) -> list[OsmBuilding] | NoAnswer:
     query = (
         "[out:json][timeout:25];"
         f'way(around:{radius_m},{lat},{lon})["building"];'
         "out tags geom;"
     )
     ways = _overpass_ways(client, query, OVERPASS_TIMEOUT_S)
-    if ways is None:
-        return None
+    if isinstance(ways, NoAnswer):
+        return ways
     return [
         OsmBuilding(url=_way_url(way), ring=_lon_lats(way), tags=way.tags)
         for way in ways
@@ -278,15 +290,15 @@ def overpass_buildings(
 
 def overpass_roads(
     client: httpx.Client, lon: float, lat: float, radius_m: int
-) -> list[OsmRoad] | None:
+) -> list[OsmRoad] | NoAnswer:
     query = (
         "[out:json][timeout:8];"
         f'way(around:{radius_m},{lat},{lon})["highway"];'
         "out tags geom;"
     )
     ways = _overpass_ways(client, query, OVERPASS_ROADS_TIMEOUT_S)
-    if ways is None:
-        return None
+    if isinstance(ways, NoAnswer):
+        return ways
     return [
         OsmRoad(url=_way_url(way), line=_lon_lats(way), tags=way.tags)
         for way in ways
@@ -296,7 +308,7 @@ def overpass_roads(
 
 def naip_aerial(
     client: httpx.Client, south_west: LonLat, north_east: LonLat, size_px: int
-) -> bytes | None:
+) -> bytes | NoAnswer:
     corners = (*south_west, *north_east)
     params = {
         "bbox": ",".join(f"{degrees:.7f}" for degrees in corners),
@@ -311,16 +323,22 @@ def naip_aerial(
         "GET", NAIP_URL, params=params, timeout=NAIP_TIMEOUT_S
     )
     response = _send(client, request)
-    if response is None:
-        return None
+    if isinstance(response, NoAnswer):
+        return response
     content_type = response.headers.get("content-type", "")
-    if not content_type.startswith(JPEG):
-        logger.warning("USGS NAIP sent %s, not a photo, skipping it.", content_type)
-        return None
+    if response.is_error or not content_type.startswith(JPEG):
+        logger.warning(
+            "USGS NAIP sent %s %s, not a photo, skipping it.",
+            response.status_code,
+            content_type,
+        )
+        return NoAnswer("USGS NAIP")
     return response.content
 
 
-def maryland_assessment(client: httpx.Client, match: CensusMatch) -> Assessment | None:
+def maryland_assessment(
+    client: httpx.Client, match: CensusMatch
+) -> Assessment | None | NoAnswer:
     if match.state != "MD" or not match.house_number.isdigit():
         return None
     street = match.street_name.replace("'", "''")
@@ -336,6 +354,8 @@ def maryland_assessment(client: httpx.Client, match: CensusMatch) -> Assessment 
         "GET", MARYLAND_URL, params=params, timeout=MARYLAND_TIMEOUT_S
     )
     records = _parse(_MARYLAND, _fetch(client, request), "Maryland real property")
+    if isinstance(records, NoAnswer):
+        return records
     if not records:
         return None
     if len(records) > 1:
@@ -356,19 +376,19 @@ def maryland_assessment(client: httpx.Client, match: CensusMatch) -> Assessment 
 
 def _overpass_ways(
     client: httpx.Client, query: str, timeout_s: float
-) -> list[_OverpassElement] | None:
+) -> list[_OverpassElement] | NoAnswer:
     for url in OVERPASS_URLS:
         request = client.build_request(
             "POST", url, data={"data": query}, timeout=timeout_s
         )
         response = _parse(_OVERPASS, _fetch(client, request), "Overpass")
-        if response is None:
+        if response is None or isinstance(response, NoAnswer):
             continue
         if response.remark is not None and not response.elements:
             logger.warning("Overpass at %s failed: %s", url, response.remark)
             continue
         return [element for element in response.elements if element.type == "way"]
-    return None
+    return NoAnswer("Overpass")
 
 
 def _way_url(way: _OverpassElement) -> str:
@@ -404,32 +424,44 @@ def _positive_int(text: str) -> int | None:
     return value if value > 0 else None
 
 
-def _send(client: httpx.Client, request: httpx.Request) -> httpx.Response | None:
+def _send(client: httpx.Client, request: httpx.Request) -> httpx.Response | NoAnswer:
+    host = request.url.host
     try:
         response = client.send(request)
-        response.raise_for_status()
-        return response
     except httpx.HTTPError as error:
-        logger.warning("%s failed, skipping it: %r", request.url.host, error)
-        return None
+        logger.warning("%s did not answer, skipping it: %r", host, error)
+        return NoAnswer(host)
+    if response.is_server_error or response.status_code in BUSY_STATUSES:
+        logger.warning("%s answered %s, skipping it.", host, response.status_code)
+        return NoAnswer(host)
+    return response
 
 
-def _fetch(client: httpx.Client, request: httpx.Request) -> object | None:
+def _fetch(client: httpx.Client, request: httpx.Request) -> object | None | NoAnswer:
     response = _send(client, request)
-    if response is None:
+    if isinstance(response, NoAnswer):
+        return response
+    if response.is_client_error:
+        logger.warning(
+            "%s refused the request with %s, skipping it.",
+            request.url.host,
+            response.status_code,
+        )
         return None
     try:
         return response.json()
     except ValueError as error:
         logger.warning("%s failed, skipping it: %r", request.url.host, error)
-        return None
+        return NoAnswer(request.url.host)
 
 
-def _parse[T](adapter: TypeAdapter[T], body: object | None, source: str) -> T | None:
-    if body is None:
-        return None
+def _parse[T](
+    adapter: TypeAdapter[T], body: object | None | NoAnswer, source: str
+) -> T | None | NoAnswer:
+    if body is None or isinstance(body, NoAnswer):
+        return body
     try:
         return adapter.validate_python(body)
     except ValidationError as error:
         logger.warning("%s sent an unexpected shape, skipping it: %s", source, error)
-        return None
+        return NoAnswer(source)

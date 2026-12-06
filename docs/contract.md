@@ -58,11 +58,11 @@ The API looks up the street and fetches the photo once, when it first builds the
 
 Routes:
 
-- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city.
+- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. When the address services do not answer, so that nobody can tell whether the address exists, the route returns 503 with a detail that says to try again in a minute.
 - `GET /api/buildings/{id}` returns the Building.
 - `GET /api/buildings/{id}/aerial.jpg` returns the photo as `image/jpeg` with a one year cache header. A building without a photo returns 404.
 
-`app.buildings.service` exposes `find_or_create(session, address) -> Building`, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. It raises `AddressNotFound` for an address no source can match.
+`app.buildings.service` exposes `find_or_create(session, address) -> Building`, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. It raises `AddressNotFound` for an address no source can match, and `SourcesUnavailable` when the address services did not answer.
 
 ### Project
 
@@ -124,7 +124,7 @@ Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns
 
 Routes:
 
-- `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 as above.
+- `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 and an outage of the address services returns 503, both as above.
 - `GET /api/projects/{id}`
 - `POST /api/projects/{id}/rooms` with `{"name", "kind", "width_m", "depth_m", "height_m", "level", "center"}` returns 201 and the Project. `kind` defaults to `"other"`. A kind outside the list returns 422. `level` and `center` default to null. Each of these returns 422 with a detail that names the fix: one of the two without the other, a `level` that is not -1 and not a floor from 0 to `building.levels - 1`, and a `center` outside `building.footprint`. The API checks the center point only. The web app keeps the whole room inside the outline before it sends it.
 - `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor and a null place, and keep their questions and photos.
