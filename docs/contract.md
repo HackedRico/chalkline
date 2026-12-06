@@ -49,6 +49,7 @@ JSON in and out. Field names are snake_case. Ids are strings. Money is integer c
 
 - `footprint` is one closed ring without the repeated last point, counterclockwise seen from above, as `[x, z]` pairs in the building's coordinates.
 - `roof_shape` is `gable`, `hip` or `flat`.
+- For a lookup from a picked point, `address` is the address as typed and `lat` and `lon` come from the building at that point. The rules below then measure from the picked point instead of the matched point, and reach 15 m instead of 60 m, so the building is the one under the click or next to it. `sources` starts with `{"name": "Contractor's pick on the aerial photo", "url": null, "license": null, "used_for": "location and building, because no address service knows this street number"}` in place of the geocoder.
 - `footprint` comes from OpenStreetMap. When OpenStreetMap has no building at the address, it comes from USA Structures: the structure whose own address matches, and otherwise the nearest structure within 60 m that carries no other street number. With neither it is a 12 m by 9 m rectangle at the matched point. When no source names the address on the building, so that it was picked only because it is the nearest one to the matched point, `sources` says so in a `Chalkline estimate` entry.
 - `levels` comes from OpenStreetMap or Maryland. Otherwise it is an estimate, and the estimate uses the height USA Structures measured when there is one.
 - `year_built` and `living_area_sqft` are null when no source gives them.
@@ -56,17 +57,18 @@ JSON in and out. Field names are snake_case. Ids are strings. Money is integer c
 - `aerial_url` is the path of the building's aerial photo. The photo is a USGS NAIP image of the 200 m square centered on `lat` and `lon`, north up, 1536 pixels on a side. On the ground plane it covers X from -100 to 100 and Z from -100 to 100, with its top edge at Z = -100.
 - `sources` lists every source that contributed a field. A guessed field names its rule, for example `{"name": "Chalkline estimate", "used_for": "height from levels at 3.2 m per level"}` with null `url` and `license`. The street side and the aerial photo each add an entry when they are known.
 
-A source that does not answer does not fail the lookup. The API builds the Building from the sources that did answer, estimates the rest and remembers which sources it is still waiting for. The next lookup of the same address asks again, and replaces the stored Building, under the same `id`, when fewer sources failed than last time. A source that answers and has nothing, such as no building near the point, is final and is not asked again.
+A source that does not answer does not fail the lookup. The API builds the Building from the sources that did answer, estimates the rest and remembers which sources it is still waiting for. The next lookup of the same address asks again, and replaces the stored Building, under the same `id`, when fewer sources failed than last time. A Building from a picked point is never looked up again, so it keeps what the sources gave when it was made. A source that answers and has nothing, such as no building near the point, is final and is not asked again.
 
 The lookup does not fetch the photo. The first request for `aerial_url` does.
 
 Routes:
 
-- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. An address that matches only a street or an area, because it has no street number or one no source knows, returns 422 with a detail that names what matched and says to add or check the street number. When the address services do not answer, so that nobody can tell whether the address exists, the route returns 503 with a detail that says to try again in a minute.
+- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. An address that matches only a street or an area, because it has no street number or one no source knows, returns 422 with a detail that names what matched and says to add or check the street number. Both 422 bodies carry `near`, the rough point to show the contractor: `{"detail": "...", "near": {"lon": -76.9297668, "lat": 38.9819712, "pinpoints": "street"}}`. `near` is null unless the typed address starts with a street number, so a bare street or town is still turned away. `pinpoints` is `street` when Nominatim matched the street and `area` when it matched a town or ZIP code. When nothing matched, `near` is the point Nominatim gives for the address without its first comma-separated part, and it is null when that matches nothing either. When the address services do not answer, so that nobody can tell whether the address exists, the route returns 503 with a detail that says to try again in a minute.
+- `POST /api/buildings` with `{"address": "...", "picked": {"lon": -76.93, "lat": 38.98}}` asks no address service and builds the Building from the picked point, rounded to 6 decimals. A point outside the United States, `lon` from -180 to -64 and `lat` from 17 to 72, returns 422 with a detail that says so. An address that does not start with a street number returns 422. Every picked lookup makes a new Building and changes no stored one, and a later lookup by address never returns a picked Building. A picked lookup never returns 503: a survey source that does not answer is estimated as usual, and a picked Building is not surveyed again.
 - `GET /api/buildings/{id}` returns the Building.
 - `GET /api/buildings/{id}/aerial.jpg` returns the photo as `image/jpeg`. The first request fetches it from USGS and stores it, and adds its entry to `sources`. The response has a one year cache header, or `no-cache` while the Building still waits for a source, because its center may move. When USGS does not answer, the route returns 503, stores nothing and tries again on the next request. An unknown building returns 404.
 
-`app.buildings.service` exposes `find_or_create(session, address) -> Building`, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. `find_or_create` raises `AddressNotFound` for an address no source can match, and `SourcesUnavailable` when the address services did not answer. `aerial_jpeg` returns None for an unknown building and raises `SourcesUnavailable` when the photo service did not answer.
+`app.buildings.service` exposes `find_or_create(session, address, picked=None) -> Building`, where `picked` is a `(lon, lat)` tuple, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. `find_or_create` raises `AddressNotFound` for an address no source can match, with the rough point in its `near` attribute, a `Near(lon, lat, pinpoints)` or None, and for a picked lookup of an address with no street number. It raises `SourcesUnavailable` when the address services did not answer, which a picked lookup never does. `aerial_jpeg` returns None for an unknown building and raises `SourcesUnavailable` when the photo service did not answer.
 
 ### Project
 
@@ -81,7 +83,7 @@ Routes:
   "revision": 3,
   "building": { "...": "a Building" },
   "rooms": [
-    {"id": "r_1", "name": "Living room", "kind": "living_room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6, "level": 0, "center": [-3.5, 1.9]}
+    {"id": "r_1", "name": "Living room", "kind": "living_room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6, "level": 0, "center": [-3.5, 1.9], "layout": null}
   ],
   "lines": [
     {
@@ -111,6 +113,16 @@ Routes:
 - `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
 - A room's `kind` is `kitchen`, `bathroom`, `bedroom`, `living_room` or `other`. The viewer furnishes the first four with typical fixtures. `other` is an empty room.
 - A room's `level` is the floor it is on: 0 is the ground floor, 1 the floor above it and -1 the basement. Its `center` is the middle of the room as `[x, z]` in the building's coordinates. Both are null for a room with no place in the house, and one is never null without the other. The API stores no floor plan. The web app works out which of the room's walls are outside walls from `center`, the room's size and `footprint`.
+- A room's `layout` is null until the contractor places its doors, windows and fixtures. The viewer then draws typical ones in typical places. A layout is the shape below, in the room's own coordinates:
+
+  ```json
+  {
+    "openings": [{"side": "north", "kind": "door", "center": 4.3, "bottom": 0, "width": 0.9, "height": 2.05}],
+    "fixtures": [{"name": "sofa", "side": "north", "span": [0.4, 2.4]}]
+  }
+  ```
+
+  `side` is the wall: `north` (-Z), `east` (+X), `south` (+Z) or `west` (-X). A distance along a wall runs clockwise seen from above: west to east on `north`, north to south on `east`, east to west on `south` and south to north on `west`. The north and south walls are `width_m` long, east and west `depth_m`. An opening's `kind` is `door` or `window`, `center` is its middle along the wall and `bottom` its height above the floor. A fixture's `span` is where it starts and ends along the wall, start first. Its `name` is one of `tub`, `toilet`, `vanity`, `fridge`, `counter`, `sink`, `range`, `dishwasher`, `upper_cabinets`, `bed`, `closet`, `sofa`, `media_console`. The viewer draws the depth and height of each fixture and the pieces that go with it: a mirror over a vanity, a hood over a range under upper cabinets, nightstands beside a bed, a rug and a coffee table in front of a sofa and a television on a media console.
 - `space` is `"exterior"` or a room id of this project.
 - `anchor` is the spot the contractor clicked on the model. It is null until they click one.
 - `place` is where the contractor said the work is, in words. It is null or one of `front_wall`, `back_wall`, `left_wall`, `right_wall`, `front_left_corner`, `front_right_corner`, `back_left_corner`, `back_right_corner`, `roof`, `front_door`. Front is the side with the front door. Left and right are as a person sees them standing in the street, facing the front. A place is only for a line in `"exterior"`.
@@ -120,18 +132,20 @@ Routes:
 - `author` is `customer` or `contractor`.
 - `photos` lists the line's photos in the order they were added. Each has an `id` and a `url`, the path that serves it. The JSON never holds the image. A line holds at most 6 photos.
 - `can_edit` is true when the request carries the project's edit key.
-- `revision` counts the scope changes. It starts at 0, and every route that adds, changes or removes a line, a room or a photo adds 1. A question and an agreement leave it as it is. Two responses with the same `revision` hold the same lines, rooms, photos and prices, and the one with more questions or a later `agreed_at` is the newer one.
+- `revision` counts the scope changes. It starts at 0, and every route that adds, changes or removes a line, a room, a room's layout or a photo adds 1. A question and an agreement leave it as it is. Two responses with the same `revision` hold the same lines, rooms, photos and prices, and the one with more questions or a later `agreed_at` is the newer one.
 
 ### Edit key
 
-Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line, a room or a photo needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, viewing a photo, asking and agreeing need no key.
+Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line, a room, a room's layout or a photo needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, viewing a photo, asking and agreeing need no key.
 
 Routes:
 
-- `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 and an outage of the address services returns 503, both as above.
+- `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name", "picked"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. `picked` may be left out or null, and otherwise builds the Building from that point as above. An unmatched address returns 422 with `near` and an outage of the address services returns 503, both as above.
 - `GET /api/projects/{id}`
 - `POST /api/projects/{id}/rooms` with `{"name", "kind", "width_m", "depth_m", "height_m", "level", "center"}` returns 201 and the Project. `kind` defaults to `"other"`. A kind outside the list returns 422. `level` and `center` default to null. Each of these returns 422 with a detail that names the fix: one of the two without the other, a `level` that is not -1 and not a floor from 0 to `building.levels - 1`, and a `center` outside `building.footprint`. The API checks the center point only. The web app keeps the whole room inside the outline before it sends it.
 - `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor and a null place, and keep their questions and photos.
+- `PUT /api/projects/{id}/rooms/{room_id}/layout` with a layout as above replaces the room's layout and returns the Project. An opening or a fixture that runs past the end of its wall, or an opening taller than the room, returns 422 with a detail that names the field to fix. A layout holds at most 24 openings and 40 fixtures, and more returns 422. A layout equal to the saved one changes nothing: `revision` and `agreed_at` stay as they are.
+- `DELETE /api/projects/{id}/rooms/{room_id}/layout` sets the room's `layout` back to null and returns the Project. On a room whose `layout` is already null it changes nothing.
 - `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor", "place"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` and `place` may be null. A `place` on a line in a room returns 422 with a detail that says to set `space` to `"exterior"` or `place` to null.
 - `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project. A PATCH that sets an `anchor` clears the `place`, because the contractor picked the exact spot by hand, unless the same PATCH sets a `place` too. A PATCH that moves the line to another `space` clears both. A `place` on a line that ends up in a room returns 422 as above.
 - `DELETE /api/projects/{id}/lines/{line_id}` returns the Project. The line's questions and photos go with it.
@@ -141,7 +155,7 @@ Routes:
 - `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
 - `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing.
 
-Every route that adds, changes or removes a line, a room or a photo sets `agreed_at` back to null and adds 1 to `revision`. A question does neither.
+Every route that adds, changes or removes a line, a room, a room's layout or a photo sets `agreed_at` back to null and adds 1 to `revision`. A question does neither, and neither does a layout route that leaves the layout as it was.
 
 ## Web
 
@@ -156,7 +170,14 @@ export type RoomSetting = {
   doorWall: 'north' | 'east' | 'south' | 'west'
   belowGround: boolean
 }
-export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; setting: RoomSetting | null }
+export type FixtureName =
+  | 'tub' | 'toilet' | 'vanity' | 'fridge' | 'counter' | 'sink' | 'range' | 'dishwasher'
+  | 'upper_cabinets' | 'bed' | 'closet' | 'sofa' | 'media_console'
+export type RoomLayout = {
+  openings: { side: 'north' | 'east' | 'south' | 'west'; kind: 'door' | 'window'; center: number; bottom: number; width: number; height: number }[]
+  fixtures: { name: FixtureName; side: 'north' | 'east' | 'south' | 'west'; span: [number, number] }[]
+}
+export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; setting: RoomSetting | null; layout: RoomLayout | null }
 export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
 export type PinStatus = 'included' | 'excluded' | 'done'
 export type Pin = {
@@ -210,6 +231,13 @@ export function FloorPlan(props: {
   onMove?: (center: Point2) => void
 }): JSX.Element
 
+export function RoomPlanEditor(props: {
+  room: Room
+  onSave: (layout: RoomLayout) => Promise<boolean>
+  onUseTypical: () => Promise<boolean>
+  onDone: () => void
+}): JSX.Element
+
 export function SpaceViewer(props: {
   space: Space
   pins: Pin[]
@@ -221,10 +249,19 @@ export function SpaceViewer(props: {
   onPlace: (placement: Placement) => void
 }): JSX.Element
 
+export type LonLat = { lon: number; lat: number }
+export type Near = { lon: number; lat: number; pinpoints: 'street' | 'area' }
+export function nearFrom(error: unknown): Near | null
+export function SpotPicker(props: { near: Near; picked: LonLat | null; onPick: (spot: LonLat) => void }): JSX.Element
+
 export const buildingSchema: z.ZodType
 export const roomKindSchema: z.ZodType<RoomKind>
+export const roomLayoutSchema: z.ZodType<RoomLayout>
 export const PIN_COLORS: Record<PinStatus, string>
 ```
+
+- `nearFrom` returns the `near` of a 422 from a lookup, and null for any other error or a 422 without one.
+- `SpotPicker` shows the USGS Imagery Only photo around `near`, 600 m across for a street and 2400 m for an area, north up. Dragging or the arrow keys move it, Closer and Wider step from 300 m to 2400 m, and a click or Enter at the center cross calls `onPick` with the spot rounded to 6 decimals. It marks `picked` on the photo.
 
 - `placeOnBuilding` turns a named place into a spot on the outside surface of the model. The front is the wall the model gives the front door. A wall pin sits at mid height on the longest wall that faces that side, on a stretch clear of doors and windows. A corner pin sits about 1 m up on the footprint corner furthest toward those two sides. The roof pin lies on the roof surface, on the slope that faces the street. The front door pin sits on the door.
 - `SpaceViewer` fills its parent element. The parent sets the size.
@@ -247,6 +284,8 @@ export const PIN_COLORS: Record<PinStatus, string>
 - A room of a kind other than `other` is drawn with typical fixtures for that kind, sized and placed from the room's measurements. They are a sketch of where such fixtures usually go, not a survey of the real room. A fixture is a surface like a wall: a pin can land on a counter or a tub. A tall fixture, such as a fridge or upper cabinets, is cut away together with the wall it stands against.
 - A room whose `setting` is null has its door by the east end of the north wall and, when it is furnished, its window on the west wall. An `other` room keeps the door at 72 percent along the north wall, or by the corner when the wall is too short for that.
 - A room with a `setting` gets a window on each wall in `outsideWalls` except `doorWall`, and its door on `doorWall`. A room with no outside wall has no window. When `belowGround` is true the windows are small and sit just under the ceiling. The fixtures follow: the layouts are the same ones, turned so the door and the first window are where the room has them.
+- A room whose `layout` is not null is drawn from it: its doors and windows, and each fixture on its wall and span. A room with a null `layout` is planned with its door on the back wall, then turned to put its door and windows where the room has them, and mirrored when that takes it. Saving its typical layout draws the same room, except that a mirrored room's fixtures keep their own handedness, so a tub's spout may move to its other end.
+- `RoomPlanEditor` draws the room from above with the front wall at the bottom, and starts from the room's `layout` or, when that is null, the typical one. Each door, window and fixture is a button named for its wall, such as "Toilet on the front wall". Dragging one along a wall or onto another wall moves it to the nearest stretch of that wall clear of the doors' swing, the space in front of the windows and the other fixtures, and saves on drop. A sink, a range or a dishwasher may sit inside a counter. A piece with no room on the wall it is dropped on stays where it was. With a piece focused, the arrow keys along its wall slide it 0.1 m, 0.5 m with Shift, and Delete removes it. "Add" puts a new door, window or fixture on the first wall with room for it. Every change calls `onSave` with the whole layout, one change at a time: while one saves, the pieces, "Add", "Remove" and "Go back to the typical layout" wait. A drop that leaves the layout as it was saves nothing. "Go back to the typical layout" shows only when the room has a saved `layout`, and calls `onUseTypical`.
 - `floorName` gives the name people use for a floor: "First floor" for level 0, "Second floor" for level 1, "Basement" for any level below 0. `floorsOf` lists the levels a room can be on, the basement first.
 - `houseSize` is the size of the box around the footprint, with the width along the front wall.
 - `placeRoom` takes the spot a caller wants and answers with the nearest spot where a room of that size lies inside the footprint. A room within 0.25 m of an outside wall moves flush against it. `fits` is false when the room is too big for the footprint at any spot. `outsideWalls` lists the room's walls that lie on the footprint, `doorWall` is the inside wall that faces the middle of the house most, and `description` is words such as "First floor, front left corner of the house", with front, back, left and right as in `Place`.
@@ -261,7 +300,7 @@ export const PIN_COLORS: Record<PinStatus, string>
 ### Pages, owned by `projects`
 
 - `/` asks for an address and a job title, creates the project and goes to `/p/{id}`.
-- `/p/{id}?key={edit_key}` is the contractor's workspace. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
+- `/p/{id}?key={edit_key}` is the contractor's workspace. In a room, "Arrange the room" opens the `RoomPlanEditor` in place of the small house plan. The customer's view of a room with a saved layout says the contractor placed its doors, windows and fixtures. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
 - `/p/{id}` is the customer's view of the same project. It can ask and agree, and cannot change the scope.
 
 The page shows the contractor's workspace when the API answers `can_edit: true`, so a link with a wrong key opens the customer's view.

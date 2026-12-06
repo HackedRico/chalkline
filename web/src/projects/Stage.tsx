@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { roomInHouse, SpaceViewer, type Pin, type Placement, type Space } from '../buildings/index.ts'
+import { useMemo, useState } from 'react'
+import { roomInHouse, RoomPlanEditor, SpaceViewer, type Pin, type Placement, type RoomLayout, type Space } from '../buildings/index.ts'
 import { displayAddress } from './address.ts'
 import { PlaceBar } from './PlaceBar.tsx'
 import { STATUS_LABELS, STATUS_ORDER } from './lineStatus.ts'
@@ -21,6 +21,8 @@ type Props = {
   onOpenSpace: (spaceId: string) => void
   onAddRoom: () => void
   onRemoveRoom: () => void
+  onSaveLayout: (roomId: string, layout: RoomLayout) => Promise<boolean>
+  onUseTypicalLayout: (roomId: string) => Promise<boolean>
   onShowSources: () => void
 }
 
@@ -47,6 +49,8 @@ export function Stage(props: Props) {
     () => (openRoom === null ? { kind: 'exterior', building } : { kind: 'room', room: roomInHouse(building, openRoom) }),
     [building, openRoom],
   )
+  const [arrangingRoomId, setArrangingRoomId] = useState<string | null>(null)
+  const arranging = role === 'contractor' && openRoom !== null && space.kind === 'room' && arrangingRoomId === openRoom.id
   const shownPinId = (lineId: string | null) =>
     lineId !== null && pins.some((pin) => pin.id === lineId) ? lineId : null
 
@@ -85,6 +89,17 @@ export function Stage(props: Props) {
         onOpenSpace={props.onOpenSpace}
         onAddRoom={props.onAddRoom}
         onRemoveRoom={props.onRemoveRoom}
+        onArrange={() => setArrangingRoomId(openRoom?.id ?? null)}
+        arrangement={
+          arranging && (
+            <RoomPlanEditor
+              room={space.room}
+              onSave={(layout) => props.onSaveLayout(openRoom.id, layout)}
+              onUseTypical={() => props.onUseTypicalLayout(openRoom.id)}
+              onDone={() => setArrangingRoomId(null)}
+            />
+          )
+        }
       />
 
       {placing !== null && (

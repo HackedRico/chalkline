@@ -1,7 +1,7 @@
 import type { Point2 } from './footprint.ts'
-import type { Room, RoomKind, RoomSetting, RoomWallSide, Vec3 } from './schemas.ts'
+import type { Room, RoomKind, RoomOpening, RoomSetting, RoomWallSide, Vec3 } from './schemas.ts'
 
-export type { RoomWallSide } from './schemas.ts'
+export type { RoomOpening, RoomWallSide } from './schemas.ts'
 
 export type RoomWall = {
   side: RoomWallSide
@@ -10,8 +10,6 @@ export type RoomWall = {
   length: number
   height: number
 }
-
-export type RoomOpening = { side: RoomWallSide; kind: 'door' | 'window'; center: number; bottom: number; width: number; height: number }
 
 const OUTWARD: Record<RoomWallSide, Point2> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
 
@@ -145,12 +143,20 @@ const WINDOWS: Record<RoomKind, WindowRule> = {
 const DOOR_WIDTHS: Record<RoomKind, number> = { other: 0.9, living_room: 0.9, kitchen: 0.9, bedroom: 0.9, bathroom: 0.76 }
 
 export function roomOpenings(room: Room): RoomOpening[] {
+  return room.layout?.openings ?? typicalOpenings(room)
+}
+
+export function typicalOpenings(room: Room): RoomOpening[] {
   const { room: standard, turn } = inStandardPosition(room)
-  return [roomDoor(standard), ...windowWalls(standard).map((side) => windowOn(standard, side))].map((opening) => ({
+  return [roomDoor(standard), ...windowWalls(standard).map((side) => windowOn(standard, side))].filter(canBeBuilt).map((opening) => ({
     ...opening,
     side: turnSide(opening.side, turn),
-    center: turn.mirrored ? lengthOfWall(standard, opening.side) - opening.center : opening.center,
+    center: turn.mirrored ? wallLength(standard, opening.side) - opening.center : opening.center,
   }))
+}
+
+function canBeBuilt(opening: RoomOpening): boolean {
+  return opening.width > 0 && opening.height > 0 && opening.bottom >= 0
 }
 
 function windowWalls(standard: Room): RoomWallSide[] {
@@ -158,7 +164,7 @@ function windowWalls(standard: Room): RoomWallSide[] {
   return setting === null ? [WALL_WITH_THE_FITTED_WINDOW] : WINDOW_WALLS_WHEN_STANDARD.filter((side) => setting.outsideWalls.includes(side))
 }
 
-function lengthOfWall(room: Room, side: RoomWallSide): number {
+export function wallLength(room: Room, side: RoomWallSide): number {
   return OUTWARD[side][0] === 0 ? room.width_m : room.depth_m
 }
 
@@ -179,9 +185,18 @@ function windowRule(room: Room): WindowRule {
 
 function windowOn(room: Room, side: RoomWallSide): RoomOpening {
   const rule = windowRule(room)
-  const wallLength = lengthOfWall(room, side)
-  const width = Math.min(rule.maxWidth, wallLength - 0.8)
+  const length = wallLength(room, side)
+  const width = Math.min(rule.maxWidth, length - 0.8)
   const height = Math.min(rule.maxHeight, room.height_m - rule.sill - HEAD_ROOM_ABOVE_WINDOW_M)
-  const center = side === WALL_WITH_THE_FITTED_WINDOW ? rule.center(wallLength, width) : wallLength / 2
+  const center = side === WALL_WITH_THE_FITTED_WINDOW ? rule.center(length, width) : length / 2
   return { side, kind: 'window', center, bottom: rule.sill, width, height }
+}
+
+export function newOpening(room: Room, kind: RoomOpening['kind'], side: RoomWallSide): RoomOpening | null {
+  const length = wallLength(room, side)
+  const opening: RoomOpening =
+    kind === 'door'
+      ? { side, kind, center: length / 2, bottom: 0, width: Math.min(DOOR_WIDTHS[room.kind], length - 0.4), height: Math.min(2.05, room.height_m - 0.2) }
+      : windowOn(room, side)
+  return canBeBuilt(opening) ? opening : null
 }

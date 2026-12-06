@@ -1,11 +1,18 @@
+import dataclasses
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.buildings import service
 from app.buildings.models import Building
-from app.buildings.schemas import BuildingLookup, BuildingRead
+from app.buildings.schemas import (
+    AddressNotFoundRead,
+    BuildingLookup,
+    BuildingRead,
+    NearRead,
+)
 from app.shared.db import get_session
 
 router = APIRouter(prefix="/api/buildings", tags=["buildings"])
@@ -14,16 +21,26 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 AERIAL_CACHE = "public, max-age=31536000, immutable"
 AERIAL_MAY_CHANGE = "no-cache"
+NOT_FOUND_RESPONSES = {
+    status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": AddressNotFoundRead}
+}
 
 
-@router.post("", response_model=BuildingRead)
+def address_not_found(_: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, service.AddressNotFound):
+        raise TypeError(f"Expected AddressNotFound, got {type(error).__name__}.")
+    near = None if error.near is None else NearRead(**dataclasses.asdict(error.near))
+    body = AddressNotFoundRead(detail=str(error), near=near)
+    return JSONResponse(body.model_dump(), status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+@router.post("", response_model=BuildingRead, responses=NOT_FOUND_RESPONSES)
 def find_or_create_building(payload: BuildingLookup, session: SessionDep) -> Building:
+    picked = (
+        None if payload.picked is None else (payload.picked.lon, payload.picked.lat)
+    )
     try:
-        return service.find_or_create(session, payload.address)
-    except service.AddressNotFound as error:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
-        ) from error
+        return service.find_or_create(session, payload.address, picked)
     except service.SourcesUnavailable as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
 

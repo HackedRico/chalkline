@@ -2,19 +2,25 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.projects import service
-from app.projects.models import Project
+from app.projects.models import Layout, Project
 from app.projects.schemas import (
     MAX_PHOTOS_PER_LINE,
     Anchor,
     LineCreate,
     LineUpdate,
+    PlacedFixture,
     RoomCreate,
+    RoomLayout,
 )
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
 EDIT_KEY = "k_test"
 ANCHOR = Anchor(position=(1.0, 2.0, 3.0), normal=(0.0, 0.0, 1.0))
 LIVING_ROOM = RoomCreate(name="Living room", width_m=5.2, depth_m=4.1, height_m=2.6)
+TUB_ON_THE_WEST_WALL = RoomLayout(
+    openings=[],
+    fixtures=[PlacedFixture(name="tub", side="west", span=(0.0, 1.5))],
+)
 ROT = b"\xff\xd8\xff rot along the bottom edge"
 STAIN = b"\xff\xd8\xff stain beside the window"
 
@@ -73,6 +79,10 @@ def test_every_scope_change_clears_the_agreement(
     line_id = project.lines[0].id
     changes = [
         lambda: service.add_room(session, project.id, LIVING_ROOM),
+        lambda: service.set_room_layout(
+            session, project.id, project.rooms[0].id, TUB_ON_THE_WEST_WALL
+        ),
+        lambda: service.clear_room_layout(session, project.id, project.rooms[0].id),
         lambda: service.delete_room(session, project.id, project.rooms[0].id),
         lambda: service.add_line(session, project.id, LineCreate(title="Paint")),
         lambda: service.update_line(
@@ -432,3 +442,39 @@ def test_only_the_key_a_project_was_created_with_can_edit_it(
     assert not service.can_edit(project, None)
     with pytest.raises(service.EditNotAllowed, match="contractor's link"):
         service.require_edit_key(session, project.id, None)
+
+
+def test_saving_the_same_layout_again_keeps_the_agreement_and_the_revision(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.set_room_layout(session, project.id, room_id, TUB_ON_THE_WEST_WALL)
+    revision = agreed(session, project).revision
+
+    again = service.set_room_layout(
+        session, project.id, room_id, TUB_ON_THE_WEST_WALL.model_copy(deep=True)
+    )
+
+    assert again.agreed_at is not None
+    assert again.revision == revision
+
+
+def test_clearing_a_layout_that_is_not_there_keeps_the_agreement(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    revision = agreed(session, project).revision
+
+    cleared = service.clear_room_layout(session, project.id, room_id)
+
+    assert cleared.agreed_at is not None
+    assert cleared.revision == revision
+
+
+def test_deleting_a_room_deletes_its_layout(session: Session, project: Project) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.set_room_layout(session, project.id, room_id, TUB_ON_THE_WEST_WALL)
+
+    service.delete_room(session, project.id, room_id)
+
+    assert session.query(Layout).count() == 0

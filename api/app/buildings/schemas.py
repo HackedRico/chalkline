@@ -1,12 +1,42 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 Address = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+US_LONGITUDES = (-180.0, -64.0)
+US_LATITUDES = (17.0, 72.0)
+
+
+class PickedPoint(BaseModel):
+    lon: float
+    lat: float
+
+    @model_validator(mode="after")
+    def in_the_united_states(self) -> PickedPoint:
+        west, east = US_LONGITUDES
+        south, north = US_LATITUDES
+        if not (west <= self.lon <= east and south <= self.lat <= north):
+            raise ValueError(
+                f"Pick a point in the United States, with `lon` from {west:g} to "
+                f"{east:g} and `lat` from {south:g} to {north:g}."
+            )
+        return self
 
 
 class BuildingLookup(BaseModel):
     address: Address
+    picked: PickedPoint | None = None
+
+
+class NearRead(BaseModel):
+    lon: float
+    lat: float
+    pinpoints: Literal["street", "area"]
+
+
+class AddressNotFoundRead(BaseModel):
+    detail: str
+    near: NearRead | None
 
 
 class SourceRead(BaseModel):

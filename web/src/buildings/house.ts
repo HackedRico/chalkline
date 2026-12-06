@@ -19,7 +19,6 @@ export type HousePlan = {
 
 export const FOUNDATION_TOP_M = 0.35
 export const PARAPET_M = 0.9
-export const SITE_SIZE_M = 400
 const MIN_EAVE_M = 2.6
 const YARD_DEPTH_M = 7
 const WALL_UNDER_ROOF_M = 0.04
@@ -61,18 +60,19 @@ export function frontHeading(plan: HousePlan): Point2 {
 
 export type SitePatch = { polygon: Point2[]; height: number; surface: 'asphalt' | 'concrete' }
 
-export function sitePatches(plan: HousePlan): SitePatch[] {
+export function sitePatches(plan: HousePlan, groundHalfSide: number): SitePatch[] {
   const front = plan.walls[plan.frontWall]
   const setback = plan.frontSetback
+  const streetEnd = groundHalfSide * 2
   const along = (from: number, to: number, near: number, far: number) =>
     rectangleAlong({ origin: front.start, direction: front.direction, from, to, near, far })
   const entries = plan.openings.filter((opening) => opening.wallIndex === plan.frontWall)
   const door = entries.find((opening) => opening.kind === 'door')
   const garage = entries.find((opening) => opening.kind === 'garage')
   const street: SitePatch[] = [
-    { polygon: along(-SITE_SIZE_M, SITE_SIZE_M, setback + 1.8, setback + 9.3), height: 0.012, surface: 'asphalt' },
-    { polygon: along(-SITE_SIZE_M, SITE_SIZE_M, setback, setback + 1.5), height: 0.03, surface: 'concrete' },
-    { polygon: along(-SITE_SIZE_M, SITE_SIZE_M, setback + 1.5, setback + 1.8), height: 0.05, surface: 'concrete' },
+    { polygon: along(-streetEnd, streetEnd, setback + 1.8, setback + 9.3), height: 0.012, surface: 'asphalt' },
+    { polygon: along(-streetEnd, streetEnd, setback, setback + 1.5), height: 0.03, surface: 'concrete' },
+    { polygon: along(-streetEnd, streetEnd, setback + 1.5, setback + 1.8), height: 0.05, surface: 'concrete' },
   ]
   const walk: SitePatch[] = door ? [{ polygon: along(door.center - 0.6, door.center + 0.6, 1.6, setback), height: 0.025, surface: 'concrete' }] : []
   const driveway: SitePatch[] = garage

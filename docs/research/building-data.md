@@ -82,6 +82,20 @@ Evidence labels: **[page]** read on the source page, **[tested]** tested by requ
 - Second request for 4602 Hartwick Rd returned `osm_id 613050143`, category building, a 13-point polygon [tested].
 - Catch: only addressed buildings return a polygon. The polygon carries no height. For a hosted product, use your own instance or a paid geocoder.
 
+## Addresses the geocoders miss
+
+Checked on 5 Dec 2026 to see whether a free, keyless source covers new construction better than Census and Nominatim. When neither pins an address, Chalkline now shows the USGS photo around the street or town they did find and builds from the building the contractor clicks. So a new source only shortens that path.
+
+- Maryland multirole locator: `https://mdgeodata.md.gov/imap/rest/services/GeocodeServices/MD_MultiroleLocator/GeocodeServer/findAddressCandidates?SingleLine=7403+Dartmouth+Ave,+College+Park,+MD&outSR=4326&outFields=Addr_type,Score&f=json` returned, with no key, a `PointAddress` candidate at -76.930314, 38.979680 with score 100, within a few meters of the OSM building center, and a second `Parcel` candidate [tested]. The Census point for the same house is interpolated along the street.
+- Its address points come from the county 911 address layers in `https://mdgeodata.md.gov/appdata/rest/services/Addressing/MD_Addressing/MapServer`, one layer per county, keyless [tested]. Prince George's County has 421,048 points and Howard 117,575, both with a `ProcessDate` as late as 08/19/2026 [tested]. Counties assign an address when a lot is permitted, before the house is built, so this layer should know new streets sooner than Census or OSM. I did not find a new-construction address to prove that.
+- The older `geodata.md.gov/imap/.../MD_CompositeLocator` returned a maintenance page, and the same path on `mdgeodata.md.gov` returned 404 [tested].
+- Verdict: free, keyless and clearly better in Maryland, where it gives a rooftop point instead of a street interpolation. It covers Maryland only. Not added in this change, because the geocoder chain is being changed in parallel work. It is the next source to add, between Census and Nominatim, for a Maryland address.
+- National Address Database (USDOT): irregular releases, Release 18 with 84 million records, as bulk downloads and a feature service [search]. Coverage depends on which states contribute. The service path I tried returned "Invalid URL" [tested]. Not a live geocoder.
+- OpenAddresses: bulk county and state address files, no hosted geocoding API [search, from memory of the project, not re-read]. Useful only through a self-hosted index such as Pelias.
+- Photon (komoot): a geocoder over the same OSM data as Nominatim, so it misses the same new streets. Not tested.
+- ArcGIS World Geocoding: `findAddressCandidates` requires a token from an ArcGIS account, with 20,000 free non-stored geocodes a month [search]. Not keyless.
+- Picker photo: `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?bbox=...&bboxSR=4326&imageSR=4326&size=1024,1024&format=jpg&f=image` returned a JPEG in 1.3 s while the NAIP ImageServer timed out after 30 s for the same box [tested]. The cached basemap blurs below about 300 m across at 1024 pixels [tested by eye].
+
 ## OpenStreetMap Overpass and public mirrors
 
 - Instance list and limits: https://wiki.openstreetmap.org/wiki/Overpass_API [page]. The main server (overpass-api.de) is for community use, discouraged for apps that only consume OSM data, commercial use generally not allowed, response times can be very long. Mirrors listed with no key: private.coffee (no rate limit, notify for large use), dresel.systems (4 parallel queries per IP), maprva.org, osm.ch. Paid: Geofabrik, Tracestrack, Overspan, Overpass.ch (free tier 10,000 requests per month).

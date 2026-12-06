@@ -1,24 +1,42 @@
 import { roomOpenings, wallFrame, type RoomOpening, type WallFrame } from '../room.ts'
-import type { Room } from '../schemas.ts'
-import { clamp, length, spansOverlap, toRoomBox, toWallBox, type Box, type Span, type WallBox } from './parts.ts'
+import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
+import { clamp, length, spansOverlap, toRoomBox, toWallBox, type Box, type Fixture, type Span, type WallBox } from './parts.ts'
 
 export type Profile = { out: Span; up: Span }
 export type Slot = { wall: WallFrame; span: Span }
 export type SlotChoice = { wall: WallFrame; prefer: number; within?: Span }
 export type Width = { min: number; max: number }
+export type FixtureKind = {
+  label: string
+  widths: readonly number[]
+  profiles: (room: Room, span: Span) => Profile[]
+  build: (room: Room, slot: Slot, layout: readonly PlacedFixture[]) => Fixture[]
+}
 
 const DOOR_SIDE_CLEARANCE_M = 0.08
 const DOOR_SWING_MARGIN_M = 0.05
 const WINDOW_TRIM_M = 0.1
 const CLEAR_IN_FRONT_OF_WINDOW_M = 0.6
-const FITS_M = 1e-6
+export const FITS_M = 1e-6
 
 export function exactly(width: number): Width {
   return { min: width, max: width }
 }
 
+export function slotOf(room: Room, placed: PlacedFixture): Slot {
+  return { wall: wallFrame(room, placed.side), span: placed.span }
+}
+
+export function placedIn(name: FixtureName, { wall, span }: Slot): PlacedFixture {
+  return { name, side: wall.side, span: [span[0], span[1]] }
+}
+
 export function keepClear(room: Room): Box[] {
-  return roomOpenings(room).map((opening) => toRoomBox(wallFrame(room, opening.side), opening.kind === 'door' ? doorSwing(opening) : windowView(opening)))
+  return roomOpenings(room).map((opening) => toRoomBox(wallFrame(room, opening.side), clearance(opening)))
+}
+
+export function clearance(opening: RoomOpening): WallBox {
+  return opening.kind === 'door' ? doorSwing(opening) : windowView(opening)
 }
 
 function doorSwing(door: RoomOpening): WallBox {
