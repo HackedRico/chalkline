@@ -463,6 +463,20 @@
   margin: 0 auto;
 }
 
+@media (pointer: coarse) {
+  .start-top a,
+  .start-names summary {
+    position: relative;
+  }
+
+  .start-top a::after,
+  .start-names summary::after {
+    content: '';
+    position: absolute;
+    inset: -10px 0;
+  }
+}
+
 @media (min-width: 760px) {
   .start-walls {
     grid-template-columns: repeat(2, minmax(0, 1fr));

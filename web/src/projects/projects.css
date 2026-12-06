@@ -1234,6 +1234,26 @@ button.places-current:hover {
   }
 }
 
+@media (pointer: coarse) {
+  .link,
+  .sources-fold summary,
+  .jobcard .wordmark {
+    position: relative;
+  }
+
+  .link::after,
+  .sources-fold summary::after,
+  .jobcard .wordmark::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+
+  .jobcard .wordmark::after {
+    inset: -11px -17px;
+  }
+}
+
 @media print {
   body {
     background: #fff;
