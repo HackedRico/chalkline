@@ -1,4 +1,5 @@
 import type { Point2 } from './geometry.ts'
+import { alongOf, OUTWARD } from './room.ts'
 import { fromHouse, houseFrame, placeRoom, toHouse, type HouseFrame, type PlacedRoom, type RoomPlace } from './roomPlace.ts'
 import type { Building, RoomWallSide } from './schemas.ts'
 
@@ -15,7 +16,6 @@ const WINDOW_MARK_M = 0.9
 const TOUCHING_M = 0.01
 
 const ARROWS: Record<string, Point2> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
-const OUTWARD: Record<RoomWallSide, Point2> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
 
 export function planSheet(building: Building): PlanSheet {
   const frame = houseFrame(building)
@@ -34,10 +34,11 @@ export function roomOnPlan(building: Building, sheet: PlanSheet, room: PlacedRoo
 
 function windowMark(box: PlanBox, side: RoomWallSide): PlanLine {
   const [outX, outY] = OUTWARD[side]
+  const [alongX, alongY] = alongOf(side)
   const middle: Point2 = [box.x + (box.width * (1 + outX)) / 2, box.y + (box.height * (1 + outY)) / 2]
   const wallLength = outX === 0 ? box.width : box.height
   const half = Math.min(WINDOW_MARK_M, wallLength * 0.6) / 2
-  return { from: [middle[0] + outY * half, middle[1] - outX * half], to: [middle[0] - outY * half, middle[1] + outX * half] }
+  return { from: [middle[0] - alongX * half, middle[1] - alongY * half], to: [middle[0] + alongX * half, middle[1] + alongY * half] }
 }
 
 export function spotOnSheet(sheet: PlanSheet, shareAcross: number, shareDown: number): Point2 {

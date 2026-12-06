@@ -3,7 +3,7 @@ import type { Point2 } from './geometry.ts'
 import { added, alongWall, fixtureDepth, moved, nearestWall, removed, type Addition, type Piece } from './fixtures/arrange.ts'
 import { FIXTURES, roomLayout, typicalLayout } from './fixtures/furnish.ts'
 import { toRoomBox, type Box } from './fixtures/parts.ts'
-import { wallFrame, type RoomWallSide } from './room.ts'
+import { ROOM_WALL_M, WALL_WORDS, wallFrame, type RoomWallSide } from './room.ts'
 import { fixtureNameSchema, type FixtureName, type Room, type RoomLayout } from './schemas.ts'
 import './RoomPlanEditor.css'
 
@@ -20,7 +20,6 @@ type Look = 'counter' | 'overhead' | 'item' | 'door' | 'window'
 type Drawn = { piece: Piece; label: string; side: RoomWallSide; center: number; box: Box; look: Look }
 
 const MARGIN_M = 0.45
-const WALL_M = 0.14
 const OPENING_REACH_M = 0.2
 const STEP_M = 0.1
 const BIG_STEP_M = 0.5
@@ -28,7 +27,6 @@ const DRAG_START_M = 0.05
 const TALLEST_PLAN_PX = 320
 const DRAWING_ORDER: readonly Look[] = ['counter', 'overhead', 'item', 'door', 'window']
 const LOOKS: Partial<Record<FixtureName, Look>> = { counter: 'counter', upper_cabinets: 'overhead' }
-const WALL_WORDS: Record<RoomWallSide, string> = { north: 'back', east: 'right', south: 'front', west: 'left' }
 const ARROWS: Record<string, Point2> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
 type Choice = { value: string; label: string; addition: Addition }
 
@@ -178,7 +176,7 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
       >
         <svg viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`} preserveAspectRatio="none" role="group" aria-label={`Plan of ${room.name} from above`}>
           <rect className="room-plan-floor" x={-room.width_m / 2} y={-room.depth_m / 2} width={room.width_m} height={room.depth_m} />
-          <rect className="room-plan-walls" x={-room.width_m / 2 - WALL_M / 2} y={-room.depth_m / 2 - WALL_M / 2} width={room.width_m + WALL_M} height={room.depth_m + WALL_M} />
+          <rect className="room-plan-walls" x={-room.width_m / 2 - ROOM_WALL_M / 2} y={-room.depth_m / 2 - ROOM_WALL_M / 2} width={room.width_m + ROOM_WALL_M} height={room.depth_m + ROOM_WALL_M} />
           {drawn.map((piece) => (
             <rect
               key={`${piece.piece.kind}-${piece.piece.index}`}
@@ -256,7 +254,7 @@ function piecesOnPlan(room: Room, layout: RoomLayout): Drawn[] {
   const openings = layout.openings.map((opening, index): Drawn => {
     const box = toRoomBox(wallFrame(room, opening.side), {
       along: [opening.center - opening.width / 2, opening.center + opening.width / 2],
-      out: [-WALL_M, OPENING_REACH_M],
+      out: [-ROOM_WALL_M, OPENING_REACH_M],
       up: [0, 0],
     })
     return { piece: { kind: 'opening', index }, label: opening.kind === 'door' ? 'Door' : 'Window', side: opening.side, center: opening.center, box, look: opening.kind }

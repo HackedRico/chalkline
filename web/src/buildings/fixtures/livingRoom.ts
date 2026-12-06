@@ -1,5 +1,5 @@
 import type { Span } from '../geometry.ts'
-import { roomOpenings, wallFrame, type RoomWallSide, type WallFrame } from '../room.ts'
+import { OPPOSITE, roomOpenings, wallFrame, type WallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import { cabinet } from './cabinets.ts'
 import { around, inset, length, middle, part, type Box, type Fixture, type FixturePart } from './parts.ts'
@@ -20,8 +20,6 @@ const WALKWAY_M = 0.75
 const TABLE_DEPTH_M = 0.56
 const TABLE_FROM_SOFA_M = 0.38
 const TABLE_TOP_M = 0.4
-
-const OPPOSITE: Record<RoomWallSide, RoomWallSide> = { north: 'south', south: 'north', east: 'west', west: 'east' }
 
 export function planLivingRoom(room: Room): PlacedFixture[] {
   const taken = keepClear(room)

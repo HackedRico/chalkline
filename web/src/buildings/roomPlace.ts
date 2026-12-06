@@ -2,6 +2,7 @@ import { distanceToSegment, isInsideRing, normalizedRing, ringCentroid, wallSegm
 import { cross, distance, dot, subtract, type Point2 } from './geometry.ts'
 import { SOUTH } from './house.ts'
 import { frontWallIndex } from './openings.ts'
+import { alongOf, OUTWARD, WALL_SIDES } from './room.ts'
 import type { Building, Room, RoomWallSide } from './schemas.ts'
 
 export const BASEMENT_LEVEL = -1
@@ -43,7 +44,6 @@ const SHARE_ON_THE_OUTLINE = 0.5
 const PARALLEL = 1e-9
 const TIE = 1e-6
 
-const OUTWARD: Record<RoomWallSide, Point2> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
 const DOOR_WALLS_IN_ORDER: readonly RoomWallSide[] = ['north', 'west', 'east', 'south']
 const DOOR_WALL_OF_A_WHOLE_FLOOR: RoomWallSide = 'south'
 const SNAP_DIRECTIONS: readonly Point2[] = [OUTWARD.west, OUTWARD.east, OUTWARD.north, OUTWARD.south]
@@ -248,10 +248,9 @@ function snappedToWalls(frame: HouseFrame, center: Point2, half: Point2): Point2
 }
 
 function wallsOnTheOutline(frame: HouseFrame, center: Point2, half: Point2): RoomWallSide[] {
-  const sides: RoomWallSide[] = ['north', 'east', 'south', 'west']
-  return sides.filter((side) => {
+  return WALL_SIDES.filter((side) => {
     const outward = OUTWARD[side]
-    const along: Point2 = [-outward[1], outward[0]]
+    const along = alongOf(side)
     const reach = Math.abs(outward[0]) * half[0] + Math.abs(outward[1]) * half[1]
     const halfLength = Math.abs(along[0]) * half[0] + Math.abs(along[1]) * half[1]
     const onTheOutline = Array.from({ length: SAMPLES_ALONG_A_WALL + 1 }, (_, index) => {

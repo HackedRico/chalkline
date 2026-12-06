@@ -1,5 +1,5 @@
 import { clamp, dot, subtract, type Point2 } from '../geometry.ts'
-import { newOpening, wallFrame, type RoomWallSide } from '../room.ts'
+import { newOpening, WALL_SIDES, wallFrame, type RoomWallSide } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room, RoomLayout, RoomOpening } from '../schemas.ts'
 import { FIXTURES } from './furnish.ts'
 import { length, middle, type Box } from './parts.ts'
@@ -9,7 +9,6 @@ export type Piece = { kind: 'fixture'; index: number } | { kind: 'opening'; inde
 export type WallSpot = { side: RoomWallSide; along: number }
 export type Addition = { kind: 'fixture'; name: FixtureName } | { kind: 'opening'; opening: RoomOpening['kind'] }
 
-const SIDES: readonly RoomWallSide[] = ['north', 'east', 'south', 'west']
 const SITS_IN_A_COUNTER: ReadonlySet<FixtureName> = new Set(['sink', 'range', 'dishwasher'])
 
 export function nearestWall(room: Room, [x, z]: Point2): WallSpot {
@@ -19,7 +18,7 @@ export function nearestWall(room: Room, [x, z]: Point2): WallSpot {
     west: Math.abs(x + room.width_m / 2),
     east: Math.abs(x - room.width_m / 2),
   }
-  const side = SIDES.reduce((nearest, next) => (distance[next] < distance[nearest] ? next : nearest))
+  const side = WALL_SIDES.reduce((nearest, next) => (distance[next] < distance[nearest] ? next : nearest))
   return { side, along: alongWall(room, side, [x, z]) }
 }
 
@@ -46,7 +45,7 @@ export function added(room: Room, layout: RoomLayout, addition: Addition): RoomL
   const middleOf = (side: RoomWallSide): WallSpot => ({ side, along: wallFrame(room, side).length / 2 })
   if (addition.kind === 'fixture') {
     for (const width of FIXTURES[addition.name].widths) {
-      for (const spot of SIDES.map(middleOf)) {
+      for (const spot of WALL_SIDES.map(middleOf)) {
         const span = fixtureSpanNear(arranged, addition.name, width, spot)
         if (span !== null) {
           return { ...layout, fixtures: [...layout.fixtures, { name: addition.name, side: spot.side, span }] }
@@ -55,7 +54,7 @@ export function added(room: Room, layout: RoomLayout, addition: Addition): RoomL
     }
     return null
   }
-  for (const spot of SIDES.map(middleOf)) {
+  for (const spot of WALL_SIDES.map(middleOf)) {
     const opening = newOpening(room, addition.opening, spot.side)
     const center = opening === null ? null : openingCenterNear(arranged, opening, spot)
     if (opening !== null && center !== null) {
