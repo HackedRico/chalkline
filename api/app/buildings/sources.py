@@ -63,6 +63,8 @@ HALL_OCCUPANCIES = frozenset({"Wholesale Trade"})
 
 NSI_URL = "https://nsi.sec.usace.army.mil/nsiapi/structures"
 NSI_TIMEOUT_S = 10.0
+NSI_FROM_PARCEL = "P"
+NSI_HOUSE_OCCUPANCIES = ("RES1", "RES2")
 
 CENSUS_ROADS_URL = (
     "https://tigerweb.geo.census.gov/arcgis/rest/services"
@@ -303,6 +305,8 @@ class _Point(BaseModel):
 
 class _InventoryProperties(BaseModel):
     num_story: int | None = None
+    source: str | None = None
+    occtype: str = ""
 
 
 class _InventoryFeature(BaseModel):
@@ -513,7 +517,10 @@ def nsi_structures(
     return [
         InventoryPoint(location=feature.geometry.coordinates, stories=stories)
         for feature in response.features
-        if (stories := feature.properties.num_story) is not None and stories > 0
+        if (stories := feature.properties.num_story) is not None
+        and stories > 0
+        and feature.properties.source == NSI_FROM_PARCEL
+        and feature.properties.occtype.startswith(NSI_HOUSE_OCCUPANCIES)
     ]
 
 

@@ -267,15 +267,26 @@ def test_usa_structures_is_not_asked_about_an_unusual_house_number(
     assert network.requests == []
 
 
-def inventory_point(lon: float, lat: float, stories: int | None) -> dict:
+def inventory_point(
+    lon: float,
+    lat: float,
+    stories: int | None,
+    source: str = "P",
+    occupancy: str = "RES1-2SNB",
+) -> dict:
     return {
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": [lon, lat]},
-        "properties": {"num_story": stories, "med_yr_blt": 2002},
+        "properties": {
+            "num_story": stories,
+            "source": source,
+            "occtype": occupancy,
+            "med_yr_blt": 2002,
+        },
     }
 
 
-def test_nsi_asks_for_the_box_around_the_footprint_and_keeps_story_counts(
+def test_nsi_keeps_parcel_story_counts_of_houses_in_the_box_around_the_footprint(
     network: FakeNetwork,
 ) -> None:
     reply = {
@@ -284,6 +295,9 @@ def test_nsi_asks_for_the_box_around_the_footprint_and_keeps_story_counts(
             inventory_point(-76.9303, 38.9797, 2),
             inventory_point(-76.9302, 38.9796, None),
             inventory_point(-76.9301, 38.9795, 0),
+            inventory_point(-76.9300, 38.9797, 6, source="H"),
+            inventory_point(-76.9300, 38.9796, 5, occupancy="RES3A"),
+            inventory_point(-76.9301, 38.9796, 1, occupancy="RES2"),
         ],
     }
     network.override(
@@ -294,7 +308,10 @@ def test_nsi_asks_for_the_box_around_the_footprint_and_keeps_story_counts(
     with sources.open_client() as client:
         points = sources.nsi_structures(client, ring)
 
-    assert points == [sources.InventoryPoint((-76.9303, 38.9797), stories=2)]
+    assert points == [
+        sources.InventoryPoint((-76.9303, 38.9797), stories=2),
+        sources.InventoryPoint((-76.9301, 38.9796), stories=1),
+    ]
     assert network.requests[-1].url.params["bbox"] == (
         "-76.9304000,38.9796000,-76.9300000,38.9796000,-76.9300000,38.9798000,"
         "-76.9304000,38.9798000,-76.9304000,38.9796000"
