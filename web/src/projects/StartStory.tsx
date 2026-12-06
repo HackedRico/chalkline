@@ -27,7 +27,7 @@ const STATUS_EXAMPLES: Record<LineStatus, SampleLine> = {
 const STEPS = [
   {
     title: 'Type the address',
-    body: 'Dry Fit finds the building in public records and draws it in 3D. This can take up to a minute.',
+    body: 'Chalkline finds the building in public records and draws it in 3D. This can take up to a minute.',
   },
   {
     title: 'Pin each line of work',
@@ -46,7 +46,7 @@ const RULES = [
   },
   {
     title: 'A change after they agree asks them again',
-    body: 'Change any line once the customer has agreed and Dry Fit clears the agreement. They read the new scope and agree to it or not.',
+    body: 'Change any line once the customer has agreed and Chalkline clears the agreement. They read the new scope and agree to it or not.',
   },
   {
     title: 'The customer needs the link and nothing else',
@@ -54,7 +54,7 @@ const RULES = [
   },
   {
     title: 'The building comes from public records',
-    body: 'The US Census matches the address, OpenStreetMap gives the outline, and the Maryland property record gives the floors and the year built. When a record is missing, Dry Fit estimates the value and says so. The model shows where each line is. It is not a survey.',
+    body: 'The US Census matches the address, OpenStreetMap gives the outline, and the Maryland property record gives the floors and the year built. When a record is missing, Chalkline estimates the value and says so. The model shows where each line is. It is not a survey.',
   },
 ]
 
@@ -96,7 +96,7 @@ function Readings() {
           <figure className="start-wall start-wall-pinned">
             <SideWall reading="pinned" />
             <figcaption>
-              <h3>Dry Fit pins each line to its spot</h3>
+              <h3>Chalkline pins each line to its spot</h3>
               <ul>
                 {PINNED_LINES.map((line) => (
                   <SampleLineRow key={line.number} line={line} />

@@ -112,7 +112,7 @@ def test_overpass_runtime_remark_counts_as_a_failure(network: FakeNetwork) -> No
     assert network.hosts() == ["overpass-api.de", "overpass.kumi.systems"]
 
 
-def test_requests_identify_dry_fit(network: FakeNetwork) -> None:
+def test_requests_identify_chalkline(network: FakeNetwork) -> None:
     maryland_answers(network, [])
 
     with sources.open_client() as client:

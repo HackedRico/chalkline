@@ -114,7 +114,7 @@ USA_STRUCTURES = Source(
     "https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24",
     "CC BY 4.0",
 )
-ESTIMATE = Source("Dry Fit estimate", None, None)
+ESTIMATE = Source("Chalkline estimate", None, None)
 OSM_ROADS = Source("OpenStreetMap roads", None, OSM_LICENSE)
 CENSUS_ROADS = Source("US Census TIGERweb roads", None, "Public domain")
 

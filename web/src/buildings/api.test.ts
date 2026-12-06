@@ -17,7 +17,7 @@ const building = {
   roof_shape: 'gable',
   year_built: null,
   living_area_sqft: null,
-  sources: [{ name: 'Dry Fit estimate', url: null, license: null, used_for: 'height from levels at 3.2 m per level' }],
+  sources: [{ name: 'Chalkline estimate', url: null, license: null, used_for: 'height from levels at 3.2 m per level' }],
 }
 
 afterEach(() => {

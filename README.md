@@ -1,6 +1,6 @@
-# Dry Fit
+# Chalkline
 
-Dry Fit puts a contractor's scope of work on a 3D model of the customer's building, so both sides agree on what the price covers before work starts.
+Chalkline puts a contractor's scope of work on a 3D model of the customer's building, so both sides agree on what the price covers before work starts.
 
 ![The customer's view of a job: the house in 3D with numbered pins, and the scope list with the price beside it](web/public/sample-job.jpg)
 
@@ -10,11 +10,11 @@ A quote for a remodel or a repair is a page of text, and the contractor and the 
 
 California's contractor board opened 20,092 complaints in 2025 and says most of them allege incomplete or defective work. No regulator counts how many of those are fights over scope. What the board and the FTC do tell homeowners is to put the scope and every change in writing, and Maryland law requires a signed written description of the work. [docs/research/scope-and-trust.md](docs/research/scope-and-trust.md) has the sources and says which figures were read on the source page.
 
-Dry Fit makes the written scope something both people can point at. Every line of the quote sits on a spot on the building, and every line says whether the price covers it.
+Chalkline makes the written scope something both people can point at. Every line of the quote sits on a spot on the building, and every line says whether the price covers it.
 
 ## How it works
 
-The contractor types the address of the job. Dry Fit looks the building up in public records and draws it in 3D. The contractor adds one line for each piece of work and marks it one of three ways:
+The contractor types the address of the job. Chalkline looks the building up in public records and draws it in 3D. The contractor adds one line for each piece of work and marks it one of three ways:
 
 - In the price. The line has a price, and the total is the sum of these lines.
 - Not in the price. The line is on the page so the customer can see it was left out on purpose.
@@ -54,17 +54,17 @@ Codex reads the description, splits it into lines, gives each line its status, i
 | Aerial photo of the lot, shown from above | USGS and USDA NAIP orthoimagery | Public domain |
 | Floors, year built and living area | Maryland Real Property Assessments | Public domain |
 
-When no source gives a value, Dry Fit estimates it and says so. A missing height becomes 3.2 m per floor, a missing floor count comes from the measured height when there is one, and a missing outline becomes a plain rectangle. "About this model" on every project page lists each source, its license and what it was used for, with every estimate named.
+When no source gives a value, Chalkline estimates it and says so. A missing height becomes 3.2 m per floor, a missing floor count comes from the measured height when there is one, and a missing outline becomes a plain rectangle. "About this model" on every project page lists each source, its license and what it was used for, with every estimate named.
 
 The model shows where each line is. It is not a survey, and the printed copy says so.
 
-Dry Fit does not take data from Zillow, Redfin or Realtor.com, because their terms forbid reuse. The viewer has a path for Google's photorealistic 3D tiles behind a Maps key. It is off by default and has not been tested, and Google's terms do not allow caching the tiles.
+Chalkline does not take data from Zillow, Redfin or Realtor.com, because their terms forbid reuse. The viewer has a path for Google's photorealistic 3D tiles behind a Maps key. It is off by default and has not been tested, and Google's terms do not allow caching the tiles.
 
 ## What keeps it honest
 
 - The contractor's link holds a secret edit key. The customer's link has no key, so it can view, ask and agree, and it cannot change the scope. The API refuses a change without the key and stores only a hash of it.
 - Whether a question came from the contractor or the customer is decided by the key, so neither can post as the other.
-- The browser scales a photo down and saves it again as a JPEG before it is sent, which drops the location and the device details a phone writes into a photo, so they never reach Dry Fit.
+- The browser scales a photo down and saves it again as a JPEG before it is sent, which drops the location and the device details a phone writes into a photo, so they never reach Chalkline.
 - Adding or removing a photo is a change to the scope. It clears the agreement, the same as changing a line.
 - The agree dialog repeats every line under its status before the customer confirms, warns about a question that has no answer yet, and says that agreeing is not a payment.
 - An agreement names the version of the scope the customer was reading. The API refuses it if the scope has changed since, so nobody agrees to a line they did not see.
@@ -108,7 +108,7 @@ scripts/e2e
 
 - The lookup is built for US addresses. Outside Maryland the floor count is an estimate and the year built is unknown. The estimate uses the building's measured height where USA Structures has one.
 - An address needs a street number that the Census geocoder or OpenStreetMap knows. A street too new for both is turned away, and so is an address with no street number, with a message that says what to add or check.
-- A public data service that is down does not fail the lookup. Dry Fit builds the model from the services that answered and asks the others again the next time the same address is looked up. The model can change then, and a pin placed on the earlier model stays where it was put.
+- A public data service that is down does not fail the lookup. Chalkline builds the model from the services that answered and asks the others again the next time the same address is looked up. The model can change then, and a pin placed on the earlier model stays where it was put.
 - A link is the only credential. Anyone who has the contractor's link can change the scope, and anyone who has the customer's link can see the photos and agree.
 - A room is a sketch from its size and kind. No public source has a floor plan, so the fixtures are typical ones in typical places, not the real ones.
 - The front faces south when no road service answered or no road lies within 120 m of the building, and the top view has no photo while the USGS server does not answer. The photo is asked for again each time the model is opened.

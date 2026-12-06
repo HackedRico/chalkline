@@ -11,7 +11,7 @@ const sharedFields = {
   lon: -76.938,
   year_built: 1962,
   living_area_sqft: 1840,
-  sources: [{ name: 'Dry Fit fixture', url: null, license: null, used_for: 'viewer check page' }],
+  sources: [{ name: 'Chalkline fixture', url: null, license: null, used_for: 'viewer check page' }],
 }
 
 export const SAMPLE_BUILDINGS: { label: string; building: Building; pins: Pin[] }[] = [

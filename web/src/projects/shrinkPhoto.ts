@@ -3,7 +3,7 @@ export const LONG_SIDE_PX = 1600
 const JPEG = 'image/jpeg'
 const JPEG_QUALITY = 0.82
 const BEHIND_CLEAR_PIXELS = '#ffffff'
-const NOT_A_PHOTO = 'Dry Fit could not read that file as a photo. Choose a JPEG or PNG photo.'
+const NOT_A_PHOTO = 'Chalkline could not read that file as a photo. Choose a JPEG or PNG photo.'
 const NOT_SHRUNK =
   'This browser could not make the photo smaller. Try another photo, or another browser.'
 

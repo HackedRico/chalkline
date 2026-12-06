@@ -191,7 +191,7 @@ wheels = [
 ]
 
 [[package]]
-name = "dry-fit-mcp"
+name = "chalkline-mcp"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

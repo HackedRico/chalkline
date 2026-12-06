@@ -49,7 +49,7 @@ function LoadedProject({ projectId, editKey }: ProjectAccess) {
       <NoticeBanner notice={view.notice} onDismiss={dismissNotice} />
       {quiet && view.offline && (
         <p className="failure" role="status">
-          No connection to Dry Fit right now. What you see may be out of date.
+          No connection to Chalkline right now. What you see may be out of date.
         </p>
       )}
       {quiet && !view.offline && editKey !== null && !canEdit && (

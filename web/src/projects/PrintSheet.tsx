@@ -66,7 +66,7 @@ export function PrintSheet({ project, numbers, spaceNameOf }: Props) {
           ),
       )}
       <p className="sheet-foot">
-        Made with Dry Fit. The 3D model shows where each line is. It is not a survey.
+        Made with Chalkline. The 3D model shows where each line is. It is not a survey.
       </p>
     </section>
   )

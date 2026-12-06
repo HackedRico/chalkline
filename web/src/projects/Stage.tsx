@@ -28,7 +28,7 @@ function Wordmark({ role }: { role: Role }) {
   const mark = (
     <>
       <span className="wordmark-tape" aria-hidden="true" />
-      Dry Fit
+      Chalkline
     </>
   )
   return role === 'contractor' ? (

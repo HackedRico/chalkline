@@ -1,10 +1,10 @@
-# Dry Fit contract
+# Chalkline contract
 
 The API, the web app and the Codex plugin are built separately against this file. Follow the names and shapes here exactly. If a shape here cannot work, stop and report it. Do not change it on your own.
 
 ## Product in one paragraph
 
-A contractor types an address. Dry Fit finds the building in public data and shows it as a 3D model. The contractor adds scope lines, such as "replace the corner trim", marks each one as in the price, not in the price or already done, and pins each one to a spot on the model, by clicking the spot or by naming a place such as the front left corner. The customer opens the same project, sees every line on the model with its reason and price, asks questions on a line, and agrees to the scope. Changing the scope after an agreement clears the agreement. Rooms inside the building are drawn from their real dimensions and their kind, so a kitchen shows cabinets, a counter, a sink, a range and a fridge. Lines pin to a room and its fixtures the same way. The contractor adds photos from the walk through to a line, and the customer sees them on that line.
+A contractor types an address. Chalkline finds the building in public data and shows it as a 3D model. The contractor adds scope lines, such as "replace the corner trim", marks each one as in the price, not in the price or already done, and pins each one to a spot on the model, by clicking the spot or by naming a place such as the front left corner. The customer opens the same project, sees every line on the model with its reason and price, asks questions on a line, and agrees to the scope. Changing the scope after an agreement clears the agreement. Rooms inside the building are drawn from their real dimensions and their kind, so a kitchen shows cabinets, a counter, a sink, a range and a fridge. Lines pin to a room and its fixtures the same way. The contractor adds photos from the walk through to a line, and the customer sees them on that line.
 
 ## Features and folders
 
@@ -49,12 +49,12 @@ JSON in and out. Field names are snake_case. Ids are strings. Money is integer c
 
 - `footprint` is one closed ring without the repeated last point, counterclockwise seen from above, as `[x, z]` pairs in the building's coordinates.
 - `roof_shape` is `gable`, `hip` or `flat`.
-- `footprint` comes from OpenStreetMap. When OpenStreetMap has no building at the address, it comes from USA Structures: the structure whose own address matches, and otherwise the nearest structure within 60 m that carries no other street number. With neither it is a 12 m by 9 m rectangle at the matched point. When no source names the address on the building, so that it was picked only because it is the nearest one to the matched point, `sources` says so in a `Dry Fit estimate` entry.
+- `footprint` comes from OpenStreetMap. When OpenStreetMap has no building at the address, it comes from USA Structures: the structure whose own address matches, and otherwise the nearest structure within 60 m that carries no other street number. With neither it is a 12 m by 9 m rectangle at the matched point. When no source names the address on the building, so that it was picked only because it is the nearest one to the matched point, `sources` says so in a `Chalkline estimate` entry.
 - `levels` comes from OpenStreetMap or Maryland. Otherwise it is an estimate, and the estimate uses the height USA Structures measured when there is one.
 - `year_built` and `living_area_sqft` are null when no source gives them.
 - `street_direction` is a unit vector `[x, z]` in the building's coordinates. It points from the origin toward the nearest point of the building's street in OpenStreetMap. The street is the one the Census address names when OpenStreetMap has it near the building, and the nearest street otherwise. A footpath or a driveway counts only when no street is within 120 m. When OpenStreetMap does not answer or has no road within 120 m, or the building stands more than 130 m from the matched point, the same rule picks the street from the Census Bureau's TIGERweb roads. It is null when neither has a road there.
 - `aerial_url` is the path of the building's aerial photo. The photo is a USGS NAIP image of the 200 m square centered on `lat` and `lon`, north up, 1536 pixels on a side. On the ground plane it covers X from -100 to 100 and Z from -100 to 100, with its top edge at Z = -100.
-- `sources` lists every source that contributed a field. A guessed field names its rule, for example `{"name": "Dry Fit estimate", "used_for": "height from levels at 3.2 m per level"}` with null `url` and `license`. The street side and the aerial photo each add an entry when they are known.
+- `sources` lists every source that contributed a field. A guessed field names its rule, for example `{"name": "Chalkline estimate", "used_for": "height from levels at 3.2 m per level"}` with null `url` and `license`. The street side and the aerial photo each add an entry when they are known.
 
 A source that does not answer does not fail the lookup. The API builds the Building from the sources that did answer, estimates the rest and remembers which sources it is still waiting for. The next lookup of the same address asks again, and replaces the stored Building, under the same `id`, when fewer sources failed than last time. A source that answers and has nothing, such as no building near the point, is final and is not asked again.
 

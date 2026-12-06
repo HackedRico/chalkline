@@ -824,7 +824,7 @@ test('a photo the API refuses says why beside the line, and only there', async (
 test('a file that is not a photo is never sent', async () => {
   const fetchMock = apiResponds(sampleProject())
   vi.mocked(shrinkToJpeg).mockRejectedValue(
-    new UnreadablePhoto('Dry Fit could not read that file as a photo. Choose a JPEG or PNG photo.'),
+    new UnreadablePhoto('Chalkline could not read that file as a photo. Choose a JPEG or PNG photo.'),
   )
   openProject('/p/p_1?key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
@@ -832,7 +832,7 @@ test('a file that is not a photo is never sent', async () => {
   await userEvent.upload(screen.getByLabelText('Photo for line 1'), PHONE_PHOTO)
 
   expect((await screen.findByRole('alert')).textContent).toContain(
-    'That photo was not added. Dry Fit could not read that file as a photo.',
+    'That photo was not added. Chalkline could not read that file as a photo.',
   )
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })

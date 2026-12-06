@@ -5,9 +5,9 @@ from urllib.parse import quote
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
-from dry_fit_mcp.api import (
+from chalkline_mcp.api import (
     EDIT_KEY_ADVICE,
-    DryFitApi,
+    ChalklineApi,
     EditKeyRejected,
     Line,
     Place,
@@ -99,8 +99,8 @@ def lines_with_status(project: Project, status: Status) -> list[ScopeLine]:
     return [scope_line(line) for line in project.lines if line.status == status]
 
 
-class DryFitTools:
-    def __init__(self, api: DryFitApi, web_url: str) -> None:
+class ChalklineTools:
+    def __init__(self, api: ChalklineApi, web_url: str) -> None:
         self._api = api
         self._web_url = web_url.rstrip("/")
 
@@ -177,7 +177,7 @@ class DryFitTools:
             Place | None,
             Field(
                 description="The part of the outside of the building the work is on, "
-                "only when the contractor said where. Dry Fit pins the line there on the 3D model. "
+                "only when the contractor said where. Chalkline pins the line there on the 3D model. "
                 "Front is the side with the front door. Left and right are as seen from the street, facing the front. "
                 "Leave it out when the contractor did not say where, or named a spot that is not on this list."
             ),

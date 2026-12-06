@@ -2,7 +2,7 @@ import anyio
 import httpx
 import pytest
 
-from dry_fit_mcp.api import (
+from chalkline_mcp.api import (
     ApiTimedOut,
     ApiUnreachable,
     EditKeyRejected,
@@ -10,23 +10,28 @@ from dry_fit_mcp.api import (
     RequestRejected,
     UnexpectedResponse,
 )
-from dry_fit_mcp.fake_api import API_URL, UNMATCHED_ADDRESS, FakeDryFitApi, tools_over
-from dry_fit_mcp.server import API_TIMEOUT_SECONDS, build_server
-from dry_fit_mcp.tools import DryFitTools, InvalidPrice, StartedProject
+from chalkline_mcp.fake_api import (
+    API_URL,
+    UNMATCHED_ADDRESS,
+    FakeChalklineApi,
+    tools_over,
+)
+from chalkline_mcp.server import API_TIMEOUT_SECONDS, build_server
+from chalkline_mcp.tools import ChalklineTools, InvalidPrice, StartedProject
 
 
 @pytest.fixture
-def fake_api() -> FakeDryFitApi:
-    return FakeDryFitApi()
+def fake_api() -> FakeChalklineApi:
+    return FakeChalklineApi()
 
 
 @pytest.fixture
-def tools(fake_api: FakeDryFitApi) -> DryFitTools:
+def tools(fake_api: FakeChalklineApi) -> ChalklineTools:
     return tools_over(fake_api.handle)
 
 
 @pytest.fixture
-def started(tools: DryFitTools) -> StartedProject:
+def started(tools: ChalklineTools) -> StartedProject:
     return tools.start_project("7400 Baltimore Ave, College Park", "Trim repair")
 
 
@@ -41,7 +46,7 @@ def edit_key(started: StartedProject) -> str:
 
 
 def test_start_project_returns_matched_address_and_both_links(
-    tools: DryFitTools,
+    tools: ChalklineTools,
 ) -> None:
     started = tools.start_project(
         "7400 Baltimore Ave, College Park", "Trim repair", "Harlan & Sons", "Sam Rivera"
@@ -54,14 +59,14 @@ def test_start_project_returns_matched_address_and_both_links(
 
 
 def test_start_project_passes_on_the_api_advice_for_an_unmatched_address(
-    tools: DryFitTools,
+    tools: ChalklineTools,
 ) -> None:
     with pytest.raises(RequestRejected, match="Check the street number and city"):
         tools.start_project(UNMATCHED_ADDRESS, "Trim repair")
 
 
 def test_add_scope_line_sends_cents_and_reports_the_new_total(
-    tools: DryFitTools, fake_api: FakeDryFitApi, project_id: str, edit_key: str
+    tools: ChalklineTools, fake_api: FakeChalklineApi, project_id: str, edit_key: str
 ) -> None:
     tools.add_scope_line(
         project_id,
@@ -85,7 +90,7 @@ def test_add_scope_line_sends_cents_and_reports_the_new_total(
 
 
 def test_add_scope_line_keeps_excluded_and_done_lines_out_of_the_total(
-    tools: DryFitTools, project_id: str, edit_key: str
+    tools: ChalklineTools, project_id: str, edit_key: str
 ) -> None:
     tools.add_scope_line(
         project_id, edit_key, "Replace two corner boards", "included", 900
@@ -105,7 +110,7 @@ def test_add_scope_line_keeps_excluded_and_done_lines_out_of_the_total(
 
 
 def test_add_scope_line_pins_the_line_to_the_place_the_contractor_named(
-    tools: DryFitTools, fake_api: FakeDryFitApi, project_id: str, edit_key: str
+    tools: ChalklineTools, fake_api: FakeChalklineApi, project_id: str, edit_key: str
 ) -> None:
     added = tools.add_scope_line(
         project_id,
@@ -126,7 +131,7 @@ def test_add_scope_line_pins_the_line_to_the_place_the_contractor_named(
 
 
 def test_a_line_with_no_named_place_is_left_for_the_contractor_to_pin(
-    tools: DryFitTools, fake_api: FakeDryFitApi, project_id: str, edit_key: str
+    tools: ChalklineTools, fake_api: FakeChalklineApi, project_id: str, edit_key: str
 ) -> None:
     tools.add_scope_line(
         project_id, edit_key, "Flash the chimney", "included", 600, place="roof"
@@ -140,8 +145,8 @@ def test_a_line_with_no_named_place_is_left_for_the_contractor_to_pin(
 
 @pytest.mark.parametrize("status", ["excluded", "done"])
 def test_add_scope_line_refuses_a_price_on_a_line_outside_the_price(
-    tools: DryFitTools,
-    fake_api: FakeDryFitApi,
+    tools: ChalklineTools,
+    fake_api: FakeChalklineApi,
     project_id: str,
     edit_key: str,
     status: str,
@@ -153,14 +158,14 @@ def test_add_scope_line_refuses_a_price_on_a_line_outside_the_price(
 
 
 def test_add_scope_line_refuses_a_negative_price(
-    tools: DryFitTools, project_id: str, edit_key: str
+    tools: ChalklineTools, project_id: str, edit_key: str
 ) -> None:
     with pytest.raises(InvalidPrice, match="zero or more"):
         tools.add_scope_line(project_id, edit_key, "Credit", "included", -50)
 
 
 def test_list_scope_groups_lines_by_status_with_total_and_agreement(
-    tools: DryFitTools, fake_api: FakeDryFitApi, project_id: str, edit_key: str
+    tools: ChalklineTools, fake_api: FakeChalklineApi, project_id: str, edit_key: str
 ) -> None:
     tools.add_scope_line(
         project_id, edit_key, "Replace two corner boards", "included", 900
@@ -182,7 +187,7 @@ def test_list_scope_groups_lines_by_status_with_total_and_agreement(
 
 
 def test_get_links_returns_contractor_and_customer_links(
-    tools: DryFitTools, project_id: str, edit_key: str
+    tools: ChalklineTools, project_id: str, edit_key: str
 ) -> None:
     links = tools.get_links(project_id, edit_key)
 
@@ -192,7 +197,7 @@ def test_get_links_returns_contractor_and_customer_links(
 
 @pytest.mark.parametrize("call", ["get_links", "add_scope_line"])
 def test_a_wrong_edit_key_points_at_the_key_from_start_project(
-    tools: DryFitTools, fake_api: FakeDryFitApi, project_id: str, call: str
+    tools: ChalklineTools, fake_api: FakeChalklineApi, project_id: str, call: str
 ) -> None:
     arguments = {"get_links": [], "add_scope_line": ["Paint", "included"]}[call]
 
@@ -202,7 +207,7 @@ def test_a_wrong_edit_key_points_at_the_key_from_start_project(
     assert fake_api.projects[project_id]["lines"] == []
 
 
-def test_an_unknown_project_points_at_start_project(tools: DryFitTools) -> None:
+def test_an_unknown_project_points_at_start_project(tools: ChalklineTools) -> None:
     with pytest.raises(ProjectNotFound, match="call `start_project`"):
         tools.list_scope("p_missing")
     with pytest.raises(ProjectNotFound, match="call `start_project`"):
@@ -217,7 +222,7 @@ def test_a_stopped_api_names_the_url_and_how_to_start_it() -> None:
         tools_over(refuse).start_project("7400 Baltimore Ave", "Trim repair")
 
     assert API_URL in str(error.value)
-    assert "DRYFIT_API_URL" in str(error.value)
+    assert "CHALKLINE_API_URL" in str(error.value)
 
 
 def test_a_slow_address_lookup_is_reported_as_slow_with_advice_to_try_once_more() -> (
@@ -234,7 +239,7 @@ def test_a_slow_address_lookup_is_reported_as_slow_with_advice_to_try_once_more(
 
 
 def test_a_slow_answer_to_a_new_line_says_to_check_before_adding_it_again(
-    fake_api: FakeDryFitApi, project_id: str, edit_key: str
+    fake_api: FakeChalklineApi, project_id: str, edit_key: str
 ) -> None:
     def stall_on_lines(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/lines"):
@@ -275,12 +280,12 @@ def test_a_response_that_is_not_a_project_is_reported() -> None:
     def wrong_service(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"hello": "world"})
 
-    with pytest.raises(UnexpectedResponse, match="DRYFIT_API_URL"):
+    with pytest.raises(UnexpectedResponse, match="CHALKLINE_API_URL"):
         tools_over(wrong_service).list_scope("p_1")
 
 
 def test_the_server_offers_the_four_tools_with_typed_arguments(
-    tools: DryFitTools,
+    tools: ChalklineTools,
 ) -> None:
     listed = {tool.name: tool for tool in anyio.run(build_server(tools).list_tools)}
 

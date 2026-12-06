@@ -1,11 +1,11 @@
 ---
 name: scope-a-job
-description: Turns a contractor's description of a job, or a pasted quote or estimate, into a Dry Fit project with one scope line per piece of work, then gives back the contractor and customer links. Use when a contractor asks to start, set up or scope a job at an address, or pastes a quote to put in front of a customer.
+description: Turns a contractor's description of a job, or a pasted quote or estimate, into a Chalkline project with one scope line per piece of work, then gives back the contractor and customer links. Use when a contractor asks to start, set up or scope a job at an address, or pastes a quote to put in front of a customer.
 ---
 
-# Scope a job in Dry Fit
+# Scope a job in Chalkline
 
-Dry Fit puts a contractor's scope of work on a 3D model of the customer's building, so both sides agree on what the price covers. This skill uses the `dry-fit` tools: `start_project`, `add_scope_line`, `list_scope` and `get_links`.
+Chalkline puts a contractor's scope of work on a 3D model of the customer's building, so both sides agree on what the price covers. This skill uses the `chalkline` tools: `start_project`, `add_scope_line`, `list_scope` and `get_links`.
 
 ## Steps
 
@@ -21,7 +21,7 @@ Dry Fit puts a contractor's scope of work on a 3D model of the customer's buildi
    - `title`: a short action on a named part, such as "Replace the front left corner board".
    - `price_dollars`: only on `included` lines, and only a price the contractor stated. Leave it out on `excluded` and `done` lines.
    - `reason`: one plain sentence the customer will read, such as "Rot along the bottom edge" or "Not part of this job". Use the contractor's words when they gave a reason.
-   - `place`: only when the contractor said where on the building the work is. Dry Fit pins the line there on the 3D model right away. See "Places" below.
+   - `place`: only when the contractor said where on the building the work is. Chalkline pins the line there on the 3D model right away. See "Places" below.
 7. Call `list_scope` and check the included total against any total the contractor stated. If they differ, say so and show both numbers.
 8. Finish with both links from `start_project` or `get_links`: the contractor link for the contractor to check the pins and pin the remaining lines on the model, and the customer link to send to the customer. Name each line you added without a `place` and say it still needs a pin. Say that the contractor link can change the scope, so only the customer link goes to the customer.
 
@@ -41,8 +41,8 @@ Dry Fit puts a contractor's scope of work on a 3D model of the customer's buildi
 - A price for a group of work ("$900 for the corner boards") stays one line at that price. Do not split a price the contractor did not split.
 - Keep tax, discounts and payment terms out of the scope lines. Mention them in your reply instead.
 - The `edit_key` lets its holder change the scope. Show it only inside the contractor link.
-- If a tool returns an error, read its message and do what it says. If it says the Dry Fit API is not running, tell the contractor that and stop.
-- If a tool says the Dry Fit API took too long to answer, the API is running and slow. Do not tell the contractor it is down. Looking up a new address can take a couple of minutes. For `start_project`, wait a minute and call it once more with the same address and title. For `add_scope_line`, call `list_scope` first and add the line again only if it is missing. If the second try is slow too, tell the contractor the lookup is slow right now and stop.
+- If a tool returns an error, read its message and do what it says. If it says the Chalkline API is not running, tell the contractor that and stop.
+- If a tool says the Chalkline API took too long to answer, the API is running and slow. Do not tell the contractor it is down. Looking up a new address can take a couple of minutes. For `start_project`, wait a minute and call it once more with the same address and title. For `add_scope_line`, call `list_scope` first and add the line again only if it is missing. If the second try is slow too, tell the contractor the lookup is slow right now and stop.
 
 ## Example
 

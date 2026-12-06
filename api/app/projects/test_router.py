@@ -277,7 +277,7 @@ def test_clicking_a_spot_replaces_the_named_place(
     assert line["anchor"]["position"] == ANCHOR["position"]
 
 
-def test_a_place_dry_fit_does_not_know_is_422(
+def test_a_place_chalkline_does_not_know_is_422(
     editor: TestClient, project: Json
 ) -> None:
     response = editor.post(

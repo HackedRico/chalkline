@@ -1,4 +1,4 @@
-# Dry Fit: scope and trust research
+# Chalkline: scope and trust research
 
 Date of research: 5 Dec 2026. Labels on each claim: [READ] means I read it on the source page or the source PDF itself. [SEARCH] means it comes from a search summary only and should be opened before it goes on a slide. [KNOWLEDGE] means my own background knowledge, not checked today.
 

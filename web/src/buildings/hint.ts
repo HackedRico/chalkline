@@ -1,4 +1,4 @@
-const MOVED_KEY = 'dryfit.viewer.moved'
+const MOVED_KEY = 'chalkline.viewer.moved'
 
 export type Hint = { text: string; shown: boolean }
 
