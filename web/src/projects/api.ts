@@ -1,10 +1,9 @@
-import type { LonLat, Place, Point2, RoomKind, RoomLayout } from '../buildings/index.ts'
+import type { LonLat, Place, Placement, Point2, RoomKind, RoomLayout } from '../buildings/index.ts'
 import { requestJson } from '../shared/http.ts'
 import type { ProjectAccess } from './links.ts'
 import {
   createdProjectSchema,
   projectSchema,
-  type Anchor,
   type CreatedProject,
   type LineStatus,
   type Project,
@@ -24,7 +23,7 @@ export type LineFields = {
   status: LineStatus
   price_cents: number | null
   space: string
-  anchor: Anchor | null
+  anchor: Placement | null
   place: Place | null
 }
 

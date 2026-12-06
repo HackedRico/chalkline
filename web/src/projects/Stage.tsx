@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { roomInHouse, RoomPlanEditor, SpaceViewer, type Pin, type Placement, type RoomLayout, type Space } from '../buildings/index.ts'
 import { displayAddress } from './address.ts'
-import { PlaceBar } from './PlaceBar.tsx'
+import { SpaceBar } from './SpaceBar.tsx'
 import { STATUS_LABELS, STATUS_ORDER } from './lineStatus.ts'
 import type { Project, ProjectRoom, Role } from './schemas.ts'
 import { StatusBadge } from './StatusBadge.tsx'
@@ -80,7 +80,7 @@ export function Stage(props: Props) {
         </button>
       </header>
 
-      <PlaceBar
+      <SpaceBar
         building={building}
         rooms={project.rooms}
         openRoom={openRoom}

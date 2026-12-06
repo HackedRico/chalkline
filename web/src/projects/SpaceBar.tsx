@@ -16,7 +16,7 @@ type Props = {
   arrangement: ReactNode
 }
 
-export function PlaceBar({ building, rooms, openRoom, role, showPlan, onOpenSpace, onAddRoom, onRemoveRoom, onArrange, arrangement }: Props) {
+export function SpaceBar({ building, rooms, openRoom, role, showPlan, onOpenSpace, onAddRoom, onRemoveRoom, onArrange, arrangement }: Props) {
   const [listOpen, setListOpen] = useState(false)
   const barRef = useRef<HTMLElement>(null)
   const currentRef = useRef<HTMLButtonElement>(null)
