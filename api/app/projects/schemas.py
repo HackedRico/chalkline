@@ -5,6 +5,7 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     ConfigDict,
+    Field,
     NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
@@ -84,6 +85,10 @@ class Anchor(BaseModel):
     normal: Vec3
 
 
+MAX_OPENINGS_PER_ROOM = 24
+MAX_FIXTURES_PER_ROOM = 40
+
+
 class Opening(BaseModel):
     side: WallSide
     kind: OpeningKind
@@ -108,8 +113,8 @@ class PlacedFixture(BaseModel):
 class RoomLayout(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    openings: list[Opening]
-    fixtures: list[PlacedFixture]
+    openings: list[Opening] = Field(max_length=MAX_OPENINGS_PER_ROOM)
+    fixtures: list[PlacedFixture] = Field(max_length=MAX_FIXTURES_PER_ROOM)
 
 
 class ProjectCreate(BaseModel):

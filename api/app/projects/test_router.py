@@ -391,6 +391,23 @@ def test_a_fixture_that_cannot_be_drawn_is_422(
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "layout",
+    [
+        {"openings": BATHROOM_LAYOUT["openings"] * 25, "fixtures": []},
+        {"openings": [], "fixtures": BATHROOM_LAYOUT["fixtures"][:1] * 41},
+    ],
+)
+def test_a_layout_with_too_many_pieces_is_422(
+    editor: TestClient, project: Json, layout: Json
+) -> None:
+    room_id = add_room(editor, project["id"]).json()["rooms"][0]["id"]
+
+    response = put_layout(editor, project["id"], room_id, layout)
+
+    assert response.status_code == 422
+
+
 def test_a_place_in_a_room_is_422_and_names_the_fix(
     editor: TestClient, project: Json
 ) -> None:

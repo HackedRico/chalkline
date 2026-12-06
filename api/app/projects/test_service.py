@@ -444,6 +444,33 @@ def test_only_the_key_a_project_was_created_with_can_edit_it(
         service.require_edit_key(session, project.id, None)
 
 
+def test_saving_the_same_layout_again_keeps_the_agreement_and_the_revision(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.set_room_layout(session, project.id, room_id, TUB_ON_THE_WEST_WALL)
+    revision = agreed(session, project).revision
+
+    again = service.set_room_layout(
+        session, project.id, room_id, TUB_ON_THE_WEST_WALL.model_copy(deep=True)
+    )
+
+    assert again.agreed_at is not None
+    assert again.revision == revision
+
+
+def test_clearing_a_layout_that_is_not_there_keeps_the_agreement(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    revision = agreed(session, project).revision
+
+    cleared = service.clear_room_layout(session, project.id, room_id)
+
+    assert cleared.agreed_at is not None
+    assert cleared.revision == revision
+
+
 def test_deleting_a_room_deletes_its_layout(session: Session, project: Project) -> None:
     room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
     service.set_room_layout(session, project.id, room_id, TUB_ON_THE_WEST_WALL)

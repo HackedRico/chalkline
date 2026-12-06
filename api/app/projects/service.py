@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import secrets
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -128,6 +129,8 @@ def set_room_layout(
     room = _room(project, room_id)
     _check_layout_fits(room, layout)
     stored = layout.model_dump(mode="json")
+    if room.layout is not None and _stored(room.layout) == stored:
+        return project
     if room.layout is None:
         room.layout = Layout(**stored)
     else:
@@ -138,8 +141,15 @@ def set_room_layout(
 
 def clear_room_layout(session: Session, project_id: str, room_id: str) -> Project:
     project = get_project(session, project_id)
-    _room(project, room_id).layout = None
+    room = _room(project, room_id)
+    if room.layout is None:
+        return project
+    room.layout = None
     return _scope_changed(session, project)
+
+
+def _stored(layout: Layout) -> dict[str, Any]:
+    return {"openings": layout.openings, "fixtures": layout.fixtures}
 
 
 def add_line(session: Session, project_id: str, draft: LineCreate) -> Project:
