@@ -1,6 +1,8 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 const RECORDED_ADDRESS = '7403 Dartmouth Ave, College Park, MD'
+const ADDRESS_THE_GEOCODERS_MISS = '9915 Dartmouth Ave, College Park, MD'
+const STAND_IN_AERIAL = '../web/public/sample-job.jpg'
 
 type PageBox = { x: number; y: number; width: number; height: number }
 
@@ -52,6 +54,29 @@ test('a contractor scopes a job on the model and the customer agrees to it', asy
   await page.getByRole('button', { name: 'I agree to $450' }).click()
 
   await expect(page.getByText(/^Agreed on /)).toBeVisible()
+})
+
+test('a contractor places an address the geocoders miss by clicking the building on the aerial photo', async ({ page }) => {
+  await page.route('https://basemap.nationalmap.gov/**', (route) => route.fulfill({ path: STAND_IN_AERIAL, contentType: 'image/jpeg' }))
+  await page.goto('/')
+  await page.getByLabel('Address of the job').fill(ADDRESS_THE_GEOCODERS_MISS)
+  await page.getByLabel('What is the job?').fill('New porch')
+  await page.getByRole('button', { name: 'Build the model' }).click()
+
+  const picker = page.getByRole('dialog', { name: 'Show Chalkline the building' })
+  await expect(picker).toContainText('know Dartmouth Avenue')
+  const photo = picker.getByRole('application')
+  await expect(photo.locator('img')).toBeVisible()
+  await photo.click()
+  await expect(picker.getByRole('status')).toHaveText(/^Building picked/)
+  await picker.getByRole('button', { name: 'Build the model here' }).click()
+
+  await expect(page).toHaveURL(/\/p\/p_\w+\?key=k_/)
+  await expect(page.locator('canvas')).toBeVisible()
+  await expect(page.getByRole('banner').getByText(ADDRESS_THE_GEOCODERS_MISS)).toBeVisible()
+  await page.getByRole('button', { name: 'About this model' }).click()
+  await page.getByText('The public records behind it').click()
+  await expect(page.getByText("Contractor's pick on the aerial photo")).toBeVisible()
 })
 
 test('a contractor pins a line by naming the place, and the customer sees the pin', async ({ page }) => {

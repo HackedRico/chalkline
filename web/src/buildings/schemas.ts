@@ -23,10 +23,18 @@ export const buildingSchema = z.object({
   sources: z.array(sourceSchema),
 })
 
+export const nearSchema = z.object({
+  lon: z.number(),
+  lat: z.number(),
+  pinpoints: z.enum(['street', 'area']),
+})
+
 export const roomKindSchema = z.enum(['kitchen', 'bathroom', 'bedroom', 'living_room', 'other'])
 
 export type Vec3 = [number, number, number]
 export type Building = z.infer<typeof buildingSchema>
+export type Near = z.infer<typeof nearSchema>
+export type LonLat = { lon: number; lat: number }
 export type RoomKind = z.infer<typeof roomKindSchema>
 export type RoomWallSide = 'north' | 'east' | 'south' | 'west'
 export type RoomSetting = { outsideWalls: readonly RoomWallSide[]; doorWall: RoomWallSide; belowGround: boolean }

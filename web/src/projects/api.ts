@@ -1,4 +1,4 @@
-import type { Place, Point2, RoomKind } from '../buildings/index.ts'
+import type { LonLat, Place, Point2, RoomKind } from '../buildings/index.ts'
 import { requestJson } from '../shared/http.ts'
 import type { ProjectAccess } from './links.ts'
 import {
@@ -15,6 +15,7 @@ export type NewProject = {
   title: string
   contractor_name: string
   customer_name: string
+  picked?: LonLat
 }
 
 export type LineFields = {

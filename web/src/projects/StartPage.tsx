@@ -1,9 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { nearFrom, type LonLat } from '../buildings/index.ts'
 import { messageOf } from '../shared/http.ts'
 import { displayAddress } from './address.ts'
 import { createProject } from './api.ts'
 import { contractorPath } from './links.ts'
+import { PickBuildingDialog, type Miss } from './PickBuildingDialog.tsx'
 import { recentJobs } from './recentJobs.ts'
 import { StartDemo } from './StartDemo.tsx'
 import { StartStory } from './StartStory.tsx'
@@ -33,6 +35,7 @@ export function StartPage() {
   const [customerName, setCustomerName] = useState('')
   const [finding, setFinding] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  const [miss, setMiss] = useState<Miss | null>(null)
   const [jobs] = useState(recentJobs)
   const addressInput = useRef<HTMLInputElement>(null)
 
@@ -43,6 +46,10 @@ export function StartPage() {
       setFailure(missing)
       return
     }
+    await build()
+  }
+
+  async function build(picked?: LonLat) {
     setFinding(true)
     setFailure(null)
     try {
@@ -51,12 +58,20 @@ export function StartPage() {
         title: title.trim(),
         contractor_name: contractorName.trim(),
         customer_name: customerName.trim(),
+        picked,
       })
       await navigate(contractorPath(project.id, project.edit_key))
     } catch (error) {
-      setFailure(messageOf(error))
+      const near = picked === undefined ? nearFrom(error) : null
+      if (near === null) setFailure(messageOf(error))
+      else setMiss({ near, message: messageOf(error) })
       setFinding(false)
     }
+  }
+
+  function closePicker() {
+    setMiss(null)
+    setFailure(null)
   }
 
   function useSample() {
@@ -126,7 +141,7 @@ export function StartPage() {
                 </label>
               </div>
             </details>
-            {failure !== null && <p role="alert">{failure}</p>}
+            {failure !== null && miss === null && <p role="alert">{failure}</p>}
             <div className="start-submit">
               <button type="submit" className="button button-primary button-big" disabled={finding}>
                 {finding ? 'Building the model' : 'Build the model'}
@@ -135,7 +150,7 @@ export function StartPage() {
                 Fill in a sample address
               </button>
             </div>
-            {finding && (
+            {finding && miss === null && (
               <div className="start-progress" role="status">
                 <span className="start-progress-bar" aria-hidden="true" />
                 <p>This usually takes a few seconds. Chalkline is reading public records:</p>
@@ -164,6 +179,15 @@ export function StartPage() {
         <StartDemo />
       </section>
       <StartStory onStart={() => addressInput.current?.focus()} />
+      {miss !== null && (
+        <PickBuildingDialog
+          miss={miss}
+          finding={finding}
+          failure={failure}
+          onBuild={(picked) => void build(picked)}
+          onClose={closePicker}
+        />
+      )}
     </main>
   )
 }

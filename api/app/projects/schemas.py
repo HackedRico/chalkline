@@ -11,7 +11,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.buildings.service import Address, BuildingRead
+from app.buildings.service import Address, BuildingRead, PickedPoint
 from app.projects.models import EXTERIOR, INCLUDED, OTHER_ROOM
 
 Status = Literal["included", "excluded", "done"]
@@ -68,6 +68,7 @@ class ProjectCreate(BaseModel):
     title: Text
     contractor_name: str = ""
     customer_name: str = ""
+    picked: PickedPoint | None = None
 
 
 class RoomCreate(BaseModel):
