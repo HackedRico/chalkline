@@ -24,7 +24,6 @@ from app.buildings.geometry import (
 from app.buildings.models import Building, BuildingAerial
 from app.buildings.schemas import (
     LOOKUP_RESPONSES,
-    Address,
     BuildingRead,
     PickedPoint,
 )
@@ -45,7 +44,6 @@ from app.buildings.survey import (
 
 __all__ = [
     "LOOKUP_RESPONSES",
-    "Address",
     "AddressNotFound",
     "Building",
     "BuildingRead",

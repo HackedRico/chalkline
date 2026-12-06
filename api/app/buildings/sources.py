@@ -11,6 +11,7 @@ import httpx
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from app.buildings.geometry import LonLat
+from app.shared.media import JPEG
 from app.shared.recorded_http import ReplayTransport
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,6 @@ NAIP_URL = (
     "/USGSNAIPImagery/ImageServer/exportImage"
 )
 NAIP_TIMEOUT_S = 15.0
-JPEG = "image/jpeg"
 
 USA_STRUCTURES_URL = (
     "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services"

@@ -1,9 +1,11 @@
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 from fastapi import status
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
-Address = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+from app.buildings.geometry import LonLat
+from app.shared.text import NonBlank
+
 US_LONGITUDES = (-180.0, -64.0)
 US_LATITUDES = (17.0, 72.0)
 
@@ -23,9 +25,13 @@ class PickedPoint(BaseModel):
             )
         return self
 
+    @property
+    def lon_lat(self) -> LonLat:
+        return (self.lon, self.lat)
+
 
 class BuildingLookup(BaseModel):
-    address: Address
+    address: NonBlank
     picked: PickedPoint | None = None
 
 

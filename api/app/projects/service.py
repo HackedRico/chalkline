@@ -23,11 +23,6 @@ from app.projects.models import (
     utc_now,
 )
 from app.projects.schemas import (
-    LINE_IS_FULL,
-    MAX_PHOTOS_PER_LINE,
-    PHOTO_NOT_A_JPEG,
-    PLACE_NEEDS_EXTERIOR,
-    PRICE_NEEDS_INCLUDED,
     Author,
     LineCreate,
     LineUpdate,
@@ -40,6 +35,19 @@ BASEMENT_LEVEL = -1
 THUMBNAIL_LONG_SIDE_PX = 320
 THUMBNAIL_JPEG_QUALITY = 75
 LAYOUT_TOLERANCE_M = 0.001
+MAX_PHOTOS_PER_LINE = 20
+LINE_IS_FULL = (
+    f"A line holds at most {MAX_PHOTOS_PER_LINE} photos. "
+    "Remove one, then add this one again."
+)
+PHOTO_NOT_A_JPEG = (
+    "This file is not a JPEG. Save the photo as a JPEG, then send it again."
+)
+PRICE_NEEDS_INCLUDED = "Only included lines take a price, set `price_cents` to null."
+PLACE_NEEDS_EXTERIOR = (
+    "A named place is on the outside of the building, "
+    f'set `space` to "{EXTERIOR}" or `place` to null.'
+)
 
 
 class NotFound(LookupError):
@@ -70,10 +78,6 @@ class UnreadablePhoto(ValueError):
     pass
 
 
-def new_edit_key() -> str:
-    return f"k_{secrets.token_urlsafe(EDIT_KEY_BYTES)}"
-
-
 def can_edit(project: Project, edit_key: str | None) -> bool:
     return edit_key is not None and hmac.compare_digest(
         project.edit_key_hash, _digest(edit_key)
@@ -94,10 +98,10 @@ def create_project(
     title: str,
     contractor_name: str,
     customer_name: str,
-    edit_key: str,
     picked: buildings.PickedPoint | None = None,
-) -> Project:
-    spot = None if picked is None else (picked.lon, picked.lat)
+) -> tuple[Project, str]:
+    spot = None if picked is None else picked.lon_lat
+    edit_key = f"k_{secrets.token_urlsafe(EDIT_KEY_BYTES)}"
     project = Project(
         title=title,
         edit_key_hash=_digest(edit_key),
@@ -107,7 +111,7 @@ def create_project(
     )
     session.add(project)
     session.commit()
-    return project
+    return project, edit_key
 
 
 def get_project(session: Session, project_id: str) -> Project:
@@ -167,7 +171,7 @@ def _stored(layout: Layout) -> dict[str, Any]:
 
 def add_line(session: Session, project_id: str, draft: LineCreate) -> Project:
     project = get_project(session, project_id)
-    _check_space(project, draft.space)
+    _check_line(project, draft.status, draft.price_cents, draft.space, draft.place)
     project.lines.append(
         Line(
             position=len(project.lines) + 1,
@@ -190,18 +194,19 @@ def update_line(
     line = _line(project, line_id)
     fields = changes.model_dump(mode="json", exclude_unset=True)
     if fields.get("status", line.status) != INCLUDED:
-        if fields.get("price_cents") is not None:
-            raise InvalidScope(PRICE_NEEDS_INCLUDED)
-        fields["price_cents"] = None
+        fields.setdefault("price_cents", None)
     moves = "space" in fields and fields["space"] != line.space
     if moves:
-        _check_space(project, fields["space"])
         fields.setdefault("anchor", None)
     if moves or fields.get("anchor") is not None:
         fields.setdefault("place", None)
-    stays_outside = fields.get("space", line.space) == EXTERIOR
-    if fields.get("place", line.place) is not None and not stays_outside:
-        raise InvalidScope(PLACE_NEEDS_EXTERIOR)
+    _check_line(
+        project,
+        fields.get("status", line.status),
+        fields.get("price_cents", line.price_cents),
+        fields.get("space", line.space),
+        fields.get("place", line.place),
+    )
     for name, value in fields.items():
         setattr(line, name, value)
     return _scope_changed(session, project)
@@ -265,9 +270,10 @@ def photo_thumbnail(
 
 
 def ask(
-    session: Session, project_id: str, line_id: str, author: Author, text: str
+    session: Session, project_id: str, line_id: str, edit_key: str | None, text: str
 ) -> Project:
     project = get_project(session, project_id)
+    author: Author = "contractor" if can_edit(project, edit_key) else "customer"
     _line(project, line_id).questions.append(Question(author=author, text=text))
     session.commit()
     return project
@@ -400,6 +406,20 @@ def _is_inside(point: tuple[float, float], ring: list[list[float]]) -> bool:
         ):
             inside = not inside
     return inside
+
+
+def _check_line(
+    project: Project,
+    status: str,
+    price_cents: int | None,
+    space: str,
+    place: str | None,
+) -> None:
+    if status != INCLUDED and price_cents is not None:
+        raise InvalidScope(PRICE_NEEDS_INCLUDED)
+    _check_space(project, space)
+    if place is not None and space != EXTERIOR:
+        raise InvalidScope(PLACE_NEEDS_EXTERIOR)
 
 
 def _check_space(project: Project, space: str) -> None:

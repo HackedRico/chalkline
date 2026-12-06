@@ -17,7 +17,6 @@ from app.buildings.service import LOOKUP_RESPONSES
 from app.projects import service
 from app.projects.models import Project
 from app.projects.schemas import (
-    PHOTO_NOT_A_JPEG,
     AgreementCreate,
     LineCreate,
     LineUpdate,
@@ -29,13 +28,13 @@ from app.projects.schemas import (
     RoomLayout,
 )
 from app.shared.db import get_session
+from app.shared.media import JPEG
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
 EditKey = Annotated[str | None, Header(alias="X-Edit-Key")]
 
-JPEG = "image/jpeg"
 JPEG_START = b"\xff\xd8\xff"
 MAX_PHOTO_MEGABYTES = 2
 MAX_PHOTO_BYTES = MAX_PHOTO_MEGABYTES * 1024 * 1024
@@ -103,7 +102,9 @@ async def jpeg_body(request: Request) -> bytes:
     if len(body) > MAX_PHOTO_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, PHOTO_TOO_LARGE)
     if not body.startswith(JPEG_START):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PHOTO_NOT_A_JPEG)
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, service.PHOTO_NOT_A_JPEG
+        )
     return body
 
 
@@ -118,17 +119,14 @@ def shown_to(edit_key: str | None, project: Project) -> ProjectRead:
 
 @router.post("", status_code=status.HTTP_201_CREATED, responses=LOOKUP_RESPONSES)
 def create_project(payload: ProjectCreate, session: SessionDep) -> ProjectCreated:
-    edit_key = service.new_edit_key()
-    with http_errors():
-        project = service.create_project(
-            session,
-            payload.address,
-            payload.title,
-            payload.contractor_name,
-            payload.customer_name,
-            edit_key,
-            payload.picked,
-        )
+    project, edit_key = service.create_project(
+        session,
+        payload.address,
+        payload.title,
+        payload.contractor_name,
+        payload.customer_name,
+        payload.picked,
+    )
     return ProjectCreated(**shown_to(edit_key, project).model_dump(), edit_key=edit_key)
 
 
@@ -285,10 +283,8 @@ def ask(
     edit_key: EditKey = None,
 ) -> ProjectRead:
     with http_errors():
-        project = service.get_project(session, project_id)
-        author = "contractor" if service.can_edit(project, edit_key) else "customer"
         return shown_to(
-            edit_key, service.ask(session, project_id, line_id, author, payload.text)
+            edit_key, service.ask(session, project_id, line_id, edit_key, payload.text)
         )
 
 

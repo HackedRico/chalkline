@@ -9,12 +9,12 @@ from pydantic import (
     NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
-    StringConstraints,
     model_validator,
 )
 
-from app.buildings.service import Address, BuildingRead, PickedPoint
+from app.buildings.service import BuildingRead, PickedPoint
 from app.projects.models import EXTERIOR, INCLUDED, OTHER_ROOM
+from app.shared.text import NonBlank
 
 Status = Literal["included", "excluded", "done"]
 Author = Literal["customer", "contractor"]
@@ -50,27 +50,13 @@ FixtureName = Literal[
 ]
 Vec3 = tuple[float, float, float]
 PointXZ = tuple[float, float]
-Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 NON_NULLABLE_LINE_FIELDS = ("title", "reason", "status", "space")
-PRICE_NEEDS_INCLUDED = "Only included lines take a price, set `price_cents` to null."
 ROOM_PLACE_NEEDS_BOTH = (
     "A room's place in the house is a floor and a spot, "
     "send `level` and `center` together or leave both out."
 )
-PLACE_NEEDS_EXTERIOR = (
-    "A named place is on the outside of the building, "
-    f'set `space` to "{EXTERIOR}" or `place` to null.'
-)
 SPAN_RUNS_FORWARD = (
     "A fixture's `span` is its start and end along the wall, start first."
-)
-MAX_PHOTOS_PER_LINE = 20
-LINE_IS_FULL = (
-    f"A line holds at most {MAX_PHOTOS_PER_LINE} photos. "
-    "Remove one, then add this one again."
-)
-PHOTO_NOT_A_JPEG = (
-    "This file is not a JPEG. Save the photo as a JPEG, then send it again."
 )
 
 
@@ -121,15 +107,15 @@ class RoomLayout(BaseModel):
 
 
 class ProjectCreate(BaseModel):
-    address: Address
-    title: Text
+    address: NonBlank
+    title: NonBlank
     contractor_name: str = ""
     customer_name: str = ""
     picked: PickedPoint | None = None
 
 
 class RoomCreate(BaseModel):
-    name: Text
+    name: NonBlank
     kind: RoomKind = OTHER_ROOM
     width_m: PositiveFloat
     depth_m: PositiveFloat
@@ -145,7 +131,7 @@ class RoomCreate(BaseModel):
 
 
 class LineCreate(BaseModel):
-    title: Text
+    title: NonBlank
     reason: str = ""
     status: Status = INCLUDED
     price_cents: NonNegativeInt | None = None
@@ -153,21 +139,9 @@ class LineCreate(BaseModel):
     anchor: Anchor | None = None
     place: Place | None = None
 
-    @model_validator(mode="after")
-    def price_only_when_included(self) -> Self:
-        if self.status != INCLUDED and self.price_cents is not None:
-            raise ValueError(PRICE_NEEDS_INCLUDED)
-        return self
-
-    @model_validator(mode="after")
-    def place_only_outside(self) -> Self:
-        if self.place is not None and self.space != EXTERIOR:
-            raise ValueError(PLACE_NEEDS_EXTERIOR)
-        return self
-
 
 class LineUpdate(BaseModel):
-    title: Text | None = None
+    title: NonBlank | None = None
     reason: str | None = None
     status: Status | None = None
     price_cents: NonNegativeInt | None = None
@@ -184,7 +158,7 @@ class LineUpdate(BaseModel):
 
 
 class QuestionCreate(BaseModel):
-    text: Text
+    text: NonBlank
 
 
 class AgreementCreate(BaseModel):

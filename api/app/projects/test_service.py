@@ -4,7 +4,6 @@ from sqlalchemy.orm import Session
 from app.projects import service
 from app.projects.models import Layout, LinePhoto, Project
 from app.projects.schemas import (
-    MAX_PHOTOS_PER_LINE,
     Anchor,
     LineCreate,
     LineUpdate,
@@ -15,7 +14,6 @@ from app.projects.schemas import (
 from conftest import pixel_size, solid_jpeg
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
-EDIT_KEY = "k_test"
 ANCHOR = Anchor(position=(1.0, 2.0, 3.0), normal=(0.0, 0.0, 1.0))
 LIVING_ROOM = RoomCreate(name="Living room", width_m=5.2, depth_m=4.1, height_m=2.6)
 TUB_ON_THE_WEST_WALL = RoomLayout(
@@ -28,9 +26,8 @@ STAIN = solid_jpeg(900, 1600, "khaki")
 
 @pytest.fixture
 def project(session: Session) -> Project:
-    return service.create_project(
-        session, HOUSE, "Trim repair", "Harlan", "Sam", EDIT_KEY
-    )
+    project, _ = service.create_project(session, HOUSE, "Trim repair", "Harlan", "Sam")
+    return project
 
 
 def agreed(session: Session, project: Project) -> Project:
@@ -44,7 +41,7 @@ def line_titles(project: Project) -> list[tuple[int, str]]:
 def test_projects_at_one_address_share_the_building(
     session: Session, project: Project
 ) -> None:
-    other = service.create_project(session, HOUSE, "Gutters", "", "", "k_other")
+    other, _ = service.create_project(session, HOUSE, "Gutters", "", "")
 
     assert other.building.id == project.building.id
 
@@ -134,7 +131,7 @@ def test_a_question_keeps_the_agreement_and_the_revision(
         session,
         project.id,
         project.lines[0].id,
-        "customer",
+        None,
         "Is paint included?",
     )
 
@@ -179,13 +176,13 @@ def test_removing_a_photo_leaves_the_others(session: Session, project: Project) 
 
 
 def test_a_full_line_refuses_one_more_photo(session: Session, project: Project) -> None:
-    line_id = photographed_line(session, project, *[ROT] * MAX_PHOTOS_PER_LINE)
+    line_id = photographed_line(session, project, *[ROT] * service.MAX_PHOTOS_PER_LINE)
     revision = project.revision
 
     with pytest.raises(service.InvalidScope, match="Remove one"):
         service.add_photo(session, project.id, line_id, STAIN)
 
-    assert len(project.lines[0].photos) == MAX_PHOTOS_PER_LINE
+    assert len(project.lines[0].photos) == service.MAX_PHOTOS_PER_LINE
     assert project.revision == revision
 
 
@@ -299,7 +296,7 @@ def test_a_photo_is_not_served_through_another_project(
 ) -> None:
     line_id = photographed_line(session, project, ROT)
     photo_id = project.lines[0].photos[0].id
-    other = service.create_project(session, HOUSE, "Gutters", "", "", "k_other")
+    other, _ = service.create_project(session, HOUSE, "Gutters", "", "")
 
     with pytest.raises(service.NotFound):
         service.photo_jpeg(session, other.id, line_id, photo_id)
@@ -505,7 +502,7 @@ def test_a_place_on_a_line_in_a_room_is_refused(
 def test_line_in_a_room_of_another_project_is_refused(
     session: Session, project: Project
 ) -> None:
-    other = service.create_project(session, HOUSE, "Gutters", "", "", "k_other")
+    other, _ = service.create_project(session, HOUSE, "Gutters", "", "")
     foreign_room = service.add_room(session, other.id, LIVING_ROOM).rooms[0].id
 
     with pytest.raises(service.InvalidScope, match="not a room of this project"):
@@ -520,10 +517,14 @@ def test_missing_project_raises_not_found(session: Session) -> None:
 
 
 def test_only_the_key_a_project_was_created_with_can_edit_it(
-    session: Session, project: Project
+    session: Session,
 ) -> None:
-    assert service.can_edit(project, EDIT_KEY)
-    assert not service.can_edit(project, "k_other")
+    project, edit_key = service.create_project(session, HOUSE, "Trim repair", "", "")
+    _, other_key = service.create_project(session, HOUSE, "Gutters", "", "")
+
+    assert edit_key.startswith("k_")
+    assert service.can_edit(project, edit_key)
+    assert not service.can_edit(project, other_key)
     assert not service.can_edit(project, None)
     with pytest.raises(service.EditNotAllowed, match="contractor's link"):
         service.require_edit_key(session, project.id, None)

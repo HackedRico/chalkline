@@ -15,6 +15,7 @@ from app.buildings.schemas import (
     NearRead,
 )
 from app.shared.db import get_session
+from app.shared.media import JPEG
 
 router = APIRouter(prefix="/api/buildings", tags=["buildings"])
 
@@ -40,9 +41,7 @@ def sources_unavailable(_: Request, error: Exception) -> JSONResponse:
 
 @router.post("", response_model=BuildingRead, responses=LOOKUP_RESPONSES)
 def find_or_create_building(payload: BuildingLookup, session: SessionDep) -> Building:
-    picked = (
-        None if payload.picked is None else (payload.picked.lon, payload.picked.lat)
-    )
+    picked = None if payload.picked is None else payload.picked.lon_lat
     return service.find_or_create(session, payload.address, picked)
 
 
@@ -61,4 +60,4 @@ def get_aerial(building_id: str, session: SessionDep) -> Response:
     if jpeg is None or building is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Building not found.")
     cache = AERIAL_CACHE if building.is_final else AERIAL_MAY_CHANGE
-    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": cache})
+    return Response(jpeg, media_type=JPEG, headers={"Cache-Control": cache})
