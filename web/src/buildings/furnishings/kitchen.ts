@@ -1,5 +1,5 @@
-import { roomOpenings, wallFrame, type WallFrame } from '../room.ts'
-import type { Room } from '../schemas.ts'
+import { roomOpenings, turnSide, wallFrame, wallLength, type RoomWallSide, type Turn, type WallFrame } from '../room.ts'
+import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import {
   BASE_DEPTH_M,
   BASE_TOP_M,
@@ -17,8 +17,8 @@ import {
   fronts,
   toeKick,
 } from './cabinets.ts'
-import { around, inset, length, middle, part, ring, spansOverlap, type Box, type Fixture, type FixturePart, type Footprint, type Span } from './parts.ts'
-import { claim, exactly, firstSlot, freeSpans, keepClear, slotIn, without, type Profile, type Slot } from './placement.ts'
+import { around, inset, length, middle, part, ring, type Box, type Fixture, type FixturePart, type Footprint, type Span } from './parts.ts'
+import { claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotIn, slotOf, without, type FixtureKind, type Profile, type Slot } from './placement.ts'
 
 const BASE_RUN: Profile = { out: [0, COUNTER_DEPTH_M], up: [0, 1.1] }
 const FRIDGE: Profile = { out: [0, 0.74], up: [0, 1.78] }
@@ -35,10 +35,16 @@ const SHORTEST_UPPER_M = 0.45
 const BACKSPLASH_THICKNESS_M = 0.012
 const LOW_BACKSPLASH_M = 0.1
 const HOOD_BOTTOM_M = 1.62
+const COUNTER_SLAB: Span = [BASE_TOP_M, COUNTER_TOP_M]
 
 type Run = { wall: WallFrame; span: Span; open: Span[] }
 
-export function kitchen(room: Room): Fixture[] {
+const STANDS_ON_THE_FLOOR: ReadonlySet<FixtureName> = new Set(['fridge', 'sink', 'range', 'dishwasher'])
+const NEXT_WALL: Turn = { quarterTurns: 1, mirrored: false }
+const PREVIOUS_WALL: Turn = { quarterTurns: 3, mirrored: false }
+const AT_THE_CORNER_M = 0.01
+
+export function planKitchen(room: Room): PlacedFixture[] {
   const north = wallFrame(room, 'north')
   const west = wallFrame(room, 'west')
   const taken = keepClear(room)
@@ -62,9 +68,8 @@ export function kitchen(room: Room): Fixture[] {
     taken.push(...claim(westRun, [BASE_RUN]))
   }
   const northRun = longestRun(north, taken)
-  const blindCorner = sharedCorner(westRun, northRun)
-  if (westRun !== null && blindCorner !== null) {
-    westRun.open = without(westRun.span, [blindCorner])
+  if (westRun !== null && northRun !== null && westRun.span[1] > west.length - AT_THE_CORNER_M && northRun.span[0] < COUNTER_DEPTH_M + AT_THE_CORNER_M) {
+    westRun.open = without(westRun.span, [[westRun.span[1] - COUNTER_DEPTH_M, westRun.span[1]]])
   }
 
   const window = roomOpenings(room).find((opening) => opening.kind === 'window' && opening.side === west.side)
@@ -72,21 +77,80 @@ export function kitchen(room: Room): Fixture[] {
   const rangeSlot = take(northRun, RANGE_WIDTH_M, northRun === null ? 0 : rangeSpot(northRun.span)) ?? take(westRun, RANGE_WIDTH_M, 0)
   const sinkRun = [westRun, northRun].find((run) => run !== null && run.wall === sinkSlot?.wall) ?? null
   const dishwasherSlot = sinkSlot === null ? null : take(sinkRun, DISHWASHER_WIDTH_M, sinkSlot.span[1] + DISHWASHER_WIDTH_M / 2)
-
-  const runs = [westRun, northRun].filter((run) => run !== null)
-  const upperTop = Math.min(UPPER_TOP_M, room.height_m - GAP_BELOW_CEILING_M)
-  const hasUppers = northRun !== null && upperTop - UPPER_BOTTOM_M >= SHORTEST_UPPER_M
-  const rangeOnNorth = rangeSlot !== null && rangeSlot.wall === north ? rangeSlot.span : null
+  const hasUppers = northRun !== null && upperTop(room) - UPPER_BOTTOM_M >= SHORTEST_UPPER_M
 
   return [
-    ...(fridgeSlot === null ? [] : [{ name: 'fridge', hidesWith: fridgeSlot.wall.side, parts: fridge(fridgeSlot) }]),
-    ...runs.map((run) => ({ name: 'base cabinets', hidesWith: null, parts: baseCabinets(run, run.wall === west ? blindCorner : null) })),
-    ...runs.map((run) => ({ name: 'counter', hidesWith: null, parts: counter(run, rangeSlot, sinkSlot) })),
-    ...(sinkSlot === null ? [] : [{ name: 'sink', hidesWith: null, parts: sink(sinkSlot) }]),
-    ...(rangeSlot === null ? [] : [{ name: 'range', hidesWith: null, parts: range(rangeSlot) }]),
-    ...(dishwasherSlot === null ? [] : [{ name: 'dishwasher', hidesWith: null, parts: dishwasher(dishwasherSlot) }]),
-    ...(hasUppers ? wallCabinets(northRun, upperTop, rangeOnNorth, taken) : []),
-  ].filter((fixture) => fixture.parts.length > 0)
+    ...(fridgeSlot === null ? [] : [placedIn('fridge', fridgeSlot)]),
+    ...[westRun, northRun].filter((run) => run !== null).map((run) => placedIn('counter', run)),
+    ...(sinkSlot === null ? [] : [placedIn('sink', sinkSlot)]),
+    ...(rangeSlot === null ? [] : [placedIn('range', rangeSlot)]),
+    ...(dishwasherSlot === null ? [] : [placedIn('dishwasher', dishwasherSlot)]),
+    ...(hasUppers ? [placedIn('upper_cabinets', { wall: north, span: [0, northRun.span[1]] })] : []),
+  ]
+}
+
+const COUNTER_HEIGHT_FIXTURE = { profiles: () => [BASE_RUN] }
+
+export const KITCHEN_FIXTURES = {
+  fridge: {
+    label: 'Fridge',
+    widths: [FRIDGE_WIDTH_M],
+    profiles: () => [FRIDGE],
+    build: (_room, slot) => [{ name: 'fridge', hidesWith: slot.wall.side, parts: fridge(slot) }],
+  },
+  counter: {
+    ...COUNTER_HEIGHT_FIXTURE,
+    label: 'Counter',
+    widths: [1.8, SHORTEST_RUN_M],
+    build: (room, slot, layout) => {
+      const onThisWall = layout.filter((placed) => placed.side === slot.wall.side && STANDS_ON_THE_FLOOR.has(placed.name)).map((placed) => placed.span)
+      const blind = blindCorner(room, slot, layout)
+      const run: Run = { ...slot, open: without(slot.span, blind === null ? onThisWall : [...onThisWall, blind]) }
+      return [
+        { name: 'base cabinets', hidesWith: null, parts: baseCabinets(run, blind) },
+        { name: 'counter', hidesWith: null, parts: counter(slot, onThisWall) },
+      ].filter((fixture) => fixture.parts.length > 0)
+    },
+  },
+  sink: {
+    ...COUNTER_HEIGHT_FIXTURE,
+    label: 'Sink',
+    widths: [SINK_WIDTH_M],
+    build: (_room, slot) => [{ name: 'sink', hidesWith: null, parts: [...sink(slot), ...ring(slot.wall, 'counter', { along: slot.span, out: [0, COUNTER_DEPTH_M] }, sinkOpening(slot.span), COUNTER_SLAB)] }],
+  },
+  range: {
+    ...COUNTER_HEIGHT_FIXTURE,
+    label: 'Range',
+    widths: [RANGE_WIDTH_M],
+    build: (_room, slot) => [{ name: 'range', hidesWith: null, parts: range(slot) }],
+  },
+  dishwasher: {
+    ...COUNTER_HEIGHT_FIXTURE,
+    label: 'Dishwasher',
+    widths: [DISHWASHER_WIDTH_M],
+    build: (_room, slot) => [{ name: 'dishwasher', hidesWith: null, parts: [...dishwasher(slot), part(slot.wall, 'counter', { along: slot.span, out: [0, COUNTER_DEPTH_M], up: COUNTER_SLAB })] }],
+  },
+  upper_cabinets: {
+    label: 'Upper cabinets',
+    widths: [1.8, NARROWEST_CABINET_M * 2],
+    profiles: (room) => [upperProfile(room)],
+    build: (room, slot, layout) => {
+      if (upperTop(room) - UPPER_BOTTOM_M < SHORTEST_UPPER_M) {
+        return []
+      }
+      const fridges = layout.filter((placed) => placed.name === 'fridge').flatMap((placed) => claim(slotOf(room, placed), [FRIDGE]))
+      const ranges = layout.filter((placed) => placed.name === 'range' && placed.side === slot.wall.side).map((placed) => placed.span)
+      return wallCabinets(slot, upperProfile(room), ranges, [...keepClear(room), ...fridges])
+    },
+  },
+} satisfies Partial<Record<FixtureName, FixtureKind>>
+
+function upperTop(room: Room): number {
+  return Math.min(UPPER_TOP_M, room.height_m - GAP_BELOW_CEILING_M)
+}
+
+function upperProfile(room: Room): Profile {
+  return { out: [0, UPPER_DEPTH_M], up: [UPPER_BOTTOM_M, upperTop(room)] }
 }
 
 function longestRun(wall: WallFrame, taken: Box[]): Run | null {
@@ -96,12 +160,17 @@ function longestRun(wall: WallFrame, taken: Box[]): Run | null {
   return spans.length === 0 ? null : { wall, span: spans[0], open: [spans[0]] }
 }
 
-function sharedCorner(westRun: Run | null, northRun: Run | null): Span | null {
-  if (westRun === null || northRun === null) {
-    return null
+function blindCorner(room: Room, { wall, span }: Slot, layout: readonly PlacedFixture[]): Span | null {
+  const counterOn = (side: RoomWallSide) => layout.filter((placed) => placed.name === 'counter' && placed.side === side).map((placed) => placed.span)
+  const reachesTheEnd = span[1] > wall.length - AT_THE_CORNER_M
+  const nextStartsAtTheCorner = counterOn(turnSide(wall.side, NEXT_WALL)).some((other) => other[0] < COUNTER_DEPTH_M + AT_THE_CORNER_M)
+  if (reachesTheEnd && nextStartsAtTheCorner) {
+    return [span[1] - COUNTER_DEPTH_M, span[1]]
   }
-  const meets = westRun.span[1] > westRun.wall.length - 0.01 && northRun.span[0] < COUNTER_DEPTH_M + 0.01
-  return meets ? [westRun.span[1] - COUNTER_DEPTH_M, westRun.span[1]] : null
+  const previous = turnSide(wall.side, PREVIOUS_WALL)
+  const reachesTheStart = span[0] < AT_THE_CORNER_M
+  const previousEndsAtTheCorner = counterOn(previous).some((other) => other[1] > wallLength(room, previous) - COUNTER_DEPTH_M - AT_THE_CORNER_M)
+  return reachesTheStart && previousEndsAtTheCorner ? [span[0], span[0] + COUNTER_DEPTH_M] : null
 }
 
 function rangeSpot(run: Span): number {
@@ -129,15 +198,9 @@ function baseCabinets(run: Run, blindCorner: Span | null): FixturePart[] {
   return [...cabinets, part(run.wall, 'cabinet', { along: blindCorner, out: [0, COUNTER_DEPTH_M], up: [0, BASE_TOP_M] })]
 }
 
-function counter(run: Run, rangeSlot: Slot | null, sinkSlot: Slot | null): FixturePart[] {
-  const rangeHere = rangeSlot !== null && rangeSlot.wall === run.wall ? [rangeSlot.span] : []
-  const sinkHere = sinkSlot !== null && sinkSlot.wall === run.wall ? sinkSlot.span : null
-  const up: Span = [BASE_TOP_M, COUNTER_TOP_M]
-  const slabs = without(run.span, rangeHere).flatMap((along) => {
-    const slab: Footprint = { along, out: [0, COUNTER_DEPTH_M] }
-    return sinkHere !== null && spansOverlap(along, sinkHere) ? ring(run.wall, 'counter', slab, sinkOpening(sinkHere), up) : [part(run.wall, 'counter', { ...slab, up })]
-  })
-  return [...slabs, part(run.wall, 'tile', { along: run.span, out: [0, BACKSPLASH_THICKNESS_M], up: [COUNTER_TOP_M, COUNTER_TOP_M + LOW_BACKSPLASH_M] })]
+function counter({ wall, span }: Slot, standing: Span[]): FixturePart[] {
+  const slabs = without(span, standing).map((along) => part(wall, 'counter', { along, out: [0, COUNTER_DEPTH_M], up: COUNTER_SLAB }))
+  return [...slabs, part(wall, 'tile', { along: span, out: [0, BACKSPLASH_THICKNESS_M], up: [COUNTER_TOP_M, COUNTER_TOP_M + LOW_BACKSPLASH_M] })]
 }
 
 function sinkOpening(span: Span): Footprint {
@@ -220,19 +283,17 @@ function dishwasher({ wall, span }: Slot): FixturePart[] {
   ]
 }
 
-function wallCabinets(run: Run, top: number, rangeSpan: Span | null, taken: Box[]): Fixture[] {
-  const { wall } = run
-  const uppers: Profile = { out: [0, UPPER_DEPTH_M], up: [UPPER_BOTTOM_M, top] }
-  const clear = freeSpans(wall, [uppers], taken, [0, run.span[1]])
-  const pieces = clear.flatMap((span) => without(span, rangeSpan === null ? [] : [rangeSpan])).filter((piece) => length(piece) >= NARROWEST_CABINET_M * 2)
+function wallCabinets({ wall, span }: Slot, uppers: Profile, ranges: Span[], taken: Box[]): Fixture[] {
+  const clear = freeSpans(wall, [uppers], taken, span)
+  const pieces = clear.flatMap((piece) => without(piece, ranges)).filter((piece) => length(piece) >= NARROWEST_CABINET_M * 2)
   const cabinets = pieces.flatMap((along) => cabinet(wall, { along, depth: UPPER_DEPTH_M, up: uppers.up, material: 'cabinet', fronts: 'doors', pulls: 'bottom' }))
   const tiles = clear.map((along) => part(wall, 'tile', { along, out: [0, BACKSPLASH_THICKNESS_M], up: [COUNTER_TOP_M + LOW_BACKSPLASH_M, UPPER_BOTTOM_M] }))
-  const hoodFits = rangeSpan !== null && clear.some((span) => span[0] <= rangeSpan[0] && span[1] >= rangeSpan[1])
+  const hooded = ranges.filter((range) => clear.some((piece) => piece[0] <= range[0] && piece[1] >= range[1]))
   return [
     { name: 'upper cabinets', hidesWith: wall.side, parts: cabinets },
     { name: 'backsplash', hidesWith: wall.side, parts: tiles },
-    ...(hoodFits ? [{ name: 'range hood', hidesWith: wall.side, parts: hood(wall, rangeSpan, top) }] : []),
-  ]
+    ...hooded.map((range) => ({ name: 'range hood', hidesWith: wall.side, parts: hood(wall, range, uppers.up[1]) })),
+  ].filter((fixture) => fixture.parts.length > 0)
 }
 
 function hood(wall: WallFrame, span: Span, top: number): FixturePart[] {

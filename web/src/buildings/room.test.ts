@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { hiddenSurfaces, roomOpenings, roomWalls, wallFrame } from './room.ts'
 import type { Room, RoomSetting, RoomWallSide } from './schemas.ts'
 
-const livingRoom: Room = { id: 'r_1', name: 'Living room', kind: 'other', width_m: 5.2, depth_m: 4.1, height_m: 2.6, setting: null }
+const livingRoom: Room = { id: 'r_1', name: 'Living room', kind: 'other', width_m: 5.2, depth_m: 4.1, height_m: 2.6, setting: null, layout: null }
 
 test('walls sit on the edges of the floor with their real lengths', () => {
   const walls = roomWalls(livingRoom)

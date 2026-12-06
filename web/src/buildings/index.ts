@@ -1,5 +1,5 @@
-export { buildingSchema, roomKindSchema } from './schemas.ts'
-export type { Building, Pin, PinStatus, Placement, Room, RoomKind, RoomSetting, Space, Vec3 } from './schemas.ts'
+export { buildingSchema, roomKindSchema, roomLayoutSchema } from './schemas.ts'
+export type { Building, Pin, PinStatus, Placement, Room, RoomKind, RoomLayout, RoomSetting, Space, Vec3 } from './schemas.ts'
 export { PIN_COLORS } from './pins.ts'
 export { PLACES, placeOnBuilding } from './places.ts'
 export type { Place } from './places.ts'

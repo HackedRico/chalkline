@@ -1,8 +1,8 @@
 import { wallFrame } from '../room.ts'
-import type { Room } from '../schemas.ts'
+import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import { TOE_KICK_M, basin, bodyDepth, carcass, faucet, fronts, toeKick } from './cabinets.ts'
-import { around, inset, length, middle, part, ring, type Fixture, type FixturePart, type Footprint } from './parts.ts'
-import { claim, exactly, firstSlot, keepClear, type Profile, type Slot, type Width } from './placement.ts'
+import { around, inset, length, middle, part, ring, type FixturePart, type Footprint, type Span } from './parts.ts'
+import { FITS_M, claim, exactly, firstSlot, freeSpans, keepClear, placedIn, type FixtureKind, type Profile, type Slot, type Width } from './placement.ts'
 
 const TUB_WIDTH_M = 0.78
 const TUB_HEIGHT_M = 0.54
@@ -18,25 +18,41 @@ const MIRROR_TOP_M = 1.85
 const SHORTEST_MIRROR_M = 0.4
 const GAP_BELOW_CEILING_M = 0.25
 
-type Fit = { toiletWidth: number; vanityWidth: Width; vanityDepth: number }
+const NARROWEST_FULL_DEPTH_VANITY_M = 0.6
+const FULL_VANITY_DEPTH_M = 0.53
+const SHALLOW_VANITY_DEPTH_M = 0.45
+
+type Fit = { toiletWidth: number; vanityWidth: Width }
 
 const FITS: Fit[] = [
-  { toiletWidth: 0.75, vanityWidth: { min: 0.6, max: 1.2 }, vanityDepth: 0.53 },
-  { toiletWidth: 0.75, vanityWidth: { min: 0.5, max: 0.9 }, vanityDepth: 0.45 },
-  { toiletWidth: 0.5, vanityWidth: { min: 0.45, max: 0.9 }, vanityDepth: 0.45 },
+  { toiletWidth: 0.75, vanityWidth: { min: NARROWEST_FULL_DEPTH_VANITY_M, max: 1.2 } },
+  { toiletWidth: 0.75, vanityWidth: { min: 0.5, max: NARROWEST_FULL_DEPTH_VANITY_M - 0.01 } },
+  { toiletWidth: 0.5, vanityWidth: { min: 0.45, max: NARROWEST_FULL_DEPTH_VANITY_M - 0.01 } },
 ]
 
-export function bathroom(room: Room): Fixture[] {
-  return FITS.map((fit) => furnish(room, fit)).reduce((best, next) => (usefulness(next) > usefulness(best) ? next : best))
+export function planBathroom(room: Room): PlacedFixture[] {
+  return FITS.map((fit) => planWith(room, fit)).reduce((best, next) => (usefulness(next) > usefulness(best) ? next : best))
 }
 
-function usefulness(fixtures: Fixture[]): number {
+function usefulness(fixtures: PlacedFixture[]): number {
   const found = new Set(fixtures.map((fixture) => fixture.name))
-  const count = ['tub', 'toilet', 'vanity'].filter((name) => found.has(name)).length
+  const count = (['tub', 'toilet', 'vanity'] as const).filter((name) => found.has(name)).length
   return count * 2 + (found.has('toilet') ? 1 : 0)
 }
 
-function furnish(room: Room, fit: Fit): Fixture[] {
+function vanityDepth(span: Span): number {
+  return length(span) >= NARROWEST_FULL_DEPTH_VANITY_M - FITS_M ? FULL_VANITY_DEPTH_M : SHALLOW_VANITY_DEPTH_M
+}
+
+function vanityProfile(depth: number): Profile {
+  return { out: [0, depth + VANITY_REACH_PAST_FRONT_M], up: [0, VANITY_TOP_M + 0.15] }
+}
+
+function mirrorProfile(room: Room): Profile {
+  return { out: [0, 0.03], up: [MIRROR_BOTTOM_M, Math.min(MIRROR_TOP_M, room.height_m - GAP_BELOW_CEILING_M)] }
+}
+
+function planWith(room: Room, fit: Fit): PlacedFixture[] {
   const north = wallFrame(room, 'north')
   const east = wallFrame(room, 'east')
   const south = wallFrame(room, 'south')
@@ -65,8 +81,8 @@ function furnish(room: Room, fit: Fit): Fixture[] {
     taken.push(...claim(toiletSlot, [TOILET]))
   }
 
-  const vanity: Profile = { out: [0, fit.vanityDepth + VANITY_REACH_PAST_FRONT_M], up: [0, VANITY_TOP_M + 0.15] }
-  const mirror: Profile = { out: [0, 0.03], up: [MIRROR_BOTTOM_M, Math.min(MIRROR_TOP_M, room.height_m - GAP_BELOW_CEILING_M)] }
+  const vanity = vanityProfile(fit.vanityWidth.min >= NARROWEST_FULL_DEPTH_VANITY_M ? FULL_VANITY_DEPTH_M : SHALLOW_VANITY_DEPTH_M)
+  const mirror = mirrorProfile(room)
   const vanityChoices = [
     { wall: north, prefer: 0 },
     { wall: west, prefer: west.length },
@@ -76,12 +92,40 @@ function furnish(room: Room, fit: Fit): Fixture[] {
   const vanitySlot = underAMirror ?? firstSlot(vanityChoices, fit.vanityWidth, [vanity], taken)
 
   return [
-    ...(tubSlot === null ? [] : [{ name: 'tub', hidesWith: null, parts: tub(tubSlot) }]),
-    ...(toiletSlot === null ? [] : [{ name: 'toilet', hidesWith: null, parts: toilet(toiletSlot) }]),
-    ...(vanitySlot === null ? [] : [{ name: 'vanity', hidesWith: null, parts: vanityCabinet(vanitySlot, fit.vanityDepth) }]),
-    ...(underAMirror === null ? [] : [{ name: 'mirror', hidesWith: underAMirror.wall.side, parts: mirrorOnWall(underAMirror, mirror) }]),
+    ...(tubSlot === null ? [] : [placedIn('tub', tubSlot)]),
+    ...(toiletSlot === null ? [] : [placedIn('toilet', toiletSlot)]),
+    ...(vanitySlot === null ? [] : [placedIn('vanity', vanitySlot)]),
   ]
 }
+
+export const BATHROOM_FIXTURES = {
+  tub: {
+    label: 'Tub',
+    widths: [1.5, TUB_LENGTH.min],
+    profiles: () => [TUB],
+    build: (_room, slot) => [{ name: 'tub', hidesWith: null, parts: tub(slot) }],
+  },
+  toilet: {
+    label: 'Toilet',
+    widths: [0.75, 0.5],
+    profiles: () => [TOILET],
+    build: (_room, slot) => [{ name: 'toilet', hidesWith: null, parts: toilet(slot) }],
+  },
+  vanity: {
+    label: 'Vanity',
+    widths: [0.9, 0.5],
+    profiles: (_room, span) => [vanityProfile(vanityDepth(span))],
+    build: (room, slot) => {
+      const mirror = mirrorProfile(room)
+      const clear = freeSpans(slot.wall, [mirror], keepClear(room), slot.span)
+      const mirrorFits = length(mirror.up) >= SHORTEST_MIRROR_M && clear.some((span) => length(span) >= length(slot.span) - FITS_M)
+      return [
+        { name: 'vanity', hidesWith: null, parts: vanityCabinet(slot, vanityDepth(slot.span)) },
+        ...(mirrorFits ? [{ name: 'mirror', hidesWith: slot.wall.side, parts: mirrorOnWall(slot, mirror) }] : []),
+      ]
+    },
+  },
+} satisfies Partial<Record<FixtureName, FixtureKind>>
 
 function tub({ wall, span }: Slot): FixturePart[] {
   const rim = 0.07

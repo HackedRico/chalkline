@@ -220,7 +220,7 @@ test('a new room starts at the first wanted spot that no other room has taken', 
 })
 
 test('a room with a place in the house learns its outside walls, and one without keeps none', () => {
-  const record: RoomRecord = { id: 'r_1', name: 'Kitchen', kind: 'kitchen', ...kitchen, height_m: 2.44, level: null, center: null }
+  const record: RoomRecord = { id: 'r_1', name: 'Kitchen', kind: 'kitchen', ...kitchen, height_m: 2.44, level: null, center: null, layout: null }
 
   const unplaced = roomInHouse(colonial, record)
   const inTheBasement = roomInHouse(colonial, { ...record, level: -1, center: [-20, 20] })

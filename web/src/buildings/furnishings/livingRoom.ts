@@ -1,8 +1,8 @@
 import { roomOpenings, wallFrame, type RoomWallSide, type WallFrame } from '../room.ts'
-import type { Room } from '../schemas.ts'
+import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import { cabinet } from './cabinets.ts'
 import { around, inset, length, middle, part, type Box, type Fixture, type FixturePart, type Span } from './parts.ts'
-import { claim, exactly, firstSlot, freeSpans, keepClear, slotIn, type Profile, type Slot, type Width } from './placement.ts'
+import { claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotIn, slotOf, type FixtureKind, type Profile, type Slot, type Width } from './placement.ts'
 import { RUG_THICKNESS_M, rug } from './rug.ts'
 
 const SOFA_DEPTH_M = 0.96
@@ -22,7 +22,7 @@ const TABLE_TOP_M = 0.4
 
 const OPPOSITE: Record<RoomWallSide, RoomWallSide> = { north: 'south', south: 'north', east: 'west', west: 'east' }
 
-export function livingRoom(room: Room): Fixture[] {
+export function planLivingRoom(room: Room): PlacedFixture[] {
   const taken = keepClear(room)
   const north = wallFrame(room, 'north')
   const door = roomOpenings(room).find((opening) => opening.kind === 'door')
@@ -40,15 +40,35 @@ export function livingRoom(room: Room): Fixture[] {
     return []
   }
   taken.push(...claim(sofaSlot, [SOFA]))
-  const rugParts = rugInFrontOfSofa(sofaSlot, keepClear(room))
-  const tableParts = rugParts.length === 0 ? [] : coffeeTable(sofaSlot, taken)
-  return [
-    ...(rugParts.length === 0 ? [] : [{ name: 'rug', hidesWith: null, parts: rugParts }]),
-    { name: 'sofa', hidesWith: null, parts: sofa(sofaSlot) },
-    ...(tableParts.length === 0 ? [] : [{ name: 'coffee table', hidesWith: null, parts: tableParts }]),
-    ...mediaWall(room, sofaSlot, taken),
-  ]
+  const consoleSlot = mediaWall(room, sofaSlot, taken)
+  return [placedIn('sofa', sofaSlot), ...(consoleSlot === null ? [] : [placedIn('media_console', consoleSlot)])]
 }
+
+export const LIVING_ROOM_FIXTURES = {
+  sofa: {
+    label: 'Sofa',
+    widths: [2, SOFA_WIDTH.min],
+    profiles: () => [SOFA],
+    build: (room, slot) => {
+      const rugParts = rugInFrontOfSofa(slot, keepClear(room))
+      const tableParts = rugParts.length === 0 ? [] : coffeeTable(slot, [...keepClear(room), ...claim(slot, [SOFA])])
+      return [
+        ...(rugParts.length === 0 ? [] : [{ name: 'rug', hidesWith: null, parts: rugParts }]),
+        { name: 'sofa', hidesWith: null, parts: sofa(slot) },
+        ...(tableParts.length === 0 ? [] : [{ name: 'coffee table', hidesWith: null, parts: tableParts }]),
+      ]
+    },
+  },
+  media_console: {
+    label: 'Media console',
+    widths: [1.6, 1],
+    profiles: () => [CONSOLE],
+    build: (room, slot, layout) => {
+      const sofas = layout.filter((placed) => placed.name === 'sofa').flatMap((placed) => claim(slotOf(room, placed), [SOFA]))
+      return mediaConsoleWithScreen(slot, [...keepClear(room), ...sofas])
+    },
+  },
+} satisfies Partial<Record<FixtureName, FixtureKind>>
 
 function rugInFrontOfSofa({ wall, span }: Slot, taken: Box[]): FixturePart[] {
   const depth = Math.min(RUG_DEPTH.max, wall.reach - RUG_STARTS_UNDER_SOFA_M - CONSOLE_DEPTH_M - WALKWAY_M)
@@ -103,17 +123,18 @@ function coffeeTable({ wall, span }: Slot, taken: Box[]): FixturePart[] {
   ]
 }
 
-function mediaWall(room: Room, sofaSlot: Slot, taken: Box[]): Fixture[] {
+function mediaWall(room: Room, sofaSlot: Slot, taken: Box[]): Slot | null {
   const wall = wallFrame(room, OPPOSITE[sofaSlot.wall.side])
   if (wall.reach < SOFA_DEPTH_M + WALKWAY_M + CONSOLE_DEPTH_M) {
-    return []
+    return null
   }
   const width: Width = { min: 1, max: Math.min(2, length(sofaSlot.span)) }
   const facingTheSofa = wall.length - middle(sofaSlot.span)
-  const consoleSlot = firstSlot([{ wall, prefer: facingTheSofa }], width, [CONSOLE], taken)
-  if (consoleSlot === null) {
-    return []
-  }
+  return firstSlot([{ wall, prefer: facingTheSofa }], width, [CONSOLE], taken)
+}
+
+function mediaConsoleWithScreen(consoleSlot: Slot, taken: Box[]): Fixture[] {
+  const { wall } = consoleSlot
   const screenWidth = Math.min(1.3, length(consoleSlot.span) - 0.2)
   const screen: Profile = { out: [0.12, 0.3], up: [CONSOLE_TOP_M, CONSOLE_TOP_M + 0.06 + screenWidth * 0.56] }
   const screenFits = freeSpans(wall, [screen], taken, consoleSlot.span).some((span) => length(span) >= length(consoleSlot.span) - 0.001)

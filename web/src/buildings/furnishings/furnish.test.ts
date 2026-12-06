@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Room, RoomKind, RoomSetting } from '../schemas.ts'
 import { COUNTER_TOP_M } from './cabinets.ts'
-import { fixturesInView, furnish } from './furnish.ts'
+import { fixturesInView, furnish, typicalLayout } from './furnish.ts'
 import { overlaps, partBox, type Box, type Fixture } from './parts.ts'
 import { keepClear } from './placement.ts'
 
@@ -13,7 +13,7 @@ const TALL_ENOUGH_TO_BLOCK_THE_VIEW_M = 1.25
 const LIES_FLAT_ON_THE_FLOOR = new Set(['rug'])
 
 function roomInFeet(kind: RoomKind, width: number, depth: number, height = 8, setting: RoomSetting | null = null): Room {
-  return { id: 'r_1', name: kind, kind, width_m: width * FOOT_M, depth_m: depth * FOOT_M, height_m: height * FOOT_M, setting }
+  return { id: 'r_1', name: kind, kind, width_m: width * FOOT_M, depth_m: depth * FOOT_M, height_m: height * FOOT_M, setting, layout: null }
 }
 
 const PLACES_IN_A_HOUSE: RoomSetting[] = [
@@ -94,6 +94,12 @@ describe.each(FURNISHED_KINDS)('a %s of any size', (kind) => {
           .map((second) => `${first.name} and ${second.name}`),
       )
       expect(clashes, label(room)).toEqual([])
+    }
+  })
+
+  test('looks the same when its typical layout is saved as its own', () => {
+    for (const room of rooms) {
+      expect(furnish({ ...room, layout: typicalLayout(room) }), label(room)).toEqual(furnish(room))
     }
   })
 

@@ -1,8 +1,8 @@
 import { roomOpenings, wallFrame, type WallFrame } from '../room.ts'
-import type { Room } from '../schemas.ts'
+import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import { cabinet } from './cabinets.ts'
 import { around, inset, length, middle, part, type Box, type Fixture, type FixturePart, type Span } from './parts.ts'
-import { claim, exactly, firstSlot, freeSpans, keepClear, slotIn, type Profile, type Slot, type Width } from './placement.ts'
+import { claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotIn, slotOf, type FixtureKind, type Profile, type Slot, type Width } from './placement.ts'
 import { RUG_THICKNESS_M, rug } from './rug.ts'
 
 type Bed = { width: number; length: number; pillows: number }
@@ -36,22 +36,49 @@ const CLOSET_DOOR_HEIGHT_M = 2.03
 const CLEAR_IN_FRONT_OF_CLOSET_M = 0.5
 const WIDEST_SINGLE_CLOSET_DOOR_M = 1.1
 const RUG_PAST_THE_BED_M = 0.7
+const SAME_WIDTH_M = 0.001
 
-export function bedroom(room: Room): Fixture[] {
+export function planBedroom(room: Room): PlacedFixture[] {
   const taken = keepClear(room)
   const sleeping = sleepingArea(room, taken)
   if (sleeping !== null) {
     taken.push(...claim(sleeping.slot, sleeping.profiles))
   }
   const closetSlot = closetOnAWall(room, taken)
-  const closetClaim = closetSlot === null ? [] : claim(closetSlot, [closetProfile(room)])
-  return [
-    ...(sleeping === null ? [] : bedFixtures(sleeping, rugUnderBed(sleeping, [...keepClear(room), ...closetClaim]))),
-    ...(closetSlot === null ? [] : [{ name: 'closet door', hidesWith: closetSlot.wall.side, parts: closetDoor(closetSlot, closetDoorHeight(room)) }]),
-  ]
+  return [...(sleeping === null ? [] : [placedIn('bed', sleeping.slot)]), ...(closetSlot === null ? [] : [placedIn('closet', closetSlot)])]
 }
 
+export const BEDROOM_FIXTURES = {
+  bed: {
+    label: 'Bed',
+    widths: ARRANGEMENTS.map(arrangementWidth),
+    profiles: (_room, span) => sleepingProfiles(arrangementFor(length(span))),
+    build: (room, slot, layout) => {
+      const arrangement = arrangementFor(length(slot.span))
+      const sleeping: Sleeping = { slot, arrangement, profiles: sleepingProfiles(arrangement) }
+      const closets = layout.filter((placed) => placed.name === 'closet').flatMap((placed) => claim(slotOf(room, placed), [closetProfile(room)]))
+      return bedFixtures(sleeping, rugUnderBed(sleeping, [...keepClear(room), ...closets]))
+    },
+  },
+  closet: {
+    label: 'Closet',
+    widths: [1.2, CLOSET_WIDTH.min],
+    profiles: (room) => [closetProfile(room)],
+    build: (room, slot) => [{ name: 'closet door', hidesWith: slot.wall.side, parts: closetDoor(slot, closetDoorHeight(room)) }],
+  },
+} satisfies Partial<Record<FixtureName, FixtureKind>>
+
 type Sleeping = { slot: Slot; arrangement: Arrangement; profiles: Profile[] }
+
+function sleepingProfiles(arrangement: Arrangement): Profile[] {
+  return [{ out: [0, arrangement.bed.length + 0.05], up: [0, MATTRESS_TOP_M + 0.15] }, HEAD_OF_THE_BED]
+}
+
+function arrangementFor(width: number): Arrangement {
+  const exact = ARRANGEMENTS.find((arrangement) => Math.abs(arrangementWidth(arrangement) - width) < SAME_WIDTH_M)
+  const fitting = ARRANGEMENTS.find((arrangement) => arrangementWidth(arrangement) <= width)
+  return exact ?? fitting ?? ARRANGEMENTS[ARRANGEMENTS.length - 1]
+}
 
 function sleepingArea(room: Room, taken: Box[]): Sleeping | null {
   const door = roomOpenings(room).find((opening) => opening.kind === 'door')
@@ -63,7 +90,7 @@ function sleepingArea(room: Room, taken: Box[]): Sleeping | null {
   ]
   for (const choice of choices) {
     for (const arrangement of ARRANGEMENTS) {
-      const profiles: Profile[] = [{ out: [0, arrangement.bed.length + 0.05], up: [0, MATTRESS_TOP_M + 0.15] }, HEAD_OF_THE_BED]
+      const profiles = sleepingProfiles(arrangement)
       const slot = firstSlot([choice], exactly(arrangementWidth(arrangement)), profiles, taken)
       if (slot !== null) {
         return { slot, arrangement, profiles }
