@@ -66,6 +66,32 @@ test('an address no source can match shows what to check', async () => {
   expect(screen.getByRole('button', { name: 'Build the model' })).toBeDefined()
 })
 
+test('an address the geocoders cannot pin is built from the building the contractor picks on the photo', async () => {
+  const near = { lon: -76.9378, lat: 38.9897, pinpoints: 'street' }
+  const detail = 'The address services know Baltimore Avenue but not a building at this street number.'
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ detail, near }), { status: 422 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...sampleProject(), edit_key: 'k_1' }), { status: 201 }))
+  vi.stubGlobal('fetch', fetchMock)
+  openStartPage()
+
+  await fillAndSubmit()
+  const dialog = await screen.findByRole('dialog', { name: 'Show Chalkline the building' })
+  expect(dialog.textContent).toContain(detail)
+  expect(screen.getByRole('button', { name: 'Build the model here' })).toHaveProperty('disabled', true)
+  screen.getByRole('application').focus()
+  await userEvent.keyboard('{Enter}')
+  await userEvent.click(screen.getByRole('button', { name: 'Build the model here' }))
+
+  expect(await screen.findByText('Opened /p/p_1?key=k_1')).toBeDefined()
+  const [, sent] = fetchMock.mock.calls[1] as [string, RequestInit]
+  expect(JSON.parse(String(sent.body))).toMatchObject({
+    address: '7400 Baltimore Ave',
+    picked: { lon: near.lon, lat: near.lat },
+  })
+})
+
 test('an address that is only spaces is not looked up, and the form says what is missing', async () => {
   const fetchMock = vi.fn()
   vi.stubGlobal('fetch', fetchMock)

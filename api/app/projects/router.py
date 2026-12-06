@@ -13,7 +13,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
-from app.buildings.service import AddressNotFound, SourcesUnavailable
+from app.buildings.service import SourcesUnavailable
 from app.projects import service
 from app.projects.models import Project
 from app.projects.schemas import (
@@ -66,7 +66,7 @@ def http_errors() -> Iterator[None]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from error
     except service.ScopeChanged as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except (service.InvalidScope, service.RoomOutOfPlace, AddressNotFound) as error:
+    except (service.InvalidScope, service.RoomOutOfPlace) as error:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
         ) from error
@@ -125,6 +125,7 @@ def create_project(payload: ProjectCreate, session: SessionDep) -> ProjectCreate
             payload.contractor_name,
             payload.customer_name,
             edit_key,
+            payload.picked,
         )
     return ProjectCreated(**shown_to(edit_key, project).model_dump(), edit_key=edit_key)
 

@@ -19,6 +19,13 @@ def main() -> None:
     )
     parser.add_argument("address")
     parser.add_argument(
+        "--picked",
+        nargs=2,
+        type=float,
+        metavar=("LON", "LAT"),
+        help="build from this point, as when the contractor picks the building",
+    )
+    parser.add_argument(
         "--record",
         action="store_true",
         help=f"save every response under {FIXTURES} for the tests to replay",
@@ -34,7 +41,10 @@ def main() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
-        building = service.find_or_create(session, args.address)
+        try:
+            building = service.find_or_create(session, args.address, args.picked)
+        except service.AddressNotFound as error:
+            raise SystemExit(f"{error} Near: {error.near}") from error
         print(service.BuildingRead.model_validate(building).model_dump_json(indent=2))
 
 

@@ -115,6 +115,7 @@ USA_STRUCTURES = Source(
     "CC BY 4.0",
 )
 ESTIMATE = Source("Chalkline estimate", None, None)
+CONTRACTOR_PICK = Source("Contractor's pick on the aerial photo", None, None)
 OSM_ROADS = Source("OpenStreetMap roads", None, OSM_LICENSE)
 CENSUS_ROADS = Source("US Census TIGERweb roads", None, "Public domain")
 
@@ -148,7 +149,7 @@ def describe(
 ) -> Building:
     osm_url = osm.url if isinstance(osm, sources.OsmBuilding) else None
     credits = Credits(osm=Source("OpenStreetMap", osm_url, OSM_LICENSE))
-    credits.add(geocoder, "address match and coordinates")
+    credits.add(geocoder, _what_located_it(geocoder))
     tags = osm.tags if isinstance(osm, sources.OsmBuilding) else {}
     footprint = _footprint(match, osm, structure, credits, picked_by_nearness)
     house = _looks_like_house(
@@ -177,6 +178,14 @@ def describe(
         living_area_sqft=living_area_sqft,
         sources=credits.entries(),
     )
+
+
+def _what_located_it(geocoder: Source) -> str:
+    if geocoder == CONTRACTOR_PICK:
+        return (
+            "location and building, because no address service knows this street number"
+        )
+    return "address match and coordinates"
 
 
 def face_street(
