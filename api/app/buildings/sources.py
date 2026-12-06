@@ -26,6 +26,8 @@ CENSUS_TIMEOUT_S = 15.0
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_TIMEOUT_S = 10.0
 NOMINATIM_INTERVAL_S = 1.0
+NOMINATIM_HOUSE_NUMBER_RANK = 28
+NOMINATIM_STREET_RANK = 26
 
 OVERPASS_URLS = (
     "https://overpass-api.de/api/interpreter",
@@ -148,6 +150,7 @@ class Structure:
 @dataclass(frozen=True)
 class NominatimMatch(AddressMatch):
     building: OsmBuilding | None
+    pinpoints: Literal["address", "street", "area"]
 
 
 @dataclass(frozen=True)
@@ -246,6 +249,7 @@ class _NominatimHit(BaseModel):
     type: str
     osm_type: str
     osm_id: int
+    place_rank: int
     extratags: dict[str, str] | None = None
     geojson: _Polygon | _MultiPolygon | _OtherGeometry | None = None
 
@@ -362,6 +366,7 @@ def nominatim_search(
         lon=hit.lon,
         lat=hit.lat,
         building=_nominatim_building(hit),
+        pinpoints=_pinpointed_by(hit.place_rank),
     )
 
 
@@ -567,6 +572,12 @@ def _way_url(way: _OverpassElement) -> str:
 
 def _lon_lats(way: _OverpassElement) -> list[LonLat]:
     return [(point.lon, point.lat) for point in way.geometry]
+
+
+def _pinpointed_by(place_rank: int) -> Literal["address", "street", "area"]:
+    if place_rank >= NOMINATIM_HOUSE_NUMBER_RANK:
+        return "address"
+    return "street" if place_rank >= NOMINATIM_STREET_RANK else "area"
 
 
 def _nominatim_building(hit: _NominatimHit) -> OsmBuilding | None:

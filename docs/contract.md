@@ -60,7 +60,7 @@ The lookup does not fetch the photo. The first request for `aerial_url` does.
 
 Routes:
 
-- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. When the address services do not answer, so that nobody can tell whether the address exists, the route returns 503 with a detail that says to try again in a minute.
+- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. An address that matches only a street or an area, because it has no street number or one no source knows, returns 422 with a detail that names what matched and says to add or check the street number. When the address services do not answer, so that nobody can tell whether the address exists, the route returns 503 with a detail that says to try again in a minute.
 - `GET /api/buildings/{id}` returns the Building.
 - `GET /api/buildings/{id}/aerial.jpg` returns the photo as `image/jpeg`. The first request fetches it from USGS and stores it, and adds its entry to `sources`. The response has a one year cache header, or `no-cache` while the Building still waits for a source, because its center may move. When USGS does not answer, the route returns 503, stores nothing and tries again on the next request. An unknown building returns 404.
 

@@ -77,6 +77,36 @@ def test_unmatched_address_says_what_to_check(
     assert "street number and city" in response.json()["detail"]
 
 
+def test_street_without_a_number_is_a_422_that_says_to_add_the_number(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    street = {
+        "lat": "38.9897",
+        "lon": "-76.9378",
+        "display_name": "Baltimore Avenue, Lakeland, College Park, Maryland, 20742",
+        "category": "highway",
+        "type": "primary",
+        "osm_type": "way",
+        "osm_id": 1,
+        "place_rank": 26,
+    }
+    network.override(CENSUS_HOST, answer(200, NO_CENSUS_MATCH))
+    network.override(NOMINATIM_HOST, answer(200, [street]))
+
+    response = client.post(
+        "/api/buildings", json={"address": "Baltimore Ave, College Park, MD"}
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": (
+            "The address services know Baltimore Avenue, Lakeland, College Park "
+            "but not a building at this street number. "
+            "Add the street number or check it."
+        )
+    }
+
+
 @pytest.mark.parametrize(
     ("census", "nominatim"),
     [

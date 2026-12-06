@@ -19,6 +19,8 @@ HOUSE = "7403 Dartmouth Ave, College Park, MD"
 CAMPUS = "4130 Campus Dr, College Park, MD"
 HOUSE_WITHOUT_NOMINATIM_POLYGON = "7505 Princeton Ave, College Park, MD"
 
+CENSUS_HOST = "geocoding.geo.census.gov"
+CENSUS_HAS_NO_MATCH = '{"result": {"addressMatches": []}}'
 MAIN_OVERPASS = "overpass-api.de"
 MIRROR_OVERPASS = "overpass.kumi.systems"
 NAIP_HOST = "imagery.nationalmap.gov"
@@ -118,6 +120,23 @@ def osm_has_no_outline(network: FakeNetwork) -> None:
 def nothing_is_mapped_nearby(network: FakeNetwork) -> None:
     network.override(MAIN_OVERPASS, respond(200, NOTHING_MAPPED))
     network.override(CENSUS_ROADS_HOST, respond(200, NO_FEATURES))
+
+
+def only_nominatim_matches(
+    network: FakeNetwork, place_rank: int, display_name: str
+) -> None:
+    hit = {
+        "lat": "38.9897",
+        "lon": "-76.9378",
+        "display_name": display_name,
+        "category": "highway",
+        "type": "primary",
+        "osm_type": "way",
+        "osm_id": 1,
+        "place_rank": place_rank,
+    }
+    network.override(CENSUS_HOST, respond(200, CENSUS_HAS_NO_MATCH))
+    network.override(NOMINATIM_HOST, respond(200, json.dumps([hit])))
 
 
 def photo(request: httpx.Request) -> httpx.Response:
@@ -252,6 +271,58 @@ def test_address_no_source_matches_is_rejected(
 
     with pytest.raises(service.AddressNotFound, match="street number and city"):
         service.find_or_create(session, CAMPUS)
+
+
+def test_street_without_a_known_number_is_rejected_and_names_the_street(
+    session: Session, network: FakeNetwork
+) -> None:
+    only_nominatim_matches(
+        network,
+        place_rank=26,
+        display_name="Baltimore Avenue, Lakeland, College Park, Maryland, 20742",
+    )
+
+    with pytest.raises(service.AddressNotFound) as rejected:
+        service.find_or_create(session, "Baltimore Ave, College Park, MD")
+
+    assert str(rejected.value) == (
+        "The address services know Baltimore Avenue, Lakeland, College Park "
+        "but not a building at this street number. Add the street number or check it."
+    )
+    assert session.scalar(select(func.count()).select_from(Building)) == 0
+    assert MAIN_OVERPASS not in network.hosts()
+
+
+def test_city_alone_is_rejected_and_asks_for_a_street_address(
+    session: Session, network: FakeNetwork
+) -> None:
+    only_nominatim_matches(
+        network,
+        place_rank=16,
+        display_name="College Park, Prince George's County, Maryland, United States",
+    )
+
+    with pytest.raises(service.AddressNotFound) as rejected:
+        service.find_or_create(session, "College Park, MD")
+
+    assert str(rejected.value) == (
+        "This matched College Park, Prince George's County, Maryland, "
+        "which is an area and not a building. Enter a street number and street name."
+    )
+
+
+def test_place_nominatim_matches_at_a_house_number_is_accepted(
+    session: Session, network: FakeNetwork
+) -> None:
+    only_nominatim_matches(
+        network, place_rank=28, display_name="7505, Princeton Avenue, College Park"
+    )
+    nothing_is_mapped_nearby(network)
+    network.override(USA_STRUCTURES_HOST, respond(200, NO_FEATURES))
+
+    building = service.find_or_create(session, "7505 Princeton Ave, College Park")
+
+    assert building.address == "7505, Princeton Avenue, College Park"
 
 
 def test_without_a_nominatim_polygon_overpass_finds_the_nearest_building(

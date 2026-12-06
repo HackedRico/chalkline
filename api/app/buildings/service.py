@@ -53,6 +53,7 @@ NOMINATIM_AGREEMENT_M = 150.0
 ADDRESSED_STRUCTURE_RADIUS_M = 2000
 SAME_BUILDING_M = 5.0
 ORDINAL = re.compile(r"^(\d+)(ST|ND|RD|TH)$")
+PLACE_NAME_PARTS = 3
 NEARBY_ROAD_RADIUS_M = 120
 ROADS_ASKED_WITHIN_M = 250
 SOURCES_ASKED_AT_ONCE = 4
@@ -199,7 +200,9 @@ def _nominatim_match(
 ) -> sources.NominatimMatch:
     reply = sources.nominatim_search(client, address)
     if isinstance(reply, sources.NominatimMatch):
-        return reply
+        if reply.pinpoints == "address":
+            return reply
+        raise AddressNotFound(_what_to_add(reply))
     if isinstance(census_reply, sources.NoAnswer) or isinstance(
         reply, sources.NoAnswer
     ):
@@ -208,6 +211,19 @@ def _nominatim_match(
         )
     raise AddressNotFound(
         "No source matched this address. Check the street number and city."
+    )
+
+
+def _what_to_add(match: sources.NominatimMatch) -> str:
+    place = ", ".join(match.address.split(", ")[:PLACE_NAME_PARTS])
+    if match.pinpoints == "street":
+        return (
+            f"The address services know {place} but not a building at this "
+            "street number. Add the street number or check it."
+        )
+    return (
+        f"This matched {place}, which is an area and not a building. "
+        "Enter a street number and street name."
     )
 
 
