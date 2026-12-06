@@ -39,7 +39,7 @@ test('without a known street the house faces south', () => {
 test('the front wall, the door and the walk follow the street direction', () => {
   const plan = planHouse({ ...building, street_direction: [-0.97, 0.24] })
   const doors = plan.openings.filter((opening) => opening.kind === 'door')
-  const walk = sitePatches(plan).at(-1)
+  const walk = sitePatches(plan, 200).at(-1)
 
   expect(frontHeading(plan)[0]).toBe(-1)
   expect(doors.map((door) => door.wallIndex)).toEqual([plan.frontWall])

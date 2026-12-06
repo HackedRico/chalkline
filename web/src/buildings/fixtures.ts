@@ -85,7 +85,7 @@ export const SAMPLE_BUILDINGS: { label: string; building: Building; pins: Pin[] 
   },
 ]
 
-export const SAMPLE_ROOM: Room = { id: 'r_1', name: 'Living room', kind: 'other', width_m: 5.2, depth_m: 4.1, height_m: 2.6, setting: null }
+export const SAMPLE_ROOM: Room = { id: 'r_1', name: 'Living room', kind: 'other', width_m: 5.2, depth_m: 4.1, height_m: 2.6, setting: null, layout: null }
 
 export const SAMPLE_ROOM_PINS: Pin[] = [
   scopePin({ id: 'l_7', label: '7', status: 'included', position: [0.8, 0, 0.4], normal: [0, 1, 0], title: 'Refinish the oak floor', price: '$1,600' }),

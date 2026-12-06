@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FloorPlan, type Building } from '../buildings/index.ts'
 import { roomsByFloor, roomsOnFloor, whatIsInside, whereRoomIs } from './roomList.ts'
 import { EXTERIOR, type ProjectRoom, type Role } from './schemas.ts'
@@ -12,9 +12,11 @@ type Props = {
   onOpenSpace: (spaceId: string) => void
   onAddRoom: () => void
   onRemoveRoom: () => void
+  onArrange: () => void
+  arrangement: ReactNode
 }
 
-export function PlaceBar({ building, rooms, openRoom, role, showPlan, onOpenSpace, onAddRoom, onRemoveRoom }: Props) {
+export function PlaceBar({ building, rooms, openRoom, role, showPlan, onOpenSpace, onAddRoom, onRemoveRoom, onArrange, arrangement }: Props) {
   const [listOpen, setListOpen] = useState(false)
   const barRef = useRef<HTMLElement>(null)
   const currentRef = useRef<HTMLButtonElement>(null)
@@ -101,7 +103,9 @@ export function PlaceBar({ building, rooms, openRoom, role, showPlan, onOpenSpac
         </div>
       )}
 
-      {openRoom !== null && showPlan && !listOpen && (
+      {openRoom !== null && showPlan && !listOpen && arrangement}
+
+      {openRoom !== null && showPlan && !listOpen && !arrangement && (
         <div className="places-card">
           {openRoom.level !== null && openRoom.center !== null && (
             <FloorPlan
@@ -111,15 +115,27 @@ export function PlaceBar({ building, rooms, openRoom, role, showPlan, onOpenSpac
               marked={{ ...openRoom, center: openRoom.center }}
             />
           )}
-          <p>
-            {openRoom.level === null
-              ? "A sketch from the room's size and kind. The real fixtures may sit elsewhere."
-              : "A sketch from this house's outline and the room's size. Windows are on its outside walls. The real fixtures may sit elsewhere."}
-          </p>
+          <div className="places-note">
+            <p>{roomNote(openRoom)}</p>
+            {role === 'contractor' && (
+              <button type="button" className="link" onClick={onArrange}>
+                Arrange the room
+              </button>
+            )}
+          </div>
         </div>
       )}
     </nav>
   )
+}
+
+function roomNote(room: ProjectRoom): string {
+  if (room.layout !== null) {
+    return 'The doors, windows and fixtures are where the contractor placed them.'
+  }
+  return room.level === null
+    ? "A sketch from the room's size and kind. The real fixtures may sit elsewhere."
+    : "A sketch from this house's outline and the room's size. Windows are on its outside walls. The real fixtures may sit elsewhere."
 }
 
 function PlaceChoice({ name, isOpen, onGo }: { name: string; isOpen: boolean; onGo: () => void }) {

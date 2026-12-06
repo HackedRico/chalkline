@@ -80,6 +80,59 @@ def test_unmatched_address_is_422(client: TestClient, network: FakeNetwork) -> N
     assert "street number and city" in response.json()["detail"]
 
 
+def test_unmatched_street_number_is_422_with_the_point_to_pick_near(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    street = {
+        "lat": "38.9897",
+        "lon": "-76.9378",
+        "display_name": "Baltimore Avenue, College Park, Maryland, 20742",
+        "category": "highway",
+        "type": "primary",
+        "osm_type": "way",
+        "osm_id": 1,
+        "place_rank": 26,
+    }
+    network.override(CENSUS_HOST, answer(200, {"result": {"addressMatches": []}}))
+    network.override(NOMINATIM_HOST, answer(200, [street]))
+
+    response = client.post(
+        "/api/projects", json={"address": "9 Baltimore Ave", "title": "Trim repair"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["near"] == {
+        "lon": -76.9378,
+        "lat": 38.9897,
+        "pinpoints": "street",
+    }
+
+
+def test_project_at_a_picked_point_is_at_the_typed_address(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override("overpass-api.de", answer(200, {"elements": []}))
+    for host in ("services2.arcgis.com", "tigerweb.geo.census.gov"):
+        network.override(
+            host, answer(200, {"type": "FeatureCollection", "features": []})
+        )
+
+    response = client.post(
+        "/api/projects",
+        json={
+            "address": "25 New Meadow Ln, College Park, MD",
+            "title": "Trim repair",
+            "picked": {"lon": -76.93, "lat": 38.98},
+        },
+    )
+
+    assert response.status_code == 201
+    building = response.json()["building"]
+    assert building["address"] == "25 New Meadow Ln, College Park, MD"
+    assert (building["lon"], building["lat"]) == (-76.93, 38.98)
+    assert CENSUS_HOST not in network.hosts()
+
+
 def test_lookup_outage_is_a_503_that_says_to_try_again(
     client: TestClient, network: FakeNetwork
 ) -> None:
@@ -288,6 +341,126 @@ def test_a_place_chalkline_does_not_know_is_422(
     assert response.status_code == 422
 
 
+BATHROOM_LAYOUT = {
+    "openings": [
+        {
+            "side": "north",
+            "kind": "door",
+            "center": 0.6,
+            "bottom": 0,
+            "width": 0.76,
+            "height": 2.03,
+        }
+    ],
+    "fixtures": [
+        {"name": "tub", "side": "west", "span": [0, 1.5]},
+        {"name": "toilet", "side": "east", "span": [1.2, 1.95]},
+    ],
+}
+
+
+def put_layout(
+    editor: TestClient, project_id: str, room_id: str, layout: Json
+) -> Response:
+    return editor.put(f"/api/projects/{project_id}/rooms/{room_id}/layout", json=layout)
+
+
+def test_a_room_has_no_layout_until_the_contractor_sets_one(
+    editor: TestClient, project: Json
+) -> None:
+    room_id = add_room(editor, project["id"], kind="bathroom").json()["rooms"][0]["id"]
+
+    saved = put_layout(editor, project["id"], room_id, BATHROOM_LAYOUT)
+
+    assert add_room(editor, project["id"]).json()["rooms"][1]["layout"] is None
+    assert saved.status_code == 200
+    assert saved.json()["rooms"][0]["layout"] == BATHROOM_LAYOUT
+    shown = editor.get(f"/api/projects/{project['id']}").json()
+    assert shown["rooms"][0]["layout"] == BATHROOM_LAYOUT
+
+
+def test_a_new_layout_replaces_the_old_one_and_clearing_it_goes_back_to_none(
+    editor: TestClient, project: Json
+) -> None:
+    room_id = add_room(editor, project["id"]).json()["rooms"][0]["id"]
+    put_layout(editor, project["id"], room_id, BATHROOM_LAYOUT)
+    moved = BATHROOM_LAYOUT | {
+        "fixtures": [{"name": "tub", "side": "south", "span": [2, 3.5]}]
+    }
+
+    replaced = put_layout(editor, project["id"], room_id, moved).json()
+    cleared = editor.delete(f"/api/projects/{project['id']}/rooms/{room_id}/layout")
+
+    assert replaced["rooms"][0]["layout"] == moved
+    assert cleared.status_code == 200
+    assert cleared.json()["rooms"][0]["layout"] is None
+    assert cleared.json()["revision"] == replaced["revision"] + 1
+
+
+@pytest.mark.parametrize(
+    ("change", "fix"),
+    [
+        ({"fixtures": [{"name": "tub", "side": "north", "span": [3, 4]}]}, "`span`"),
+        (
+            {"openings": [BATHROOM_LAYOUT["openings"][0] | {"center": 3.5}]},
+            "`center`",
+        ),
+        (
+            {"openings": [BATHROOM_LAYOUT["openings"][0] | {"height": 2.5}]},
+            "`height`",
+        ),
+    ],
+)
+def test_a_layout_past_the_walls_is_422_and_names_the_fix(
+    editor: TestClient, project: Json, change: Json, fix: str
+) -> None:
+    room_id = add_room(editor, project["id"]).json()["rooms"][0]["id"]
+
+    response = put_layout(editor, project["id"], room_id, BATHROOM_LAYOUT | change)
+
+    assert response.status_code == 422
+    assert fix in response.json()["detail"]
+    shown = editor.get(f"/api/projects/{project['id']}").json()
+    assert shown["rooms"][0]["layout"] is None
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    [
+        {"name": "tub", "side": "west", "span": [1.5, 0]},
+        {"name": "hot tub", "side": "west", "span": [0, 1.5]},
+        {"name": "tub", "side": "up", "span": [0, 1.5]},
+    ],
+)
+def test_a_fixture_that_cannot_be_drawn_is_422(
+    editor: TestClient, project: Json, fixture: Json
+) -> None:
+    room_id = add_room(editor, project["id"]).json()["rooms"][0]["id"]
+
+    response = put_layout(
+        editor, project["id"], room_id, {"openings": [], "fixtures": [fixture]}
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        {"openings": BATHROOM_LAYOUT["openings"] * 25, "fixtures": []},
+        {"openings": [], "fixtures": BATHROOM_LAYOUT["fixtures"][:1] * 41},
+    ],
+)
+def test_a_layout_with_too_many_pieces_is_422(
+    editor: TestClient, project: Json, layout: Json
+) -> None:
+    room_id = add_room(editor, project["id"]).json()["rooms"][0]["id"]
+
+    response = put_layout(editor, project["id"], room_id, layout)
+
+    assert response.status_code == 422
+
+
 def test_a_place_in_a_room_is_422_and_names_the_fix(
     editor: TestClient, project: Json
 ) -> None:
@@ -329,6 +502,7 @@ def test_patch_with_explicit_null_title_is_422(
         ("get", "/api/projects/p_nope00"),
         ("post", "/api/projects/p_nope00/agreement"),
         ("delete", "/api/projects/{id}/rooms/r_nope00"),
+        ("delete", "/api/projects/{id}/rooms/r_nope00/layout"),
         ("delete", "/api/projects/{id}/lines/l_nope00"),
         ("delete", "/api/projects/{id}/lines/l_nope00/photos/ph_nope00"),
         ("get", "/api/projects/{id}/lines/l_nope00/photos/ph_nope00.jpg"),
@@ -349,6 +523,8 @@ def test_missing_resources_are_404(
 CHANGES = [
     ("post", "/api/projects/{id}/rooms"),
     ("delete", "/api/projects/{id}/rooms/r_nope00"),
+    ("put", "/api/projects/{id}/rooms/r_nope00/layout"),
+    ("delete", "/api/projects/{id}/rooms/r_nope00/layout"),
     ("post", "/api/projects/{id}/lines"),
     ("patch", "/api/projects/{id}/lines/l_nope00"),
     ("delete", "/api/projects/{id}/lines/l_nope00"),

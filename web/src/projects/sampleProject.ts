@@ -23,7 +23,7 @@ export function sampleLine(changes: Partial<ScopeLine> = {}): ScopeLine {
 }
 
 export function sampleRoom(changes: Partial<ProjectRoom> = {}): ProjectRoom {
-  return { id: 'r_1', name: 'Kitchen', kind: 'kitchen', width_m: 4, depth_m: 3, height_m: 2.6, level: null, center: null, ...changes }
+  return { id: 'r_1', name: 'Kitchen', kind: 'kitchen', width_m: 4, depth_m: 3, height_m: 2.6, level: null, center: null, layout: null, ...changes }
 }
 
 export function sampleProject(changes: Partial<Project> = {}): Project {
