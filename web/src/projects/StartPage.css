@@ -704,13 +704,13 @@
   }
 
   .demo-model {
-    height: clamp(440px, 46vw, 600px);
+    height: clamp(540px, 50vw, 600px);
     border-right: 2px solid var(--ink);
     border-bottom: 0;
   }
 
   .demo-scope {
-    max-height: clamp(440px, 46vw, 600px);
+    max-height: clamp(540px, 50vw, 600px);
     overflow-y: auto;
   }
 
