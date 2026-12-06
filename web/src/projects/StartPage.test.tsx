@@ -1,9 +1,30 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { SpaceViewer } from '../buildings/index.ts'
 import { sampleProject } from './sampleProject.ts'
 import { StartPage } from './StartPage.tsx'
+
+const viewer = vi.hoisted(() => ({ hasWebGl: true }))
+
+vi.mock(import('../buildings/index.ts'), async (importOriginal) => {
+  const FakeSpaceViewer: typeof SpaceViewer = ({ pins, selectedPinId, onSelectPin }) => {
+    if (!viewer.hasWebGl) throw new Error('WebGL is not available')
+    const selected = pins.find((pin) => pin.id === selectedPinId)
+    return (
+      <div>
+        {pins.map((pin) => (
+          <button key={pin.id} type="button" onClick={() => onSelectPin(pin.id)}>
+            {`Pin: ${pin.description}`}
+          </button>
+        ))}
+        <p>{selected === undefined ? 'The model shows the whole house' : `The model shows ${selected.description}`}</p>
+      </div>
+    )
+  }
+  return { ...(await importOriginal()), SpaceViewer: FakeSpaceViewer }
+})
 
 function OpenedLink() {
   const { pathname, search } = useLocation()
@@ -29,11 +50,13 @@ async function fillAndSubmit() {
 
 beforeEach(() => {
   window.localStorage.clear()
+  viewer.hasWebGl = true
 })
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 test('an address and a job title open the new project on its edit link', async () => {
@@ -112,7 +135,7 @@ test('says what it is reading while the model is being built', async () => {
 
   await fillAndSubmit()
 
-  expect(screen.getByRole('status').textContent).toContain('This can take up to a minute')
+  expect(screen.getByRole('status').textContent).toContain('This usually takes a few seconds')
   expect(screen.getByRole('button', { name: 'Building the model' })).toHaveProperty('disabled', true)
 })
 
@@ -123,4 +146,35 @@ test('the button at the foot of the page puts the cursor in the address box', as
   await userEvent.click(screen.getByRole('button', { name: 'Type an address' }))
 
   expect(document.activeElement).toBe(screen.getByLabelText('Address of the job'))
+})
+
+test('picking a line of the sample job turns the model to its pin and shows why it is there', async () => {
+  openStartPage()
+  const sampleLines = screen.getByRole('list', { name: 'Lines of the sample job' })
+
+  await userEvent.click(within(sampleLines).getByRole('button', { name: /Repaint the front door/ }))
+
+  expect(screen.getByText('The model shows Line 3, In the price: Repaint the front door')).toBeDefined()
+  expect(screen.getByText('Two coats, in the same red.')).toBeDefined()
+})
+
+test('picking a pin on the sample model marks its line in the list', async () => {
+  openStartPage()
+  const sampleLines = screen.getByRole('list', { name: 'Lines of the sample job' })
+
+  await userEvent.click(screen.getByRole('button', { name: 'Pin: Line 4, Not in the price: Repaint the whole right wall' }))
+
+  const line = within(sampleLines).getByRole('button', { name: /Repaint the whole right wall/ })
+  expect(line.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText('It was in the first quote. Taken out to lower the price.')).toBeDefined()
+})
+
+test('a browser that cannot draw the model shows a picture of the sample job and the list still works', async () => {
+  viewer.hasWebGl = false
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  openStartPage()
+
+  expect(screen.getByRole('img', { name: /The sample house as a 3D model/ })).toBeDefined()
+  await userEvent.click(screen.getByRole('button', { name: /Repaint the front door/ }))
+  expect(screen.getByText('Two coats, in the same red.')).toBeDefined()
 })

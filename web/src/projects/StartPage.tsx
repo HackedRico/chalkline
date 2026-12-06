@@ -5,14 +5,16 @@ import { displayAddress } from './address.ts'
 import { createProject } from './api.ts'
 import { contractorPath } from './links.ts'
 import { recentJobs } from './recentJobs.ts'
+import { StartDemo } from './StartDemo.tsx'
 import { StartStory } from './StartStory.tsx'
 import './projects.css'
 import './StartPage.css'
 
 const LOOKUP_STEPS = [
   'The US Census matches the address.',
-  'OpenStreetMap gives the outline of the building.',
-  'The Maryland property record gives the floors and the year built.',
+  'OpenStreetMap or the USA Structures map from FEMA gives the outline and the height.',
+  'Roads from OpenStreetMap or the Census show which side faces the street.',
+  'In Maryland, the property record gives the floors and the year built.',
 ]
 
 const SAMPLE = { address: '7403 Dartmouth Ave, College Park, MD', title: 'Trim and porch repair' }
@@ -69,15 +71,19 @@ export function StartPage() {
           <span className="wordmark-tape" aria-hidden="true" />
           Chalkline
         </span>
-        <a href="#how">How a job goes</a>
+        <nav aria-label="On this page">
+          <a href="#why">Why</a>
+          <a href="#how">How a job goes</a>
+          <a href="#questions">Questions</a>
+        </nav>
       </header>
       <section className="start-hero">
-        <h1>See the job on the building before anyone signs</h1>
         <div className="start-pitch">
+          <h1>Put your quote on the customer's house</h1>
           <p className="start-lede">
-            Chalkline draws your customer's building in 3D from public records. You pin each line of
-            the quote to the spot it is for, and your customer sees what the price covers and what
-            it does not.
+            Type the address of the job and Chalkline draws the building in 3D from public records.
+            Pin each line of your quote to the spot it covers, then send your customer a link to the
+            same model. You both see what the price pays for before anyone signs.
           </p>
           <form className="start-form" onSubmit={start}>
             <label className="field">
@@ -121,13 +127,18 @@ export function StartPage() {
               </div>
             </details>
             {failure !== null && <p role="alert">{failure}</p>}
-            <button type="submit" className="button button-primary button-big" disabled={finding}>
-              {finding ? 'Building the model' : 'Build the model'}
-            </button>
+            <div className="start-submit">
+              <button type="submit" className="button button-primary button-big" disabled={finding}>
+                {finding ? 'Building the model' : 'Build the model'}
+              </button>
+              <button type="button" className="link" onClick={useSample}>
+                Fill in a sample address
+              </button>
+            </div>
             {finding && (
               <div className="start-progress" role="status">
                 <span className="start-progress-bar" aria-hidden="true" />
-                <p>This can take up to a minute. Chalkline is reading public records:</p>
+                <p>This usually takes a few seconds. Chalkline is reading public records:</p>
                 <ul>
                   {LOOKUP_STEPS.map((step) => (
                     <li key={step}>{step}</li>
@@ -135,9 +146,6 @@ export function StartPage() {
                 </ul>
               </div>
             )}
-            <button type="button" className="link" onClick={useSample}>
-              Fill in a sample address
-            </button>
           </form>
           {jobs.length > 0 && (
             <section className="start-jobs">
@@ -153,15 +161,7 @@ export function StartPage() {
             </section>
           )}
         </div>
-        <figure className="start-shot">
-          <img
-            src="/sample-job.jpg"
-            alt="A two story house as a 3D model with numbered pins on the walls, beside a list of work with prices that add up to $1,550"
-          />
-          <figcaption>
-            A real address in College Park. Blue pins are in the price, dashed pins are not.
-          </figcaption>
-        </figure>
+        <StartDemo />
       </section>
       <StartStory onStart={() => addressInput.current?.focus()} />
     </main>
