@@ -34,7 +34,6 @@ OVERPASS_URLS = (
     "https://overpass.kumi.systems/api/interpreter",
 )
 OVERPASS_TIMEOUT_S = 12.0
-OVERPASS_ROADS_TIMEOUT_S = 10.0
 MIN_CLOSED_WAY_NODES = 4
 MIN_LINE_NODES = 2
 
@@ -385,7 +384,7 @@ def overpass_nearby(
         ");"
         "out tags geom;"
     )
-    ways = _overpass_ways(client, query, OVERPASS_TIMEOUT_S)
+    ways = _overpass_ways(client, query)
     if isinstance(ways, NoAnswer):
         return ways
     return OsmNearby(
@@ -396,18 +395,6 @@ def overpass_nearby(
         ],
         roads=_roads([way for way in ways if "building" not in way.tags]),
     )
-
-
-def overpass_roads(
-    client: httpx.Client, lon: float, lat: float, radius_m: int
-) -> list[OsmRoad] | NoAnswer:
-    query = (
-        "[out:json][timeout:8];"
-        f'way(around:{radius_m},{lat},{lon})["highway"];'
-        "out tags geom;"
-    )
-    ways = _overpass_ways(client, query, OVERPASS_ROADS_TIMEOUT_S)
-    return ways if isinstance(ways, NoAnswer) else _roads(ways)
 
 
 def naip_aerial(
@@ -542,11 +529,11 @@ def maryland_assessment(
 
 
 def _overpass_ways(
-    client: httpx.Client, query: str, timeout_s: float
+    client: httpx.Client, query: str
 ) -> list[_OverpassElement] | NoAnswer:
     for url in OVERPASS_URLS:
         request = client.build_request(
-            "POST", url, data={"data": query}, timeout=timeout_s
+            "POST", url, data={"data": query}, timeout=OVERPASS_TIMEOUT_S
         )
         response = _parse(_OVERPASS, _fetch(client, request), "Overpass")
         if response is None or isinstance(response, NoAnswer):

@@ -288,9 +288,9 @@ def _survey(
         and _is_nearest_guess(osm, structure, census, replies.nominatim),
     )
     spot = (building.lon, building.lat)
-    osm_roads = _roads_near(client, building, match, replies.nearby)
+    osm_roads = _roads_near(spot, match, _answered(replies.nearby))
     census_roads = None
-    side = street_side(_answered(osm_roads) or [], spot, census)
+    side = street_side(osm_roads, spot, census)
     if side is not None:
         face_street(building, side)
     else:
@@ -299,7 +299,7 @@ def _survey(
         if side is not None:
             face_street(building, side, CENSUS_ROADS)
     asked = {
-        OVERPASS: (replies.nearby, osm_roads),
+        OVERPASS: (replies.nearby,),
         USA_STRUCTURES.name: (replies.numbered, structure_reply),
         MARYLAND.name: (replies.assessment,),
         CENSUS_ROADS.name: (census_roads,),
@@ -313,18 +313,14 @@ def _survey(
 
 
 def _roads_near(
-    client: httpx.Client,
-    building: Building,
-    match: sources.AddressMatch,
-    nearby: sources.OsmNearby | sources.NoAnswer,
-) -> list[sources.OsmRoad] | sources.NoAnswer:
-    if isinstance(nearby, sources.NoAnswer):
-        return nearby
-    spot = (building.lon, building.lat)
+    spot: LonLat, match: sources.AddressMatch, nearby: sources.OsmNearby | None
+) -> list[sources.OsmRoad]:
+    if nearby is None:
+        return []
     ((east_m, north_m),) = to_east_north([(match.lon, match.lat)], spot)
     reach_m = ROADS_ASKED_WITHIN_M - math.hypot(east_m, north_m)
     if reach_m < NEARBY_ROAD_RADIUS_M:
-        return sources.overpass_roads(client, *spot, NEARBY_ROAD_RADIUS_M)
+        return []
     return [
         road
         for road in nearby.roads

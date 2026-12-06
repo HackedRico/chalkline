@@ -396,24 +396,41 @@ def test_building_far_from_the_address_point_faces_the_street_beside_it(
 ) -> None:
     census_point = (-76.930669226443, 38.979307301809)
     far_house = structure("7403 DARTMOUTH AVENUE", 400, 0, origin=census_point)
-    street_east_of_it = way(
+    street_by_the_address_point = way(
         7,
         {"highway": "residential", "name": "Dartmouth Avenue"},
-        [to_lon_lat(end, census_point) for end in [(435, -50), (435, 60)]],
+        [to_lon_lat(end, census_point) for end in [(-10, -200), (-10, 200)]],
     )
+    street_east_of_the_house = {
+        "type": "Feature",
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [
+                to_lon_lat(end, census_point) for end in [(435, -50), (435, 60)]
+            ],
+        },
+        "properties": {"NAME": "Dartmouth Ave", "MTFCC": "S1400"},
+    }
 
-    def street_is_mapped_only_near_the_house(request: httpx.Request) -> httpx.Response:
-        near_the_house = b"around%3A120%2C" in request.content
-        found = [street_east_of_it] if near_the_house else []
-        return respond(200, json.dumps({"elements": found}))(request)
+    def census_local_roads(request: httpx.Request) -> httpx.Response:
+        local = request.url.path.endswith("/8/query")
+        features = [street_east_of_the_house] if local else []
+        body = {"type": "FeatureCollection", "features": features}
+        return respond(200, json.dumps(body))(request)
 
     network.override(NOMINATIM_HOST, respond(200, "[]"))
     network.override(USA_STRUCTURES_HOST, respond(200, structures_body(far_house)))
-    network.override(MAIN_OVERPASS, street_is_mapped_only_near_the_house)
+    network.override(
+        MAIN_OVERPASS,
+        respond(200, json.dumps({"elements": [street_by_the_address_point]})),
+    )
+    network.override(CENSUS_ROADS_HOST, census_local_roads)
 
     building = service.find_or_create(session, HOUSE)
 
     assert building.street_direction == pytest.approx([1, 0], abs=0.01)
+    assert used_for(building, CENSUS_ROADS_CREDIT) == ["which side faces the street"]
+    assert network.hosts().count(MAIN_OVERPASS) == 1
 
 
 def test_unreachable_overpass_falls_back_to_a_named_rectangle(

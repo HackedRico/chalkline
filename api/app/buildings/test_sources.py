@@ -121,40 +121,6 @@ def test_requests_identify_dry_fit(network: FakeNetwork) -> None:
     assert network.requests[-1].headers["user-agent"] == sources.USER_AGENT
 
 
-def test_overpass_roads_reads_each_highway_as_a_line(network: FakeNetwork) -> None:
-    street = {
-        "type": "way",
-        "id": 7,
-        "tags": {"highway": "residential", "name": "Dartmouth Avenue"},
-        "geometry": [{"lat": 38.98, "lon": -76.93}, {"lat": 38.981, "lon": -76.93}],
-    }
-    single_node = {
-        "type": "way",
-        "id": 8,
-        "tags": {"highway": "footway"},
-        "geometry": [{"lat": 38.98, "lon": -76.93}],
-    }
-    network.override(
-        OVERPASS_HOST,
-        lambda request: httpx.Response(
-            200, json={"elements": [street, single_node]}, request=request
-        ),
-    )
-
-    with sources.open_client() as client:
-        roads = sources.overpass_roads(client, -76.93, 38.98, 120)
-
-    assert roads == [
-        sources.OsmRoad(
-            url="https://www.openstreetmap.org/way/7",
-            line=[(-76.93, 38.98), (-76.93, 38.981)],
-            tags={"highway": "residential", "name": "Dartmouth Avenue"},
-        )
-    ]
-    query = parse_qs(network.requests[-1].content.decode())["data"][0]
-    assert 'way(around:120,38.98,-76.93)["highway"]' in query
-
-
 def test_overpass_nearby_sorts_one_reply_into_buildings_and_roads(
     network: FakeNetwork,
 ) -> None:
@@ -171,10 +137,16 @@ def test_overpass_nearby_sorts_one_reply_into_buildings_and_roads(
         "tags": {"highway": "residential"},
         "geometry": [{"lat": 38.98, "lon": -76.93}, {"lat": 38.981, "lon": -76.93}],
     }
+    single_node = {
+        "type": "way",
+        "id": 8,
+        "tags": {"highway": "footway"},
+        "geometry": [{"lat": 38.98, "lon": -76.93}],
+    }
     network.override(
         OVERPASS_HOST,
         lambda request: httpx.Response(
-            200, json={"elements": [street, house]}, request=request
+            200, json={"elements": [street, single_node, house]}, request=request
         ),
     )
 
