@@ -1,0 +1,6 @@
+{
+ "request": "GET https://nsi.sec.usace.army.mil/nsiapi/structures?bbox=-76.9306114%2C38.9793523%2C-76.9305188%2C38.9793523%2C-76.9305188%2C38.9794242%2C-76.9306114%2C38.9794242%2C-76.9306114%2C38.9793523 ",
+ "status": 200,
+ "content_type": "application/json",
+ "body": "{\"type\": \"FeatureCollection\",\"features\":[]}"
+}

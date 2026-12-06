@@ -1,0 +1,6 @@
+{
+ "request": "GET https://nsi.sec.usace.army.mil/nsiapi/structures?bbox=-76.9303666%2C38.9796156%2C-76.9302444%2C38.9796156%2C-76.9302444%2C38.9797321%2C-76.9303666%2C38.9797321%2C-76.9303666%2C38.9796156 ",
+ "status": 200,
+ "content_type": "application/json",
+ "body": "{\"type\": \"FeatureCollection\",\"features\":[{\"type\": \"Feature\",\"geometry\": {\"type\": \"Point\",\"coordinates\": [-76.930306, 38.979674]},\"properties\":{\"bid\":\"87C5X3H9+VV8-3-2-2-2\",\"bldgtype\":\"W\",\"bldheight\":7.47,\"cbfips\":\"240339800001044\",\"creprcnt\":0.3,\"crerank\":0.83,\"depindex\":0.97,\"fd_id\":114023889,\"firmzone\":\"X\",\"found_ht\":2,\"found_type\":\"B\",\"ftprntid\":\"24033_284509\",\"ftprntsqft\":849,\"ftprntsrc\":\"NGA\",\"fullrep\":284603.66,\"grnd_elv_m\":19.092579,\"ground_elv\":62.639694,\"med_yr_blt\":2002,\"novehprob\":0.34,\"num_story\":2,\"o65disable\":0.08,\"occtype\":\"RES1-2SWB\",\"pctlowclr\":0.45,\"pop2amo65\":0,\"pop2amu65\":5,\"pop2pmo65\":0,\"pop2pmu65\":0,\"resunits\":1,\"source\":\"P\",\"sqft\":1712,\"st_damcat\":\"RES\",\"static_bfe\":-9999,\"students\":0,\"u65disable\":0.01,\"usastrucid\":\"7305607\",\"val_cont\":73285.44245,\"val_struct\":146570.8849,\"val_vehic\":10783.81,\"vehperunit\":1.21,\"x\":-76.930305503937,\"y\":38.979673811709,\"zone_sub\":\"AREA OF MINIMAL FLOOD HAZARD\"}}]}"
+}

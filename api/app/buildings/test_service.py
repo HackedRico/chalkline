@@ -39,6 +39,8 @@ USA_STRUCTURES_HOST = "services2.arcgis.com"
 USA_STRUCTURES_CREDIT = "FEMA and ORNL USA Structures"
 CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
 CENSUS_ROADS_CREDIT = "US Census TIGERweb roads"
+NSI_HOST = "nsi.sec.usace.army.mil"
+NSI_CREDIT = "USACE National Structure Inventory"
 NOTHING_MAPPED = '{"elements": []}'
 PICKED_BY_NEARNESS = (
     "building as the one nearest the address point "
@@ -692,11 +694,27 @@ def test_rural_house_is_found_by_its_address_a_kilometer_from_the_census_point(
     assert used_for(building, CENSUS_ROADS_CREDIT) == ["which side faces the street"]
 
 
-def test_manufactured_home_outside_maryland_has_one_level(
+def test_house_outside_maryland_gets_its_levels_from_the_structure_inventory(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(MAIN_OVERPASS, unreachable)
     network.override(MIRROR_OVERPASS, unreachable)
+
+    building = service.find_or_create(session, MANUFACTURED_HOME)
+
+    assert building.address.endswith(", AZ, 85119")
+    assert building.levels == 1
+    assert used_for(building, NSI_CREDIT) == ["levels"]
+    assert building.year_built is None
+    assert building.unanswered == ["Overpass"]
+
+
+def test_manufactured_home_has_one_level_while_the_structure_inventory_is_down(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    network.override(MIRROR_OVERPASS, unreachable)
+    network.override(NSI_HOST, respond(503))
 
     building = service.find_or_create(session, MANUFACTURED_HOME)
 
@@ -711,6 +729,26 @@ def test_manufactured_home_outside_maryland_has_one_level(
         "levels as 1 for a manufactured home"
     )
     assert building.street_direction == [1.0, -0.0]
+    assert building.unanswered == ["Overpass", NSI_CREDIT]
+
+
+def test_inventory_point_nearest_the_middle_of_the_footprint_is_used() -> None:
+    footprint = structure(None, 0, 0, side_m=20).ring
+    at_the_edge = sources.InventoryPoint(to_lon_lat((1, 1), ORIGIN), stories=1)
+    in_the_middle = sources.InventoryPoint(to_lon_lat((10, 11), ORIGIN), stories=3)
+    next_door = sources.InventoryPoint(to_lon_lat((25, 10), ORIGIN), stories=2)
+
+    assert (
+        service.inventory_inside([at_the_edge, next_door, in_the_middle], footprint)
+        is in_the_middle
+    )
+
+
+def test_inventory_point_outside_the_footprint_is_not_used() -> None:
+    footprint = structure(None, 0, 0, side_m=20).ring
+    next_door = sources.InventoryPoint(to_lon_lat((22, 10), ORIGIN), stories=2)
+
+    assert service.inventory_inside([next_door], footprint) is None
 
 
 def test_structure_with_the_address_wins_over_same_number_on_other_streets() -> None:

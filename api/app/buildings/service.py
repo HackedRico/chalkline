@@ -27,6 +27,7 @@ from app.buildings.survey import (
     CENSUS_ROADS,
     MARYLAND,
     NOMINATIM,
+    NSI,
     USA_STRUCTURES,
     MissingBuilding,
     StreetSide,
@@ -279,6 +280,8 @@ def _survey(
     structure = _answered(structure_reply)
     if isinstance(osm, MissingBuilding) and structure is None:
         osm = MissingBuilding(f"{osm.reason} and {_why_no_structure(structure_reply)}")
+    ring = _chosen_ring(osm, structure)
+    inventory_reply = sources.nsi_structures(client, ring) if ring else None
     building = describe(
         match,
         osm,
@@ -287,6 +290,7 @@ def _survey(
         structure=structure,
         picked_by_nearness=addressed is None
         and _is_nearest_guess(osm, structure, census, replies.nominatim),
+        inventory=inventory_inside(_answered(inventory_reply) or [], ring),
     )
     spot = (building.lon, building.lat)
     osm_roads = _roads_near(spot, match, _answered(replies.nearby))
@@ -303,6 +307,7 @@ def _survey(
         OVERPASS: (replies.nearby,),
         USA_STRUCTURES.name: (replies.numbered, structure_reply),
         MARYLAND.name: (replies.assessment,),
+        NSI.name: (inventory_reply,),
         CENSUS_ROADS.name: (census_roads,),
     }
     building.unanswered = [
@@ -441,6 +446,30 @@ def _structure(
     if isinstance(near, sources.NoAnswer):
         return near
     return nearest_structure(near, middle, SAME_BUILDING_M)
+
+
+def _chosen_ring(
+    osm: sources.OsmBuilding | MissingBuilding, structure: sources.Structure | None
+) -> list[LonLat] | None:
+    if isinstance(osm, sources.OsmBuilding):
+        return osm.ring
+    return structure.ring if structure is not None else None
+
+
+def inventory_inside(
+    points: list[sources.InventoryPoint], ring: list[LonLat] | None
+) -> sources.InventoryPoint | None:
+    if not ring:
+        return None
+    middle = _middle(ring)
+    outline = to_east_north(ring, middle)
+    inside = [
+        (math.hypot(*spot), point)
+        for point in points
+        for spot in to_east_north([point.location], middle)
+        if distance_to_ring(spot, outline) == 0
+    ]
+    return min(inside, key=lambda reach: reach[0], default=(math.inf, None))[1]
 
 
 def _why_no_structure(

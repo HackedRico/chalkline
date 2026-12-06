@@ -11,6 +11,7 @@ MARYLAND_HOST = "opendata.maryland.gov"
 OVERPASS_HOST = "overpass-api.de"
 NAIP_HOST = "imagery.nationalmap.gov"
 CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
+NSI_HOST = "nsi.sec.usace.army.mil"
 JPEG = b"\xff\xd8\xff\xe0 aerial"
 HOUSE = sources.CensusMatch(
     address="4602 HARTWICK RD, COLLEGE PARK, MD, 20740",
@@ -264,6 +265,52 @@ def test_usa_structures_is_not_asked_about_an_unusual_house_number(
         assert sources.usa_structures(client, -76.93, 38.98, 2000, "12' OR 1=1") == []
 
     assert network.requests == []
+
+
+def inventory_point(lon: float, lat: float, stories: int | None) -> dict:
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [lon, lat]},
+        "properties": {"num_story": stories, "med_yr_blt": 2002},
+    }
+
+
+def test_nsi_asks_for_the_box_around_the_footprint_and_keeps_story_counts(
+    network: FakeNetwork,
+) -> None:
+    reply = {
+        "type": "FeatureCollection",
+        "features": [
+            inventory_point(-76.9303, 38.9797, 2),
+            inventory_point(-76.9302, 38.9796, None),
+            inventory_point(-76.9301, 38.9795, 0),
+        ],
+    }
+    network.override(
+        NSI_HOST, lambda request: httpx.Response(200, json=reply, request=request)
+    )
+    ring = [(-76.9304, 38.9796), (-76.9302, 38.9798), (-76.9300, 38.9797)]
+
+    with sources.open_client() as client:
+        points = sources.nsi_structures(client, ring)
+
+    assert points == [sources.InventoryPoint((-76.9303, 38.9797), stories=2)]
+    assert network.requests[-1].url.params["bbox"] == (
+        "-76.9304000,38.9796000,-76.9300000,38.9796000,-76.9300000,38.9798000,"
+        "-76.9304000,38.9798000,-76.9304000,38.9796000"
+    )
+
+
+def test_nsi_reply_of_another_shape_counts_as_no_answer(network: FakeNetwork) -> None:
+    network.override(
+        NSI_HOST,
+        lambda request: httpx.Response(200, json={"message": "down"}, request=request),
+    )
+
+    with sources.open_client() as client:
+        reply = sources.nsi_structures(client, [(-76.93, 38.98), (-76.92, 38.99)])
+
+    assert isinstance(reply, sources.NoAnswer)
 
 
 def test_census_roads_reads_the_local_secondary_and_primary_road_layers(

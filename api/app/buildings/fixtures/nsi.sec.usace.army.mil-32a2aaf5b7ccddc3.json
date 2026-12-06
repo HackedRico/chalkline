@@ -1,0 +1,6 @@
+{
+ "request": "GET https://nsi.sec.usace.army.mil/nsiapi/structures?bbox=-111.5324101%2C33.3954487%2C-111.5321629%2C33.3954487%2C-111.5321629%2C33.3956091%2C-111.5324101%2C33.3956091%2C-111.5324101%2C33.3954487 ",
+ "status": 200,
+ "content_type": "application/json",
+ "body": "{\"type\": \"FeatureCollection\",\"features\":[{\"type\": \"Feature\",\"geometry\": {\"type\": \"Point\",\"coordinates\": [-111.532292, 33.395552]},\"properties\":{\"bid\":\"855C9FW9+63G-2-4-3-4\",\"bldgtype\":\"H\",\"bldheight\":-1,\"cbfips\":\"040210003152003\",\"creprcnt\":0.16,\"crerank\":0.36,\"depindex\":0.73,\"fd_id\":31019601,\"firmzone\":\"AE\",\"found_ht\":2,\"found_type\":\"C\",\"ftprntid\":\"04021_32815\",\"ftprntsqft\":1174,\"ftprntsrc\":\"Bing\",\"fullrep\":92322.89,\"grnd_elv_m\":514.98663,\"ground_elv\":1689.5887,\"med_yr_blt\":1991,\"novehprob\":0.06,\"num_story\":1,\"o65disable\":0.24,\"occtype\":\"RES2\",\"pctlowclr\":0.41,\"pop2amo65\":1,\"pop2amu65\":2,\"pop2pmo65\":1,\"pop2pmu65\":1,\"resunits\":1,\"source\":\"P\",\"sqft\":1152,\"st_damcat\":\"RES\",\"static_bfe\":-9999,\"students\":0,\"u65disable\":0.07,\"usastrucid\":\"\",\"val_cont\":77324.44539265345,\"val_struct\":77324.44539265345,\"val_vehic\":19912.12,\"vehperunit\":1.55,\"x\":-111.532291503538,\"y\":33.395552111948,\"zone_sub\":\"\"}}]}"
+}

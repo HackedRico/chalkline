@@ -114,6 +114,11 @@ USA_STRUCTURES = Source(
     "https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24",
     "CC BY 4.0",
 )
+NSI = Source(
+    "USACE National Structure Inventory",
+    "https://www.hec.usace.army.mil/confluence/nsi",
+    "Public domain",
+)
 ESTIMATE = Source("Chalkline estimate", None, None)
 OSM_ROADS = Source("OpenStreetMap roads", None, OSM_LICENSE)
 CENSUS_ROADS = Source("US Census TIGERweb roads", None, "Public domain")
@@ -145,6 +150,7 @@ def describe(
     geocoder: Source,
     structure: sources.Structure | None = None,
     picked_by_nearness: bool = False,
+    inventory: sources.InventoryPoint | None = None,
 ) -> Building:
     osm_url = osm.url if isinstance(osm, sources.OsmBuilding) else None
     credits = Credits(osm=Source("OpenStreetMap", osm_url, OSM_LICENSE))
@@ -157,7 +163,14 @@ def describe(
     tagged_height = _parse_height(tags.get("height"))
     measured_height = _measured_height(structure)
     levels = _levels(
-        tags, tagged_height, assessment, house, credits, structure, measured_height
+        tags,
+        tagged_height,
+        assessment,
+        house,
+        credits,
+        structure,
+        measured_height,
+        inventory,
     )
     year_built = assessment.year_built if assessment else None
     living_area_sqft = assessment.living_area_sqft if assessment else None
@@ -256,6 +269,7 @@ def _levels(
     credits: Credits,
     structure: sources.Structure | None = None,
     measured_height: float | None = None,
+    inventory: sources.InventoryPoint | None = None,
 ) -> int:
     tagged_levels = _parse_levels(tags.get("building:levels"))
     if tagged_levels is not None:
@@ -264,6 +278,9 @@ def _levels(
     if assessment is not None and assessment.levels is not None:
         credits.add(MARYLAND, "levels")
         return assessment.levels
+    if inventory is not None:
+        credits.add(NSI, "levels")
+        return inventory.stories
     if structure is not None and structure.occupancy == sources.MANUFACTURED_HOME:
         credits.add(ESTIMATE, "levels as 1 for a manufactured home")
         return 1

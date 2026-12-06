@@ -3,6 +3,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -59,6 +60,9 @@ HALL_OCCUPANCY_CLASSES = frozenset(
     {"Assembly", "Industrial", "Agriculture", "Utility and Misc"}
 )
 HALL_OCCUPANCIES = frozenset({"Wholesale Trade"})
+
+NSI_URL = "https://nsi.sec.usace.army.mil/nsiapi/structures"
+NSI_TIMEOUT_S = 10.0
 
 CENSUS_ROADS_URL = (
     "https://tigerweb.geo.census.gov/arcgis/rest/services"
@@ -144,6 +148,12 @@ class Structure:
     occupancy_class: str | None
     occupancy: str | None
     height_m: float | None
+
+
+@dataclass(frozen=True)
+class InventoryPoint:
+    location: LonLat
+    stories: int
 
 
 @dataclass(frozen=True)
@@ -286,6 +296,24 @@ class _StructuresResponse(BaseModel):
     features: list[_StructureFeature]
 
 
+class _Point(BaseModel):
+    type: Literal["Point"]
+    coordinates: tuple[float, float]
+
+
+class _InventoryProperties(BaseModel):
+    num_story: int | None = None
+
+
+class _InventoryFeature(BaseModel):
+    geometry: _Point
+    properties: _InventoryProperties
+
+
+class _InventoryResponse(BaseModel):
+    features: list[_InventoryFeature]
+
+
 class _CensusRoadProperties(BaseModel):
     name: str | None = Field(default=None, alias="NAME")
     feature_class: str | None = Field(default=None, alias="MTFCC")
@@ -312,6 +340,7 @@ _OVERPASS = TypeAdapter(_OverpassResponse)
 _MARYLAND = TypeAdapter(list[_MarylandRecord])
 _STRUCTURES = TypeAdapter(_StructuresResponse)
 _CENSUS_ROADS = TypeAdapter(_CensusRoadsResponse)
+_INVENTORY = TypeAdapter(_InventoryResponse)
 
 
 def census_match(client: httpx.Client, address: str) -> CensusMatch | None | NoAnswer:
@@ -458,6 +487,33 @@ def usa_structures(
         for feature in response.features
         if (ring := _outer_ring(feature.geometry)) is not None
         and len(ring) >= MIN_CLOSED_WAY_NODES
+    ]
+
+
+def nsi_structures(
+    client: httpx.Client, ring: Sequence[LonLat]
+) -> list[InventoryPoint] | NoAnswer:
+    lons = [lon for lon, _ in ring]
+    lats = [lat for _, lat in ring]
+    west, east, south, north = min(lons), max(lons), min(lats), max(lats)
+    corners = ((west, south), (east, south), (east, north), (west, north))
+    params = {
+        "bbox": ",".join(
+            f"{degrees:.7f}" for corner in (*corners, corners[0]) for degrees in corner
+        )
+    }
+    request = client.build_request("GET", NSI_URL, params=params, timeout=NSI_TIMEOUT_S)
+    response = _parse(
+        _INVENTORY, _fetch(client, request), "National Structure Inventory"
+    )
+    if isinstance(response, NoAnswer):
+        return response
+    if response is None:
+        return []
+    return [
+        InventoryPoint(location=feature.geometry.coordinates, stories=stories)
+        for feature in response.features
+        if (stories := feature.properties.num_story) is not None and stories > 0
     ]
 
 
