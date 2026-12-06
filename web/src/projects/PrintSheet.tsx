@@ -52,7 +52,7 @@ export function PrintSheet({ project, numbers, spaceNameOf }: Props) {
                         {line.photos.map((photo, index) => (
                           <img
                             key={photo.id}
-                            src={photo.url}
+                            src={photo.thumbnail_url}
                             alt={photoAlt(line.title, index, line.photos.length)}
                             fetchPriority="low"
                           />

@@ -14,7 +14,7 @@ const questionSchema = z.object({
   created_at: z.string(),
 })
 
-const photoSchema = z.object({ id: z.string(), url: z.string() })
+const photoSchema = z.object({ id: z.string(), url: z.string(), thumbnail_url: z.string() })
 
 const roomSchema = z.object({
   id: z.string(),

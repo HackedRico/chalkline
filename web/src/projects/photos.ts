@@ -1,6 +1,6 @@
 import type { LinePhoto } from './schemas.ts'
 
-export const MAX_PHOTOS_PER_LINE = 6
+export const MAX_PHOTOS_PER_LINE = 20
 
 export function photoPlace(index: number, count: number): string {
   return count === 1 ? 'Photo' : `Photo ${index + 1} of ${count}`

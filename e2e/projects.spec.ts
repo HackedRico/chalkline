@@ -150,6 +150,9 @@ test('a photo the contractor adds reaches the customer smaller and without what 
   const line = page.getByRole('button', { name: /^Replace the corner board/ })
   await expect(line).toContainText('1 photo')
   await line.click()
+  const tile = thumbnail.getByRole('img')
+  await expect(tile).toHaveJSProperty('naturalWidth', 320)
+  await expect(tile).toHaveJSProperty('naturalHeight', 240)
   await thumbnail.click()
 
   const large = page.getByRole('dialog', { name: 'Photo for line 1' }).getByRole('img')

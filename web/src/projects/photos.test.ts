@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest'
 import { isFull, photoAlt, photoBeside } from './photos.ts'
+import { samplePhoto } from './sampleProject.ts'
 import type { LinePhoto } from './schemas.ts'
 
 function photosNamed(...ids: string[]): LinePhoto[] {
-  return ids.map((id) => ({ id, url: `/api/projects/p_1/lines/l_1/photos/${id}.jpg` }))
+  return ids.map(samplePhoto)
 }
 
 test('the alt text says which photo it is and which line it belongs to', () => {
@@ -16,9 +17,13 @@ test('a single photo is not counted in its alt text', () => {
   expect(photoAlt('Patch the siding', 0, 1)).toBe('Photo for Patch the siding')
 })
 
-test('a line is full at six photos', () => {
-  expect(isFull(photosNamed('a', 'b', 'c', 'd', 'e'))).toBe(false)
-  expect(isFull(photosNamed('a', 'b', 'c', 'd', 'e', 'f'))).toBe(true)
+function photosCounted(count: number): LinePhoto[] {
+  return Array.from({ length: count }, (_, index) => samplePhoto(`ph_${index}`))
+}
+
+test('a line is full at twenty photos', () => {
+  expect(isFull(photosCounted(19))).toBe(false)
+  expect(isFull(photosCounted(20))).toBe(true)
 })
 
 test('next and previous step through the photos and wrap at the ends', () => {

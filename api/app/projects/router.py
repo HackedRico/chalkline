@@ -17,6 +17,7 @@ from app.buildings.service import SourcesUnavailable
 from app.projects import service
 from app.projects.models import Project
 from app.projects.schemas import (
+    PHOTO_NOT_A_JPEG,
     AgreementCreate,
     LineCreate,
     LineUpdate,
@@ -46,9 +47,6 @@ PHOTO_TOO_LARGE = (
     f"This photo is larger than {MAX_PHOTO_MEGABYTES} MB. "
     "Shrink it to 1600 pixels on its long side, then send it again."
 )
-PHOTO_NOT_A_JPEG = (
-    "This file is not a JPEG. Save the photo as a JPEG, then send it again."
-)
 JPEG_REQUEST_BODY = {
     "requestBody": {
         "required": True,
@@ -70,6 +68,7 @@ def http_errors() -> Iterator[None]:
     except (
         service.InvalidScope,
         service.RoomOutOfPlace,
+        service.UnreadablePhoto,
         service.LayoutOutOfRoom,
     ) as error:
         raise HTTPException(
@@ -262,6 +261,18 @@ def get_photo(
 ) -> Response:
     with http_errors():
         jpeg = service.photo_jpeg(session, project_id, line_id, photo_id)
+    return Response(jpeg, media_type=JPEG, headers={"Cache-Control": PHOTO_CACHE})
+
+
+@router.get(
+    "/{project_id}/lines/{line_id}/photos/{photo_id}/thumbnail.jpg",
+    response_class=Response,
+)
+def get_photo_thumbnail(
+    project_id: str, line_id: str, photo_id: str, session: SessionDep
+) -> Response:
+    with http_errors():
+        jpeg = service.photo_thumbnail(session, project_id, line_id, photo_id)
     return Response(jpeg, media_type=JPEG, headers={"Cache-Control": PHOTO_CACHE})
 
 
