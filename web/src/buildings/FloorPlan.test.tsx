@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { SAMPLE_BUILDINGS } from './fixtures.ts'
+import { SAMPLE_BUILDINGS } from './samples.ts'
 import { FloorPlan, type FloorPlanRoom } from './FloorPlan.tsx'
 import type { Point2 } from './footprint.ts'
 

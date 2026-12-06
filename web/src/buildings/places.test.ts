@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { SAMPLE_BUILDINGS } from './fixtures.ts'
+import { SAMPLE_BUILDINGS } from './samples.ts'
 import { distanceToRing, shoelaceArea, type Point2 } from './footprint.ts'
 import { planHouse } from './house.ts'
 import { PLACES, placeOnBuilding, placeOnPlan, type Place } from './places.ts'

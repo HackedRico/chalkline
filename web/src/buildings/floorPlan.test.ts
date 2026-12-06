@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { SAMPLE_BUILDINGS } from './fixtures.ts'
+import { SAMPLE_BUILDINGS } from './samples.ts'
 import { isArrowKey, overlap, planSheet, roomOnPlan, shareOfSheet, spotOnSheet, steppedFrom, windowsNote, STEP_M } from './floorPlan.ts'
 import { placeRoom } from './roomPlace.ts'
 import type { Building } from './schemas.ts'

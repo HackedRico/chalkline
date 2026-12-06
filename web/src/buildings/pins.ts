@@ -1,11 +1,5 @@
 import type { Point2 } from './footprint.ts'
-import type { PinStatus, Placement, Vec3 } from './schemas.ts'
-
-export const PIN_COLORS: Record<PinStatus, string> = {
-  included: '#1B5FC1',
-  excluded: '#8A938D',
-  done: '#17201C',
-}
+import type { Placement, Vec3 } from './schemas.ts'
 
 const BADGE_CROWDING_PX = 32
 const BADGE_PUSH_PX = 18
