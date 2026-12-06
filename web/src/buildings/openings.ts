@@ -1,4 +1,5 @@
-import { dot, type Point2, type WallSegment } from './footprint.ts'
+import { type WallSegment } from './footprint.ts'
+import { dot, type Point2, type Span } from './geometry.ts'
 
 export type OpeningKind = 'window' | 'door' | 'garage'
 
@@ -32,8 +33,6 @@ const DOOR_CLEARANCE_M = 0.6
 const WINDOW_PITCH_M = 2.4
 const STREET_FACING_COSINE = Math.cos(Math.PI / 4)
 
-type Span = { from: number; to: number }
-
 export function frontWallIndex(walls: WallSegment[], frontDirection: Point2): number {
   const facing = walls.map((wall, index) => ({ index, facing: dot(wall.outward, frontDirection), length: wall.length }))
   const streetFacing = facing.filter((wall) => wall.facing >= STREET_FACING_COSINE && wall.length >= 2.5)
@@ -47,13 +46,13 @@ export function windowSize(levelHeight: number): { sill: number; height: number 
   return { sill: Math.min(0.9, levelHeight * 0.3), height: Math.min(1.45, levelHeight * 0.5) }
 }
 
-export function windowCenters(span: Span): number[] {
-  const usable = span.to - span.from
+export function windowCenters([from, to]: Span): number[] {
+  const usable = to - from
   if (usable < WINDOW_WIDTH_M + 0.2) {
     return []
   }
   const count = Math.max(1, Math.floor(usable / WINDOW_PITCH_M))
-  return Array.from({ length: count }, (_, index) => span.from + (usable * (index + 0.5)) / count)
+  return Array.from({ length: count }, (_, index) => from + (usable * (index + 0.5)) / count)
 }
 
 export function planOpenings(input: FacadeInput): Opening[] {
@@ -69,7 +68,7 @@ export function planOpenings(input: FacadeInput): Opening[] {
     height,
   })
   return walls.flatMap((wall, wallIndex) => {
-    const fullSpan = { from: CORNER_MARGIN_M, to: wall.length - CORNER_MARGIN_M }
+    const fullSpan: Span = [CORNER_MARGIN_M, wall.length - CORNER_MARGIN_M]
     const levelIndexes = Array.from({ length: levels }, (_, level) => level)
     if (wallIndex !== front) {
       return levelIndexes.flatMap((level) => windowCenters(fullSpan).map((center) => windowAt(wallIndex, level, center)))
@@ -82,7 +81,7 @@ export function planOpenings(input: FacadeInput): Opening[] {
       ...entry.flatMap((opening) =>
         opening.kind === 'door'
           ? [opening.center]
-          : windowCenters({ from: opening.center - opening.width / 2, to: opening.center + opening.width / 2 }),
+          : windowCenters([opening.center - opening.width / 2, opening.center + opening.width / 2]),
       ),
     ].sort((a, b) => a - b)
     return [
@@ -113,14 +112,14 @@ function garageWidthFor(wallLength: number): number | null {
   return wallLength >= MIN_WALL_FOR_SINGLE_GARAGE_M ? SINGLE_GARAGE_WIDTH_M : null
 }
 
-function spansAround(span: Span, blockers: Opening[]): Span[] {
+function spansAround([from, to]: Span, blockers: Opening[]): Span[] {
   const sorted = [...blockers].sort((a, b) => a.center - b.center)
   const spans: Span[] = []
-  let cursor = span.from
+  let cursor = from
   for (const blocker of sorted) {
-    spans.push({ from: cursor, to: blocker.center - blocker.width / 2 - DOOR_CLEARANCE_M })
+    spans.push([cursor, blocker.center - blocker.width / 2 - DOOR_CLEARANCE_M])
     cursor = blocker.center + blocker.width / 2 + DOOR_CLEARANCE_M
   }
-  spans.push({ from: cursor, to: span.to })
-  return spans.filter((candidate) => candidate.to > candidate.from)
+  spans.push([cursor, to])
+  return spans.filter(([start, end]) => end > start)
 }

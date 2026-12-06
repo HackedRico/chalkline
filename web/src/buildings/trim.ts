@@ -1,4 +1,5 @@
-import { cross, normalize, type Point2, type WallSegment } from './footprint.ts'
+import { type WallSegment } from './footprint.ts'
+import { cross, normalize, type Point2 } from './geometry.ts'
 
 export const DOOR_FACE_INSET_M = 0.075
 export const CORNER_BOARD_M = 0.15

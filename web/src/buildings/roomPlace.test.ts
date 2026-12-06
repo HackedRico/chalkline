@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { isInsideRing, type Point2 } from './footprint.ts'
+import { isInsideRing } from './footprint.ts'
+import { type Point2 } from './geometry.ts'
 import { frontHeading, planHouse } from './house.ts'
 import { floorName, floorsOf, houseFrame, houseSize, placeRoom, roomInHouse, startingSpot, type RoomRecord } from './roomPlace.ts'
 import type { Building } from './schemas.ts'

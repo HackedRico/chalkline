@@ -1,5 +1,5 @@
-import type { Point2 } from './footprint.ts'
-import type { Room, RoomKind, RoomOpening, RoomSetting, RoomWallSide, Vec3 } from './schemas.ts'
+import { dot, type Point2 } from './geometry.ts'
+import { wallSideSchema, type Room, type RoomKind, type RoomOpening, type RoomSetting, type RoomWallSide, type Vec3 } from './schemas.ts'
 
 export type { RoomOpening, RoomWallSide } from './schemas.ts'
 
@@ -11,13 +11,21 @@ export type RoomWall = {
   height: number
 }
 
-const OUTWARD: Record<RoomWallSide, Point2> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
+export const WALL_SIDES: readonly RoomWallSide[] = wallSideSchema.options
+export const OUTWARD: Record<RoomWallSide, Point2> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
+export const OPPOSITE: Record<RoomWallSide, RoomWallSide> = { north: 'south', south: 'north', east: 'west', west: 'east' }
+export const WALL_WORDS: Record<RoomWallSide, string> = { north: 'back', east: 'right', south: 'front', west: 'left' }
+export const ROOM_WALL_M = 0.14
+
+export function alongOf(side: RoomWallSide): Point2 {
+  const outward = OUTWARD[side]
+  return [-outward[1], outward[0]]
+}
 
 export function roomWalls(room: Room): RoomWall[] {
   const halfWidth = room.width_m / 2
   const halfDepth = room.depth_m / 2
-  const sides: RoomWallSide[] = ['north', 'east', 'south', 'west']
-  return sides.map((side) => {
+  return WALL_SIDES.map((side) => {
     const outward = OUTWARD[side]
     const alongX = outward[0] === 0
     return {
@@ -33,7 +41,7 @@ export function roomWalls(room: Room): RoomWall[] {
 export function hiddenSurfaces(room: Room, camera: Vec3): { walls: Set<RoomWallSide>; ceiling: boolean } {
   const walls = roomWalls(room).filter((wall) => {
     const toCamera: Point2 = [camera[0] - wall.center[0], camera[2] - wall.center[2]]
-    return wall.outward[0] * toCamera[0] + wall.outward[1] * toCamera[1] > 0
+    return dot(wall.outward, toCamera) > 0
   })
   return { walls: new Set(walls.map((wall) => wall.side)), ceiling: camera[1] > room.height_m }
 }
@@ -50,7 +58,7 @@ export type WallFrame = {
 
 export function wallFrame(room: Room, side: RoomWallSide): WallFrame {
   const outward = OUTWARD[side]
-  const along: Point2 = [-outward[1], outward[0]]
+  const along = alongOf(side)
   const runsAlongWidth = outward[0] === 0
   const length = runsAlongWidth ? room.width_m : room.depth_m
   return {
@@ -64,38 +72,37 @@ export function wallFrame(room: Room, side: RoomWallSide): WallFrame {
   }
 }
 
-export type Turn = { quarterTurns: number; mirrored: boolean }
+export type RoomTurn = { quarterTurns: number; mirrored: boolean }
 
-const CLOCKWISE: readonly RoomWallSide[] = ['north', 'east', 'south', 'west']
 const DOOR_WALL_WHEN_STANDARD: RoomWallSide = 'north'
 
-function turnOf(setting: RoomSetting | null): Turn {
+function turnOf(setting: RoomSetting | null): RoomTurn {
   if (setting === null) {
     return { quarterTurns: 0, mirrored: false }
   }
-  const quarterTurns = CLOCKWISE.indexOf(setting.doorWall)
+  const quarterTurns = WALL_SIDES.indexOf(setting.doorWall)
   const windowWalls = setting.outsideWalls.filter((side) => side !== setting.doorWall).map((side) => turnedBy(side, -quarterTurns))
   return { quarterTurns, mirrored: windowWalls.includes('east') && !windowWalls.includes('west') }
 }
 
 function turnedBy(side: RoomWallSide, quarterTurns: number): RoomWallSide {
-  return CLOCKWISE[(CLOCKWISE.indexOf(side) + quarterTurns + CLOCKWISE.length) % CLOCKWISE.length]
+  return WALL_SIDES[(WALL_SIDES.indexOf(side) + quarterTurns + WALL_SIDES.length) % WALL_SIDES.length]
 }
 
 function mirrored(side: RoomWallSide): RoomWallSide {
-  return CLOCKWISE[(CLOCKWISE.length - CLOCKWISE.indexOf(side)) % CLOCKWISE.length]
+  return WALL_SIDES[(WALL_SIDES.length - WALL_SIDES.indexOf(side)) % WALL_SIDES.length]
 }
 
-export function turnSide(side: RoomWallSide, turn: Turn): RoomWallSide {
+export function turnSide(side: RoomWallSide, turn: RoomTurn): RoomWallSide {
   return turnedBy(turn.mirrored ? mirrored(side) : side, turn.quarterTurns)
 }
 
-function standardSide(side: RoomWallSide, turn: Turn): RoomWallSide {
+function standardSide(side: RoomWallSide, turn: RoomTurn): RoomWallSide {
   const unturned = turnedBy(side, -turn.quarterTurns)
   return turn.mirrored ? mirrored(unturned) : unturned
 }
 
-export function turnPoint([x, z]: Point2, turn: Turn): Point2 {
+export function turnPoint([x, z]: Point2, turn: RoomTurn): Point2 {
   let turned: Point2 = [turn.mirrored ? -x : x, z]
   for (let quarter = 0; quarter < turn.quarterTurns; quarter += 1) {
     turned = [-turned[1], turned[0]]
@@ -103,11 +110,11 @@ export function turnPoint([x, z]: Point2, turn: Turn): Point2 {
   return turned
 }
 
-export function isSideways(turn: Turn): boolean {
+export function isSideways(turn: RoomTurn): boolean {
   return turn.quarterTurns % 2 === 1
 }
 
-export function inStandardPosition(room: Room): { room: Room; turn: Turn } {
+export function inStandardPosition(room: Room): { room: Room; turn: RoomTurn } {
   const turn = turnOf(room.setting)
   if (room.setting === null) {
     return { room, turn }

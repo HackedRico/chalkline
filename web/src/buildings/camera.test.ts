@@ -4,6 +4,7 @@ import {
   blocksView,
   clearCenterShift,
   clearShare,
+  EXTERIOR_CAMERA,
   farPlane,
   FIELD_OF_VIEW,
   fitDistance,
@@ -16,20 +17,21 @@ import {
   outlookFrom,
   poseFacingPin,
   poseForPin,
+  ROOM_CAMERA,
   seesFromAbove,
   targetFence,
   tiltAngle,
   turnAngle,
   viewPose,
   zoomedDistance,
-  type Bounds,
   type CameraPose,
+  type SceneBounds,
   type ViewName,
 } from './camera.ts'
 import type { Vec3 } from './schemas.ts'
 
-const house: Bounds = { center: [0, 4, 0], size: [13, 9, 9] }
-const metropolitanMuseum: Bounds = { center: [0.67, 2.05, 6.25], size: [288, 4.1, 346] }
+const house: SceneBounds = { center: [0, 4, 0], size: [13, 9, 9] }
+const metropolitanMuseum: SceneBounds = { center: [0.67, 2.05, 6.25], size: [288, 4.1, 346] }
 const SOUTH: [number, number] = [0, 1]
 const WEST: [number, number] = [-1, 0]
 
@@ -138,7 +140,7 @@ test('flying to a floor or ceiling pin keeps the heading the viewer already had'
 test('a selected outside pin is framed from its own side with most of the building in view', () => {
   const fit = fitDistance(house, 35, 1.6)
   const pin: { position: Vec3; normal: Vec3 } = { position: [-6.5, 3, 0], normal: [-1, 0, 0] }
-  const pose = poseForPin({ pin, bounds: house, isRoom: false, fovDegrees: 35, aspect: 1.6, fallbackHeading: [0, 1] })
+  const pose = poseForPin({ pin, bounds: house, reach: EXTERIOR_CAMERA.pinReach, fovDegrees: 35, aspect: 1.6, fallbackHeading: [0, 1] })
 
   expect(pose.position[0]).toBeLessThan(-6.5)
   expect(distance(pose.position, pose.target)).toBeGreaterThanOrEqual(Math.max(18, 0.85 * fit) - 1e-6)
@@ -147,9 +149,9 @@ test('a selected outside pin is framed from its own side with most of the buildi
 })
 
 test('a selected room pin stands back three quarters of the way that fits the room', () => {
-  const room: Bounds = { center: [0, 1.3, 0], size: [5.5, 2.6, 4.4] }
+  const room: SceneBounds = { center: [0, 1.3, 0], size: [5.5, 2.6, 4.4] }
   const pin: { position: Vec3; normal: Vec3 } = { position: [0, 1.3, -2.2], normal: [0, 0, 1] }
-  const pose = poseForPin({ pin, bounds: room, isRoom: true, fovDegrees: 35, aspect: 1.6, fallbackHeading: [0, 1] })
+  const pose = poseForPin({ pin, bounds: room, reach: ROOM_CAMERA.pinReach, fovDegrees: 35, aspect: 1.6, fallbackHeading: [0, 1] })
 
   expect(pose.position[2]).toBeGreaterThan(0)
   expect(distance(pose.position, pose.target)).toBeCloseTo(0.75 * fitDistance(room, 35, 1.6))
@@ -198,7 +200,7 @@ function shareOfFrame(pose: CameraPose, corner: Vec3, fovDegrees: number, aspect
   return { across: Math.abs(dotProduct(toCorner, right) / depth) / (halfHeight * aspect), upward: Math.abs(dotProduct(toCorner, up) / depth) / halfHeight }
 }
 
-function cornersOf(bounds: Bounds): Vec3[] {
+function cornersOf(bounds: SceneBounds): Vec3[] {
   return [-1, 1].flatMap((sx) => [0, 1].flatMap((sy) => [-1, 1].map((sz): Vec3 => [bounds.center[0] + (sx * bounds.size[0]) / 2, sy * bounds.size[1], bounds.center[2] + (sz * bounds.size[2]) / 2])))
 }
 
@@ -301,7 +303,7 @@ test.each([
 ])('the ground reaches past every spot the camera sees before the fog hides it, for %s', (_, bounds) => {
   const fovDegrees = FIELD_OF_VIEW
   const fogFar = fogRange(bounds).far
-  const fence = targetFence(bounds, false)
+  const fence = targetFence(bounds, EXTERIOR_CAMERA.fenceM)
   const targets: Vec3[] = [bounds.center, ...[fence.min[0], fence.max[0]].flatMap((x) => [fence.min[2], fence.max[2]].map((z): Vec3 => [x, 0, z]))]
   const unfoggedOffGround: Vec3[] = []
 

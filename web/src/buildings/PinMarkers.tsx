@@ -1,14 +1,14 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, type RefObject } from 'react'
 import { Quaternion, Vector3 } from 'three'
-import type { Point2 } from './footprint.ts'
-import { calloutSpot, type Box } from './layout.ts'
+import type { Point2 } from './geometry.ts'
+import { calloutSpot, type ScreenBox } from './layout.ts'
 import { spreadBadges } from './pins.ts'
 import type { Pin, Placement } from './schemas.ts'
 
 export type BadgeRegistry = Map<string, HTMLElement>
 
-export type LabelRoom = { within: Box; blocked: readonly Box[] }
+export type LabelRoom = { within: ScreenBox; blocked: readonly ScreenBox[] }
 
 export const GHOST_BADGE = 'ghost'
 

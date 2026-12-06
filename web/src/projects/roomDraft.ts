@@ -9,10 +9,10 @@ import {
   type RoomPlace,
   type RoomSize,
 } from '../buildings/index.ts'
+import { feetToMeters, metersToFeet } from '../shared/units.ts'
 import type { NewRoom } from './api.ts'
 import { roomsOnFloor } from './roomList.ts'
 import type { ProjectRoom } from './schemas.ts'
-import { feetToMeters, metersToFeet } from './units.ts'
 
 export type RoomFeet = { width: string; depth: string; height: string }
 

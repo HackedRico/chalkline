@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { hiddenSurfaces, newOpening, roomOpenings, roomWalls, wallFrame } from './room.ts'
+import { hiddenSurfaces, newOpening, roomOpenings, roomWalls, WALL_SIDES, wallFrame } from './room.ts'
 import type { Room, RoomSetting, RoomWallSide } from './schemas.ts'
 
 const livingRoom: Room = { id: 'r_1', name: 'Living room', kind: 'other', width_m: 5.2, depth_m: 4.1, height_m: 2.6, setting: null, layout: null }
@@ -73,7 +73,6 @@ test('a wall frame measures along the wall and out into the room', () => {
   expect([west.length, west.reach, west.height]).toEqual([4.1, 5.2, 2.6])
 })
 
-const SIDES: RoomWallSide[] = ['north', 'east', 'south', 'west']
 
 function inTheHouse(room: Room, setting: Partial<RoomSetting>): Room {
   return { ...room, setting: { outsideWalls: [], doorWall: 'north', belowGround: false, ...setting } }
@@ -142,7 +141,7 @@ test('wherever the room sits in the house, its door and windows fit inside their
   for (const kind of ['kitchen', 'bathroom', 'bedroom', 'living_room', 'other'] as const) {
     for (const base of [livingRoom, narrow]) {
       for (const outsideWalls of outsideWallChoices) {
-        for (const doorWall of SIDES.filter((side) => !outsideWalls.includes(side))) {
+        for (const doorWall of WALL_SIDES.filter((side) => !outsideWalls.includes(side))) {
           const room = inTheHouse({ ...base, kind }, { outsideWalls, doorWall })
           const openings = roomOpenings(room)
           expect(wallsWith(room, 'window'), `${kind} with its door ${doorWall}`).toEqual([...outsideWalls].sort())

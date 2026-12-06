@@ -2,15 +2,14 @@ import { useFrame } from '@react-three/fiber'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { PlaneGeometry, type Material } from 'three'
 import { useDisposal } from './disposal.ts'
-import type { Point2 } from './footprint.ts'
-import { fixturesInView, furnish } from './furnishings/furnish.ts'
+import type { Point2 } from './geometry.ts'
+import { fixturesInView, furnish } from './fixtures/furnish.ts'
 import { roomMaterials, type RoomMaterials } from './materials.ts'
 import { RoomFixtures } from './RoomFixtures.tsx'
 import { wallGeometry, wallPlacement, type Rect } from './meshes.ts'
-import { hiddenSurfaces, roomOpenings, roomWalls, type RoomOpening, type RoomWall, type RoomWallSide } from './room.ts'
+import { hiddenSurfaces, ROOM_WALL_M, roomOpenings, roomWalls, type RoomOpening, type RoomWall, type RoomWallSide } from './room.ts'
 import type { Room } from './schemas.ts'
 
-const WALL_THICKNESS_M = 0.14
 const STUB_HEIGHT_M = 0.12
 const BASEBOARD_HEIGHT_M = 0.11
 const SLAB_DEPTH_M = 0.18
@@ -67,7 +66,7 @@ function Floor({ room, materials }: { room: Room; materials: RoomMaterials }) {
     return plane
   }, [room.width_m, room.depth_m])
   useDisposal(geometry)
-  const outer = WALL_THICKNESS_M * 2
+  const outer = ROOM_WALL_M * 2
   return (
     <group>
       <mesh geometry={geometry} material={room.kind === 'bathroom' ? materials.tileFloor : materials.floor} receiveShadow />
@@ -92,15 +91,15 @@ function RoomWallMesh({ wall, openings, isCut, materials }: { wall: RoomWall; op
           { t: 1, y: height },
         ],
         holes: isCut ? [] : openings.filter((opening) => opening.kind === 'window'),
-        thickness: WALL_THICKNESS_M,
-        extendEnds: WALL_THICKNESS_M,
+        thickness: ROOM_WALL_M,
+        extendEnds: ROOM_WALL_M,
       }),
     [wall, openings, isCut, height],
   )
   useDisposal(geometry)
-  const { position, rotationY } = wallPlacement(start, direction, WALL_THICKNESS_M)
+  const { position, rotationY } = wallPlacement(start, direction, ROOM_WALL_M)
   const door = isCut ? undefined : openings.find((opening) => opening.kind === 'door')
-  const innerFace = WALL_THICKNESS_M
+  const innerFace = ROOM_WALL_M
   return (
     <group position={position} rotation-y={rotationY}>
       {door ? (
@@ -108,8 +107,8 @@ function RoomWallMesh({ wall, openings, isCut, materials }: { wall: RoomWall; op
       ) : (
         <mesh geometry={geometry} material={materials.wall} castShadow receiveShadow />
       )}
-      <mesh position={[wall.length / 2, height + 0.004, WALL_THICKNESS_M / 2]} material={materials.cut}>
-        <boxGeometry args={[wall.length + WALL_THICKNESS_M * 2, 0.008, WALL_THICKNESS_M + 0.002]} />
+      <mesh position={[wall.length / 2, height + 0.004, ROOM_WALL_M / 2]} material={materials.cut}>
+        <boxGeometry args={[wall.length + ROOM_WALL_M * 2, 0.008, ROOM_WALL_M + 0.002]} />
       </mesh>
       {!isCut && <Baseboards wall={wall} door={door} innerFace={innerFace} material={materials.trim} />}
       {!isCut &&
@@ -133,9 +132,9 @@ function WallWithDoorway({ door, wall, materials }: { door: RoomOpening; wall: R
       { t: 1, y },
     ]
     return [
-      { offset: -WALL_THICKNESS_M, geometry: wallGeometry({ length: left + WALL_THICKNESS_M, bottom: 0, profile: flat(wall.height), holes: [], thickness: WALL_THICKNESS_M }) },
-      { offset: right, geometry: wallGeometry({ length: wall.length - right + WALL_THICKNESS_M, bottom: 0, profile: flat(wall.height), holes: [], thickness: WALL_THICKNESS_M }) },
-      { offset: left, geometry: wallGeometry({ length: door.width, bottom: door.height, profile: flat(wall.height), holes: [], thickness: WALL_THICKNESS_M }) },
+      { offset: -ROOM_WALL_M, geometry: wallGeometry({ length: left + ROOM_WALL_M, bottom: 0, profile: flat(wall.height), holes: [], thickness: ROOM_WALL_M }) },
+      { offset: right, geometry: wallGeometry({ length: wall.length - right + ROOM_WALL_M, bottom: 0, profile: flat(wall.height), holes: [], thickness: ROOM_WALL_M }) },
+      { offset: left, geometry: wallGeometry({ length: door.width, bottom: door.height, profile: flat(wall.height), holes: [], thickness: ROOM_WALL_M }) },
     ]
   }, [left, right, door, wall])
   useEffect(() => () => pieces.forEach((piece) => piece.geometry.dispose()), [pieces])
@@ -196,11 +195,11 @@ function InteriorWindow({ rect, innerFace, materials }: { rect: Rect; innerFace:
   const { center, bottom, width, height } = rect
   return (
     <group>
-      <mesh position={[center, bottom + height / 2, WALL_THICKNESS_M * 0.4]} material={materials.sky}>
+      <mesh position={[center, bottom + height / 2, ROOM_WALL_M * 0.4]} material={materials.sky}>
         <planeGeometry args={[width, height]} />
       </mesh>
-      <Trim size={[width, 0.04, 0.03]} position={[center, bottom + height / 2, WALL_THICKNESS_M * 0.42]} material={materials.trim} />
-      <Trim size={[0.03, height, 0.03]} position={[center, bottom + height / 2, WALL_THICKNESS_M * 0.42]} material={materials.trim} />
+      <Trim size={[width, 0.04, 0.03]} position={[center, bottom + height / 2, ROOM_WALL_M * 0.42]} material={materials.trim} />
+      <Trim size={[0.03, height, 0.03]} position={[center, bottom + height / 2, ROOM_WALL_M * 0.42]} material={materials.trim} />
       <InteriorCasing rect={rect} innerFace={innerFace} material={materials.trim} fromFloor={false} />
       <Trim size={[width + 0.24, 0.03, 0.09]} position={[center, bottom - 0.015, innerFace + 0.03]} material={materials.trim} />
     </group>

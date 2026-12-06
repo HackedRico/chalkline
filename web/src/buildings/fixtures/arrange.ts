@@ -1,15 +1,14 @@
-import type { Point2 } from '../footprint.ts'
-import { newOpening, wallFrame, type RoomWallSide } from '../room.ts'
+import { clamp, dot, subtract, type Point2 } from '../geometry.ts'
+import { newOpening, WALL_SIDES, wallFrame, type RoomWallSide } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room, RoomLayout, RoomOpening } from '../schemas.ts'
 import { FIXTURES } from './furnish.ts'
-import { length, middle, type Box, type Span } from './parts.ts'
+import { length, middle, type RoomBox } from './parts.ts'
 import { claim, clearance, exactly, freeSpans, keepClear, slotIn, slotOf, type Profile } from './placement.ts'
 
 export type Piece = { kind: 'fixture'; index: number } | { kind: 'opening'; index: number }
 export type WallSpot = { side: RoomWallSide; along: number }
 export type Addition = { kind: 'fixture'; name: FixtureName } | { kind: 'opening'; opening: RoomOpening['kind'] }
 
-const SIDES: readonly RoomWallSide[] = ['north', 'east', 'south', 'west']
 const SITS_IN_A_COUNTER: ReadonlySet<FixtureName> = new Set(['sink', 'range', 'dishwasher'])
 
 export function nearestWall(room: Room, [x, z]: Point2): WallSpot {
@@ -19,14 +18,13 @@ export function nearestWall(room: Room, [x, z]: Point2): WallSpot {
     west: Math.abs(x + room.width_m / 2),
     east: Math.abs(x - room.width_m / 2),
   }
-  const side = SIDES.reduce((nearest, next) => (distance[next] < distance[nearest] ? next : nearest))
+  const side = WALL_SIDES.reduce((nearest, next) => (distance[next] < distance[nearest] ? next : nearest))
   return { side, along: alongWall(room, side, [x, z]) }
 }
 
 export function alongWall(room: Room, side: RoomWallSide, [x, z]: Point2): number {
   const wall = wallFrame(room, side)
-  const along = (x - wall.start[0]) * wall.along[0] + (z - wall.start[1]) * wall.along[1]
-  return Math.min(Math.max(along, 0), wall.length)
+  return clamp(dot(subtract([x, z], wall.start), wall.along), 0, wall.length)
 }
 
 export function moved(room: Room, layout: RoomLayout, piece: Piece, spot: WallSpot): RoomLayout | null {
@@ -47,7 +45,7 @@ export function added(room: Room, layout: RoomLayout, addition: Addition): RoomL
   const middleOf = (side: RoomWallSide): WallSpot => ({ side, along: wallFrame(room, side).length / 2 })
   if (addition.kind === 'fixture') {
     for (const width of FIXTURES[addition.name].widths) {
-      for (const spot of SIDES.map(middleOf)) {
+      for (const spot of WALL_SIDES.map(middleOf)) {
         const span = fixtureSpanNear(arranged, addition.name, width, spot)
         if (span !== null) {
           return { ...layout, fixtures: [...layout.fixtures, { name: addition.name, side: spot.side, span }] }
@@ -56,7 +54,7 @@ export function added(room: Room, layout: RoomLayout, addition: Addition): RoomL
     }
     return null
   }
-  for (const spot of SIDES.map(middleOf)) {
+  for (const spot of WALL_SIDES.map(middleOf)) {
     const opening = newOpening(room, addition.opening, spot.side)
     const center = opening === null ? null : openingCenterNear(arranged, opening, spot)
     if (opening !== null && center !== null) {
@@ -80,7 +78,7 @@ function fixtureSpanNear(arranged: Room, name: FixtureName, width: number, spot:
   const others = arranged.layout?.fixtures ?? []
   const taken = [...keepClear(arranged), ...claims(arranged, others.filter((other) => !sharesFloor(name, other.name)))]
   const profiles = FIXTURES[name].profiles(arranged, [0, width])
-  return asPair(slotIn(freeSpans(wallFrame(arranged, spot.side), profiles, taken), exactly(width), spot.along))
+  return slotIn(freeSpans(wallFrame(arranged, spot.side), profiles, taken), exactly(width), spot.along)
 }
 
 function openingCenterNear(arranged: Room, opening: RoomOpening, spot: WallSpot): number | null {
@@ -91,14 +89,10 @@ function openingCenterNear(arranged: Room, opening: RoomOpening, spot: WallSpot)
   return slot === null ? null : middle(slot)
 }
 
-function claims(room: Room, fixtures: readonly PlacedFixture[]): Box[] {
+function claims(room: Room, fixtures: readonly PlacedFixture[]): RoomBox[] {
   return fixtures.flatMap((placed) => claim(slotOf(room, placed), FIXTURES[placed.name].profiles(room, placed.span)))
 }
 
 function sharesFloor(first: FixtureName, second: FixtureName): boolean {
   return (first === 'counter' && SITS_IN_A_COUNTER.has(second)) || (second === 'counter' && SITS_IN_A_COUNTER.has(first))
-}
-
-function asPair(span: Span | null): [number, number] | null {
-  return span === null ? null : [span[0], span[1]]
 }

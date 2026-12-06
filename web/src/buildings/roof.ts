@@ -1,13 +1,5 @@
-import {
-  distanceToRing,
-  dot,
-  isConvex,
-  offsetRing,
-  orientedBoundingBox,
-  shoelaceArea,
-  wallSegments,
-  type Point2,
-} from './footprint.ts'
+import { distanceToRing, isConvex, offsetRing, orientedBoundingBox, shoelaceArea, wallSegments } from './footprint.ts'
+import { dot, type Point2 } from './geometry.ts'
 
 export type RoofShape = 'gable' | 'hip' | 'flat'
 

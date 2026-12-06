@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react'
 import type { Material } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { useDisposal } from './disposal.ts'
-import type { Fixture, FixturePart } from './furnishings/parts.ts'
+import type { Fixture, FixturePart } from './fixtures/parts.ts'
 import { fixtureMaterials } from './materials.ts'
 
 const TOO_FLAT_TO_CAST_A_SHADOW_M = 0.02

@@ -1,14 +1,6 @@
 import { expect, test } from 'vitest'
-import {
-  isConvex,
-  normalizedRing,
-  offsetRing,
-  orientedBoundingBox,
-  ringCentroid,
-  shoelaceArea,
-  wallSegments,
-  type Point2,
-} from './footprint.ts'
+import { isConvex, normalizedRing, offsetRing, orientedBoundingBox, ringCentroid, shoelaceArea, wallSegments } from './footprint.ts'
+import { type Point2 } from './geometry.ts'
 
 const contractExample: Point2[] = [
   [-6.1, -4.0],

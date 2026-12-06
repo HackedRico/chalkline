@@ -11,7 +11,7 @@ import {
   Vector3,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { Point2 } from './footprint.ts'
+import type { Point2 } from './geometry.ts'
 import type { ProfilePoint, RoofFace } from './roof.ts'
 import type { Vec3 } from './schemas.ts'
 

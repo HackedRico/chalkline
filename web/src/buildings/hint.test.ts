@@ -14,7 +14,7 @@ test('on a touch screen the hint teaches one finger and a pinch', () => {
 })
 
 test('with the keyboard on the model the hint teaches the keys', () => {
-  expect(lookAroundHint({ ...FIRST_LOOK, keyboard: true })).toEqual({ text: 'Arrow keys turn the model. Plus and minus zoom.', shown: true })
+  expect(lookAroundHint({ ...FIRST_LOOK, keyboard: true })).toEqual({ text: 'Arrow keys turn and tilt the model. Plus and minus zoom. Home goes back to the start view.', shown: true })
 })
 
 test('the hint leaves once the person has moved the model', () => {

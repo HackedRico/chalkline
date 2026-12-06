@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { normalizedRing, type Point2 } from './footprint.ts'
+import { normalizedRing } from './footprint.ts'
+import { type Point2 } from './geometry.ts'
 import { planRoof, profileAlong, roofHeightAt, ROOF_PITCH } from './roof.ts'
 
 const rectangle: Point2[] = normalizedRing([

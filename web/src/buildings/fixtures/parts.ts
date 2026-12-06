@@ -1,8 +1,8 @@
+import type { Span } from '../geometry.ts'
 import type { RoomWallSide, WallFrame } from '../room.ts'
 import type { Vec3 } from '../schemas.ts'
 
-export type Span = readonly [number, number]
-export type Box = { min: Vec3; max: Vec3 }
+export type RoomBox = { min: Vec3; max: Vec3 }
 export type Footprint = { along: Span; out: Span }
 export type WallBox = Footprint & { up: Span }
 
@@ -34,7 +34,7 @@ export type Fixture = { name: string; hidesWith: RoomWallSide | null; parts: Fix
 
 const TOUCHING_M = 1e-6
 
-export function toRoomBox(wall: WallFrame, box: WallBox): Box {
+export function toRoomBox(wall: WallFrame, box: WallBox): RoomBox {
   const corner = (along: number, out: number, up: number): Vec3 => [
     wall.start[0] + wall.along[0] * along + wall.inward[0] * out,
     up,
@@ -48,7 +48,7 @@ export function toRoomBox(wall: WallFrame, box: WallBox): Box {
   }
 }
 
-export function toWallBox(wall: WallFrame, box: Box): WallBox {
+export function toWallBox(wall: WallFrame, box: RoomBox): WallBox {
   const measure = (axis: readonly [number, number], point: Vec3) => (point[0] - wall.start[0]) * axis[0] + (point[2] - wall.start[1]) * axis[1]
   const ordered = (first: number, second: number): Span => [Math.min(first, second), Math.max(first, second)]
   return {
@@ -69,7 +69,7 @@ export function part(wall: WallFrame, material: FixtureMaterial, box: WallBox, l
   }
 }
 
-export function partBox({ center, size }: FixturePart): Box {
+export function partBox({ center, size }: FixturePart): RoomBox {
   return {
     min: [center[0] - size[0] / 2, center[1] - size[1] / 2, center[2] - size[2] / 2],
     max: [center[0] + size[0] / 2, center[1] + size[1] / 2, center[2] + size[2] / 2],
@@ -86,7 +86,7 @@ export function ring(wall: WallFrame, material: FixtureMaterial, outer: Footprin
   return sides.filter((side) => length(side.along) > TOUCHING_M && length(side.out) > TOUCHING_M).map((side) => part(wall, material, { ...side, up }))
 }
 
-export function overlaps(first: Box, second: Box): boolean {
+export function overlaps(first: RoomBox, second: RoomBox): boolean {
   return [0, 1, 2].every((axis) => first.min[axis] < second.max[axis] - TOUCHING_M && second.min[axis] < first.max[axis] - TOUCHING_M)
 }
 
@@ -108,8 +108,4 @@ export function inset(span: Span, by: number): Span {
 
 export function around(center: number, width: number): Span {
   return [center - width / 2, center + width / 2]
-}
-
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
 }

@@ -4,7 +4,7 @@ import { BufferAttribute, IcosahedronGeometry, MeshStandardMaterial, PlaneGeomet
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { blocksView } from './camera.ts'
 import { useDisposal } from './disposal.ts'
-import { dot, subtract, type Point2 } from './footprint.ts'
+import { dot, subtract, type Point2 } from './geometry.ts'
 import type { HousePlan } from './house.ts'
 import type { HouseMaterials } from './materials.ts'
 import type { Vec3 } from './schemas.ts'

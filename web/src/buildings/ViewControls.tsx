@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
-import type { Outlook, Turn, Zoom } from './camera.ts'
+import type { Outlook, TurnDirection, Zoom } from './camera.ts'
 import { FromAboveIcon, StartViewIcon, TurnLeftIcon, TurnRightIcon, ZoomInIcon, ZoomOutIcon } from './ViewIcons.tsx'
 
 export type ViewState = { outlook: Outlook; fromAbove: boolean; atStart: boolean }
@@ -10,7 +10,7 @@ type Props = {
   ref?: Ref<HTMLDivElement>
   setting: Setting
   view: ViewState
-  onTurn: (turn: Turn) => void
+  onTurn: (turn: TurnDirection) => void
   onZoom: (zoom: Zoom) => void
   onShowAbove: () => void
   onShowStart: () => void
