@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.projects import service
 from app.projects.models import Project
 from app.projects.schemas import (
+    MAX_PHOTOS_PER_LINE,
     Anchor,
     LineCreate,
     LineUpdate,
@@ -14,6 +15,8 @@ HOUSE = "7403 Dartmouth Ave, College Park, MD"
 EDIT_KEY = "k_test"
 ANCHOR = Anchor(position=(1.0, 2.0, 3.0), normal=(0.0, 0.0, 1.0))
 LIVING_ROOM = RoomCreate(name="Living room", width_m=5.2, depth_m=4.1, height_m=2.6)
+ROT = b"\xff\xd8\xff rot along the bottom edge"
+STAIN = b"\xff\xd8\xff stain beside the window"
 
 
 @pytest.fixture
@@ -75,6 +78,10 @@ def test_every_scope_change_clears_the_agreement(
         lambda: service.update_line(
             session, project.id, line_id, LineUpdate(reason="Rot")
         ),
+        lambda: service.add_photo(session, project.id, line_id, ROT),
+        lambda: service.delete_photo(
+            session, project.id, line_id, project.lines[0].photos[0].id
+        ),
         lambda: service.delete_line(session, project.id, project.lines[-1].id),
     ]
 
@@ -97,6 +104,9 @@ def test_every_scope_change_makes_a_new_revision(
             session, project.id, line_id, LineUpdate(reason="Rot")
         ).revision
     )
+    seen.append(service.add_photo(session, project.id, line_id, ROT).revision)
+    photo_id = project.lines[0].photos[0].id
+    seen.append(service.delete_photo(session, project.id, line_id, photo_id).revision)
     seen.append(service.delete_line(session, project.id, line_id).revision)
     seen.append(service.delete_room(session, project.id, project.rooms[0].id).revision)
 
@@ -120,6 +130,97 @@ def test_a_question_keeps_the_agreement_and_the_revision(
     assert asked.agreed_at is not None
     assert asked.revision == revision
     assert asked.lines[0].questions[0].text == "Is paint included?"
+
+
+def photographed_line(session: Session, project: Project, *jpegs: bytes) -> str:
+    service.add_line(session, project.id, LineCreate(title="Corner board"))
+    line_id = project.lines[-1].id
+    for jpeg in jpegs:
+        service.add_photo(session, project.id, line_id, jpeg)
+    return line_id
+
+
+def stored_photos(session: Session, project: Project, line_id: str) -> list[bytes]:
+    line = next(line for line in project.lines if line.id == line_id)
+    return [
+        service.photo_jpeg(session, project.id, line_id, photo.id)
+        for photo in line.photos
+    ]
+
+
+def test_a_line_keeps_its_photos_in_the_order_they_were_added(
+    session: Session, project: Project
+) -> None:
+    line_id = photographed_line(session, project, ROT, STAIN)
+
+    assert stored_photos(session, project, line_id) == [ROT, STAIN]
+
+
+def test_removing_a_photo_leaves_the_others(session: Session, project: Project) -> None:
+    line_id = photographed_line(session, project, ROT, STAIN)
+    rot_id = project.lines[0].photos[0].id
+
+    service.delete_photo(session, project.id, line_id, rot_id)
+
+    assert stored_photos(session, project, line_id) == [STAIN]
+    with pytest.raises(service.NotFound, match=rot_id):
+        service.photo_jpeg(session, project.id, line_id, rot_id)
+
+
+def test_a_full_line_refuses_one_more_photo(session: Session, project: Project) -> None:
+    line_id = photographed_line(session, project, *[ROT] * MAX_PHOTOS_PER_LINE)
+    revision = project.revision
+
+    with pytest.raises(service.InvalidScope, match="Remove one"):
+        service.add_photo(session, project.id, line_id, STAIN)
+
+    assert len(project.lines[0].photos) == MAX_PHOTOS_PER_LINE
+    assert project.revision == revision
+
+
+def test_deleting_a_line_deletes_its_photos(session: Session, project: Project) -> None:
+    line_id = photographed_line(session, project, ROT)
+    photo_id = project.lines[0].photos[0].id
+
+    service.delete_line(session, project.id, line_id)
+
+    with pytest.raises(service.NotFound):
+        service.photo_jpeg(session, project.id, line_id, photo_id)
+
+
+def test_deleting_a_room_keeps_the_photos_of_its_lines(
+    session: Session, project: Project
+) -> None:
+    room_id = service.add_room(session, project.id, LIVING_ROOM).rooms[0].id
+    service.add_line(session, project.id, LineCreate(title="Ceiling", space=room_id))
+    line_id = project.lines[0].id
+    service.add_photo(session, project.id, line_id, STAIN)
+
+    service.delete_room(session, project.id, room_id)
+
+    assert stored_photos(session, project, line_id) == [STAIN]
+
+
+def test_a_photo_is_not_served_through_another_project(
+    session: Session, project: Project
+) -> None:
+    line_id = photographed_line(session, project, ROT)
+    photo_id = project.lines[0].photos[0].id
+    other = service.create_project(session, HOUSE, "Gutters", "", "", "k_other")
+
+    with pytest.raises(service.NotFound):
+        service.photo_jpeg(session, other.id, line_id, photo_id)
+
+
+def test_a_photo_on_a_missing_line_or_a_missing_photo_is_not_found(
+    session: Session, project: Project
+) -> None:
+    line_id = photographed_line(session, project)
+
+    with pytest.raises(service.NotFound, match="l_nope00"):
+        service.add_photo(session, project.id, "l_nope00", ROT)
+    with pytest.raises(service.NotFound, match="ph_nope00"):
+        service.delete_photo(session, project.id, line_id, "ph_nope00")
 
 
 def test_a_room_keeps_its_kind_and_is_other_when_none_is_given(

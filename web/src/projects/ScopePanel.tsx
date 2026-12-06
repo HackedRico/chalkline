@@ -33,6 +33,8 @@ type Props = {
   onRemoveLine: (lineId: string) => void
   onPinLine: (lineId: string) => void
   onAsk: (lineId: string, text: string) => Promise<boolean>
+  onAddPhoto: (lineId: string, photo: File) => void
+  onOpenPhoto: (lineId: string, photoId: string) => void
   onStartAgreeing: () => void
   onToggleTour: () => void
 }
@@ -163,6 +165,8 @@ export function ScopePanel(props: Props) {
                       onChange={(draft) => props.onChangeLine(line.id, draft)}
                       onRemove={() => props.onRemoveLine(line.id)}
                       onAsk={(text) => props.onAsk(line.id, text)}
+                      onAddPhoto={(photo) => props.onAddPhoto(line.id, photo)}
+                      onOpenPhoto={(photoId) => props.onOpenPhoto(line.id, photoId)}
                     />
                   ))}
                 </ul>

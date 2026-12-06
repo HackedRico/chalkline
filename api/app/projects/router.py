@@ -2,7 +2,15 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from app.buildings.service import AddressNotFound
@@ -24,6 +32,28 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
 EditKey = Annotated[str | None, Header(alias="X-Edit-Key")]
+
+JPEG = "image/jpeg"
+JPEG_START = b"\xff\xd8\xff"
+MAX_PHOTO_MEGABYTES = 2
+MAX_PHOTO_BYTES = MAX_PHOTO_MEGABYTES * 1024 * 1024
+PHOTO_CACHE = "private, max-age=31536000, immutable"
+PHOTO_NEEDS_JPEG_TYPE = (
+    f"Send the photo as a JPEG, with the `Content-Type` header set to `{JPEG}`."
+)
+PHOTO_TOO_LARGE = (
+    f"This photo is larger than {MAX_PHOTO_MEGABYTES} MB. "
+    "Shrink it to 1600 pixels on its long side, then send it again."
+)
+PHOTO_NOT_A_JPEG = (
+    "This file is not a JPEG. Save the photo as a JPEG, then send it again."
+)
+JPEG_REQUEST_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {JPEG: {"schema": {"type": "string", "format": "binary"}}},
+    }
+}
 
 
 @contextmanager
@@ -50,6 +80,30 @@ def require_edit_key(
 
 
 EDITORS_ONLY = [Depends(require_edit_key)]
+
+
+async def read_to_the_end_keeping(request: Request, kept_bytes: int) -> bytes:
+    kept = bytearray()
+    async for chunk in request.stream():
+        kept += chunk[: kept_bytes - len(kept)]
+    return bytes(kept)
+
+
+async def jpeg_body(request: Request) -> bytes:
+    body = await read_to_the_end_keeping(request, MAX_PHOTO_BYTES + 1)
+    media_type = request.headers.get("content-type", "").partition(";")[0].strip()
+    if media_type.lower() != JPEG:
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, PHOTO_NEEDS_JPEG_TYPE
+        )
+    if len(body) > MAX_PHOTO_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, PHOTO_TOO_LARGE)
+    if not body.startswith(JPEG_START):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PHOTO_NOT_A_JPEG)
+    return body
+
+
+JpegBody = Annotated[bytes, Depends(jpeg_body)]
 
 
 def shown_to(edit_key: str | None, project: Project) -> ProjectRead:
@@ -133,6 +187,50 @@ def delete_line(
 ) -> ProjectRead:
     with http_errors():
         return shown_to(edit_key, service.delete_line(session, project_id, line_id))
+
+
+@router.post(
+    "/{project_id}/lines/{line_id}/photos",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=EDITORS_ONLY,
+    openapi_extra=JPEG_REQUEST_BODY,
+)
+def add_photo(
+    project_id: str,
+    line_id: str,
+    jpeg: JpegBody,
+    session: SessionDep,
+    edit_key: EditKey = None,
+) -> ProjectRead:
+    with http_errors():
+        return shown_to(edit_key, service.add_photo(session, project_id, line_id, jpeg))
+
+
+@router.delete(
+    "/{project_id}/lines/{line_id}/photos/{photo_id}", dependencies=EDITORS_ONLY
+)
+def delete_photo(
+    project_id: str,
+    line_id: str,
+    photo_id: str,
+    session: SessionDep,
+    edit_key: EditKey = None,
+) -> ProjectRead:
+    with http_errors():
+        return shown_to(
+            edit_key, service.delete_photo(session, project_id, line_id, photo_id)
+        )
+
+
+@router.get(
+    "/{project_id}/lines/{line_id}/photos/{photo_id}.jpg", response_class=Response
+)
+def get_photo(
+    project_id: str, line_id: str, photo_id: str, session: SessionDep
+) -> Response:
+    with http_errors():
+        jpeg = service.photo_jpeg(session, project_id, line_id, photo_id)
+    return Response(jpeg, media_type=JPEG, headers={"Cache-Control": PHOTO_CACHE})
 
 
 @router.post(

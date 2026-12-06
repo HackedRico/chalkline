@@ -76,6 +76,11 @@ class Line(Base):
     questions: Mapped[list[Question]] = relationship(
         order_by="Question.created_at", cascade="all, delete-orphan"
     )
+    photos: Mapped[list[LinePhoto]] = relationship(
+        order_by="LinePhoto.created_at",
+        cascade="all, delete-orphan",
+        back_populates="line",
+    )
 
 
 class Question(Base):
@@ -88,3 +93,22 @@ class Question(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
+
+
+class LinePhoto(Base):
+    __tablename__ = "line_photos"
+
+    id: Mapped[str] = mapped_column(primary_key=True, default=lambda: new_id("ph"))
+    line_id: Mapped[str] = mapped_column(ForeignKey("lines.id"))
+    line: Mapped[Line] = relationship(back_populates="photos")
+    jpeg: Mapped[bytes] = mapped_column(deferred=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+
+    @property
+    def url(self) -> str:
+        return (
+            f"/api/projects/{self.line.project_id}"
+            f"/lines/{self.line_id}/photos/{self.id}.jpg"
+        )

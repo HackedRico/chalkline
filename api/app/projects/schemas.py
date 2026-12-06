@@ -37,6 +37,11 @@ PLACE_NEEDS_EXTERIOR = (
     "A named place is on the outside of the building, "
     f'set `space` to "{EXTERIOR}" or `place` to null.'
 )
+MAX_PHOTOS_PER_LINE = 6
+LINE_IS_FULL = (
+    f"A line holds at most {MAX_PHOTOS_PER_LINE} photos. "
+    "Remove one, then add this one again."
+)
 
 
 def as_utc(value: datetime) -> datetime:
@@ -124,6 +129,13 @@ class QuestionRead(BaseModel):
     created_at: UtcDateTime
 
 
+class PhotoRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    url: str
+
+
 class RoomRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -148,6 +160,7 @@ class LineRead(BaseModel):
     anchor: Anchor | None
     place: Place | None
     questions: list[QuestionRead]
+    photos: list[PhotoRead]
 
 
 class ProjectRead(BaseModel):

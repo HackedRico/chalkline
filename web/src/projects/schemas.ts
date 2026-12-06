@@ -14,6 +14,8 @@ const questionSchema = z.object({
   created_at: z.string(),
 })
 
+const photoSchema = z.object({ id: z.string(), url: z.string() })
+
 const roomSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -34,6 +36,7 @@ const lineSchema = z.object({
   anchor: anchorSchema.nullable(),
   place: z.enum(PLACES).nullable(),
   questions: z.array(questionSchema),
+  photos: z.array(photoSchema),
 })
 
 export const projectSchema = z.object({
@@ -58,6 +61,7 @@ export type CreatedProject = z.infer<typeof createdProjectSchema>
 export type ScopeLine = z.infer<typeof lineSchema>
 export type LineStatus = z.infer<typeof lineStatusSchema>
 export type Question = z.infer<typeof questionSchema>
+export type LinePhoto = z.infer<typeof photoSchema>
 export type Anchor = z.infer<typeof anchorSchema>
 export type Role = Question['author']
 

@@ -4,14 +4,14 @@ The API, the web app and the Codex plugin are built separately against this file
 
 ## Product in one paragraph
 
-A contractor types an address. Dry Fit finds the building in public data and shows it as a 3D model. The contractor adds scope lines, such as "replace the corner trim", marks each one as in the price, not in the price or already done, and pins each one to a spot on the model, by clicking the spot or by naming a place such as the front left corner. The customer opens the same project, sees every line on the model with its reason and price, asks questions on a line, and agrees to the scope. Changing the scope after an agreement clears the agreement. Rooms inside the building are drawn from their real dimensions and their kind, so a kitchen shows cabinets, a counter, a sink, a range and a fridge. Lines pin to a room and its fixtures the same way.
+A contractor types an address. Dry Fit finds the building in public data and shows it as a 3D model. The contractor adds scope lines, such as "replace the corner trim", marks each one as in the price, not in the price or already done, and pins each one to a spot on the model, by clicking the spot or by naming a place such as the front left corner. The customer opens the same project, sees every line on the model with its reason and price, asks questions on a line, and agrees to the scope. Changing the scope after an agreement clears the agreement. Rooms inside the building are drawn from their real dimensions and their kind, so a kitchen shows cabinets, a counter, a sink, a range and a fridge. Lines pin to a room and its fixtures the same way. The contractor adds photos from the walk through to a line, and the customer sees them on that line.
 
 ## Features and folders
 
 | Feature | API folder | Web folder | Owns |
 |---|---|---|---|
 | `buildings` | `api/app/buildings/` | `web/src/buildings/` | Address lookup, building geometry, the 3D viewer |
-| `projects` | `api/app/projects/` | `web/src/projects/` | Projects, rooms, scope lines, questions, agreement, all pages |
+| `projects` | `api/app/projects/` | `web/src/projects/` | Projects, rooms, scope lines, line photos, questions, agreement, all pages |
 
 `projects` reaches `buildings` only through `app.buildings.service` on the API and `buildings/index.ts` on the web. `CLAUDE.md` has the layout rules and `scripts/check` enforces them.
 
@@ -92,6 +92,9 @@ Routes:
       "place": null,
       "questions": [
         {"id": "q_1", "author": "customer", "text": "Is paint included?", "created_at": "2026-12-05T21:40:00Z"}
+      ],
+      "photos": [
+        {"id": "ph_4t7c2m", "url": "/api/projects/p_k2m8xq/lines/l_1/photos/ph_4t7c2m.jpg"}
       ]
     }
   ],
@@ -110,26 +113,30 @@ Routes:
 - `position` starts at 1 and follows creation order. The web app shows a line's number in the grouped list instead.
 - `included_total_cents` is the sum of `price_cents` over `included` lines.
 - `author` is `customer` or `contractor`.
+- `photos` lists the line's photos in the order they were added. Each has an `id` and a `url`, the path that serves it. The JSON never holds the image. A line holds at most 6 photos.
 - `can_edit` is true when the request carries the project's edit key.
-- `revision` counts the scope changes. It starts at 0, and every route that adds, changes or removes a line or a room adds 1. A question and an agreement leave it as it is. Two responses with the same `revision` hold the same lines, rooms and prices, and the one with more questions or a later `agreed_at` is the newer one.
+- `revision` counts the scope changes. It starts at 0, and every route that adds, changes or removes a line, a room or a photo adds 1. A question and an agreement leave it as it is. Two responses with the same `revision` hold the same lines, rooms, photos and prices, and the one with more questions or a later `agreed_at` is the newer one.
 
 ### Edit key
 
-Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line or a room needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, asking and agreeing need no key.
+Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line, a room or a photo needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, viewing a photo, asking and agreeing need no key.
 
 Routes:
 
 - `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 as above.
 - `GET /api/projects/{id}`
 - `POST /api/projects/{id}/rooms` with `{"name", "kind", "width_m", "depth_m", "height_m"}` returns 201 and the Project. `kind` defaults to `"other"`. A kind outside the list returns 422.
-- `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor and a null place.
+- `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor and a null place, and keep their questions and photos.
 - `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor", "place"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` and `place` may be null. A `place` on a line in a room returns 422 with a detail that says to set `space` to `"exterior"` or `place` to null.
 - `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project. A PATCH that sets an `anchor` clears the `place`, because the contractor picked the exact spot by hand, unless the same PATCH sets a `place` too. A PATCH that moves the line to another `space` clears both. A `place` on a line that ends up in a room returns 422 as above.
-- `DELETE /api/projects/{id}/lines/{line_id}` returns the Project.
+- `DELETE /api/projects/{id}/lines/{line_id}` returns the Project. The line's questions and photos go with it.
+- `POST /api/projects/{id}/lines/{line_id}/photos` takes the photo as the raw request body with `Content-Type: image/jpeg`, and returns 201 and the Project. There is no JSON and no form around the image. Another content type returns 415. A body over 2 MB returns 413 with a detail that says to shrink the photo to 1600 pixels on its long side. A body that does not start like a JPEG returns 422. A seventh photo on a line returns 422 with a detail that says to remove one first.
+- `DELETE /api/projects/{id}/lines/{line_id}/photos/{photo_id}` returns the Project.
+- `GET /api/projects/{id}/lines/{line_id}/photos/{photo_id}.jpg` returns the photo as `image/jpeg` with the header `Cache-Control: private, max-age=31536000, immutable`. A stored photo never changes. A photo that was removed, or one asked for through another project or line, returns 404.
 - `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
 - `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing.
 
-Every route that adds, changes or removes a line or a room sets `agreed_at` back to null and adds 1 to `revision`. A question does neither.
+Every route that adds, changes or removes a line, a room or a photo sets `agreed_at` back to null and adds 1 to `revision`. A question does neither.
 
 ## Web
 
@@ -202,6 +209,8 @@ export const PIN_COLORS: Record<PinStatus, string>
 - `/p/{id}` is the customer's view of the same project. It can ask and agree, and cannot change the scope.
 
 The page shows the contractor's workspace when the API answers `can_edit: true`, so a link with a wrong key opens the customer's view.
+
+On an open line the contractor adds a photo from the phone's camera or from a file. Before the upload the browser scales the photo down to at most 1600 pixels on its long side and encodes it again as a JPEG through a canvas. That keeps the upload under the API's limit, and the new file carries none of the location or device data a phone writes into a photo. Both pages show a line's photos as thumbnails on the open line and a count on the closed line, open a photo large with previous and next, and include the photos in the printed copy. Every image has alt text that names its line, such as "Photo 1 of 2 for Replace the rotted corner board".
 
 The 3D model is the main thing on both pages. It fills the window, and the scope list, the totals and the line details sit around it without covering the building.
 

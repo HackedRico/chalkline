@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { formValuesOf, type LineDraft } from './lineDraft.ts'
 import { LineForm } from './LineForm.tsx'
+import { AddPhotoButton, LinePhotos } from './LinePhotos.tsx'
 import { formatCents } from './money.ts'
-import { awaitsAnswer } from './openQuestions.ts'
+import { awaitsAnswer, countOf } from './openQuestions.ts'
+import { NO_UPLOAD } from './photoUpload.ts'
 import { PLACE_LABELS, isPinned, placeShown } from './places.ts'
 import { Questions } from './Questions.tsx'
 import { EXTERIOR, type Role, type ScopeLine } from './schemas.ts'
@@ -25,6 +27,8 @@ type Props = {
   onChange: (draft: LineDraft) => Promise<boolean>
   onRemove: () => void
   onAsk: (text: string) => Promise<boolean>
+  onAddPhoto: (photo: File) => void
+  onOpenPhoto: (photoId: string) => void
 }
 
 function questionTag(line: ScopeLine, role: Role): string | null {
@@ -70,6 +74,7 @@ export function LineRow(props: Props) {
             {props.showSpace && pinned && <span>{props.spaceName}</span>}
             {place !== null && <span>{PLACE_LABELS[place]}</span>}
             {!pinned && <span className="tag-warn">Not pinned</span>}
+            {line.photos.length > 0 && <span>{countOf(line.photos.length, 'photo', 'photos')}</span>}
             {question !== null && (
               <span className={awaitsAnswer(line) ? 'tag-warn' : undefined}>{question}</span>
             )}
@@ -82,11 +87,24 @@ export function LineRow(props: Props) {
       {selected && mode.kind === 'reading' && (
         <div className="line-body">
           {line.reason !== '' && <p className="line-reason">{line.reason}</p>}
+          <LinePhotos
+            line={line}
+            canEdit={canEdit}
+            upload={row.upload}
+            onOpen={props.onOpenPhoto}
+            onDismissFailure={() => onRowChange({ upload: NO_UPLOAD })}
+          />
           {canEdit && (
             <div className="row-actions">
               <button type="button" className="button button-primary" onClick={onPin}>
                 {pinned ? 'Move the pin' : 'Pin it on the model'}
               </button>
+              <AddPhotoButton
+                line={line}
+                number={number}
+                upload={row.upload}
+                onAdd={props.onAddPhoto}
+              />
               <button
                 type="button"
                 className="button"
@@ -117,7 +135,7 @@ export function LineRow(props: Props) {
       {selected && mode.kind === 'removing' && (
         <div className="line-body">
           <p className="line-reason">
-            {`Remove line ${number}? Its questions and its pin go with it.`}
+            {`Remove line ${number}? Its questions, its photos and its pin go with it.`}
           </p>
           <div className="row-actions">
             <button type="button" className="button button-primary" onClick={onRemove}>

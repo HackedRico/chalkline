@@ -2,6 +2,7 @@ import { displayAddress } from './address.ts'
 import { agreedOn } from './agreement.ts'
 import { STATUS_LABELS, groupByStatus, type LineNumbers } from './lineStatus.ts'
 import { formatCents } from './money.ts'
+import { photoAlt } from './photos.ts'
 import { whereInWords } from './places.ts'
 import type { Project } from './schemas.ts'
 
@@ -46,6 +47,18 @@ export function PrintSheet({ project, numbers, spaceNameOf }: Props) {
                         {`${question.author === 'customer' ? 'Customer' : 'Contractor'}: ${question.text}`}
                       </span>
                     ))}
+                    {line.photos.length > 0 && (
+                      <div className="sheet-photos">
+                        {line.photos.map((photo, index) => (
+                          <img
+                            key={photo.id}
+                            src={photo.url}
+                            alt={photoAlt(line.title, index, line.photos.length)}
+                            fetchPriority="low"
+                          />
+                        ))}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ol>
