@@ -1,8 +1,10 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import type { Point2 } from './geometry.ts'
+import { dot } from './geometry.ts'
 import { added, alongWall, fixtureDepth, moved, nearestWall, removed, type Addition, type Piece } from './fixtures/arrange.ts'
 import { FIXTURES, roomLayout, typicalLayout } from './fixtures/furnish.ts'
 import { toRoomBox, type RoomBox } from './fixtures/parts.ts'
+import { arrowOf, isClick, type Pointer } from './input.ts'
+import { arrowStepM, middleOf, pointUnder, sheetShape, viewBoxOf, type PlanBox } from './planSheet.ts'
 import { ROOM_WALL_M, WALL_WORDS, wallFrame, type RoomWallSide } from './room.ts'
 import { fixtureNameSchema, type FixtureName, type Room, type RoomLayout } from './schemas.ts'
 import './RoomPlanEditor.css'
@@ -14,20 +16,15 @@ type Props = {
   onDone: () => void
 }
 
-type Drag = { piece: Piece; pointerId: number; side: RoomWallSide; grab: number; start: Point2; travelled: boolean; preview: RoomLayout }
+type Drag = { piece: Piece; pointerId: number; side: RoomWallSide; grab: number; start: Pointer; travelled: boolean; preview: RoomLayout }
 
 type Look = 'counter' | 'overhead' | 'item' | 'door' | 'window'
-type Drawn = { piece: Piece; label: string; side: RoomWallSide; center: number; box: RoomBox; look: Look }
+type Drawn = { piece: Piece; label: string; side: RoomWallSide; center: number; box: PlanBox; look: Look }
 
 const MARGIN_M = 0.45
 const OPENING_REACH_M = 0.2
-const STEP_M = 0.1
-const BIG_STEP_M = 0.5
-const DRAG_START_M = 0.05
-const TALLEST_PLAN_PX = 320
 const DRAWING_ORDER: readonly Look[] = ['counter', 'overhead', 'item', 'door', 'window']
 const LOOKS: Partial<Record<FixtureName, Look>> = { counter: 'counter', upper_cabinets: 'overhead' }
-const ARROWS: Record<string, Point2> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
 type Choice = { value: string; label: string; addition: Addition }
 
 const ADDITIONS: Choice[] = [
@@ -48,7 +45,7 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
   const layout = drag?.preview ?? saving ?? saved
   const drawn = useMemo(() => piecesOnPlan(room, layout), [room, layout])
   const chosen = drawn.find((each) => samePiece(each.piece, selected)) ?? null
-  const viewBox = { x: -room.width_m / 2 - MARGIN_M, y: -room.depth_m / 2 - MARGIN_M, width: room.width_m + 2 * MARGIN_M, height: room.depth_m + 2 * MARGIN_M }
+  const viewBox: PlanBox = { x: -room.width_m / 2 - MARGIN_M, y: -room.depth_m / 2 - MARGIN_M, width: room.width_m + 2 * MARGIN_M, height: room.depth_m + 2 * MARGIN_M }
 
   async function commit(change: () => Promise<boolean>, shown: RoomLayout, done: string) {
     if (busy.current) {
@@ -71,30 +68,22 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
     void commit(onUseTypical, typicalLayout(room), 'The room is back to its typical layout.')
   }
 
-  function spotUnder(pointer: { clientX: number; clientY: number }): Point2 | null {
-    const edges = sheetRef.current?.getBoundingClientRect()
-    if (edges === undefined || edges.width === 0 || edges.height === 0) {
-      return null
-    }
-    return [viewBox.x + ((pointer.clientX - edges.left) / edges.width) * viewBox.width, viewBox.y + ((pointer.clientY - edges.top) / edges.height) * viewBox.height]
-  }
-
   function grab(event: PointerEvent<SVGElement>, piece: Drawn) {
-    const spot = spotUnder(event)
+    const spot = pointUnder(sheetRef.current, viewBox, event)
     if (spot === null || saving !== null) {
       return
     }
     event.currentTarget.setPointerCapture(event.pointerId)
     const grabAlong = alongWall(room, piece.side, spot) - piece.center
-    setDrag({ piece: piece.piece, pointerId: event.pointerId, side: piece.side, grab: grabAlong, start: spot, travelled: false, preview: layout })
+    setDrag({ piece: piece.piece, pointerId: event.pointerId, side: piece.side, grab: grabAlong, start: { clientX: event.clientX, clientY: event.clientY }, travelled: false, preview: layout })
   }
 
   function follow(event: PointerEvent<SVGElement>) {
-    const spot = spotUnder(event)
+    const spot = pointUnder(sheetRef.current, viewBox, event)
     if (drag === null || spot === null || event.pointerId !== drag.pointerId) {
       return
     }
-    const travelled = drag.travelled || Math.hypot(spot[0] - drag.start[0], spot[1] - drag.start[1]) > DRAG_START_M
+    const travelled = drag.travelled || !isClick(drag.start, event)
     const wall = nearestWall(room, spot)
     const along = wall.side === drag.side ? wall.along - drag.grab : wall.along
     const preview = travelled ? (moved(room, saved, drag.piece, { side: wall.side, along }) ?? drag.preview) : drag.preview
@@ -121,14 +110,13 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
       remove(piece)
       return
     }
-    const arrow = ARROWS[event.key]
-    const wall = wallFrame(room, piece.side)
-    const direction = arrow === undefined ? 0 : arrow[0] * wall.along[0] + arrow[1] * wall.along[1]
+    const arrow = arrowOf(event.key)
+    const direction = arrow === null ? 0 : dot(arrow, wallFrame(room, piece.side).along)
     if (direction === 0) {
       return
     }
     event.preventDefault()
-    const step = (event.shiftKey ? BIG_STEP_M : STEP_M) * direction
+    const step = arrowStepM(event.shiftKey) * direction
     const next = moved(room, saved, piece.piece, { side: piece.side, along: piece.center + step })
     if (next === null) {
       setStatus(`The ${piece.label.toLowerCase()} cannot go further that way.`)
@@ -167,14 +155,14 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
         </button>
       </div>
       <p id={helpId} className="room-plan-help">
-        Drag a door, window or fixture along a wall or onto another wall. The front wall is at the bottom. With a piece focused, the arrow keys slide it and Delete removes it.
+        Drag a door, window or fixture along a wall or onto another wall. The front wall is at the bottom. With an item focused, the arrow keys slide it and Delete removes it.
       </p>
       <div
         ref={sheetRef}
         className="room-plan-sheet"
-        style={{ aspectRatio: `${viewBox.width} / ${viewBox.height}`, maxWidth: `${(TALLEST_PLAN_PX * viewBox.width) / viewBox.height}px` }}
+        style={sheetShape(viewBox)}
       >
-        <svg viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`} preserveAspectRatio="none" role="group" aria-label={`Plan of ${room.name} from above`}>
+        <svg viewBox={viewBoxOf(viewBox)} preserveAspectRatio="none" role="group" aria-label={`Plan of ${room.name} from above`}>
           <rect className="room-plan-floor" x={-room.width_m / 2} y={-room.depth_m / 2} width={room.width_m} height={room.depth_m} />
           <rect className="room-plan-walls" x={-room.width_m / 2 - ROOM_WALL_M / 2} y={-room.depth_m / 2 - ROOM_WALL_M / 2} width={room.width_m + ROOM_WALL_M} height={room.depth_m + ROOM_WALL_M} />
           {drawn.map((piece) => (
@@ -183,10 +171,7 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
               className={`room-plan-piece room-plan-${piece.look}`}
               data-selected={samePiece(piece.piece, selected) || undefined}
               data-dragging={samePiece(piece.piece, drag?.piece ?? null) || undefined}
-              x={piece.box.min[0]}
-              y={piece.box.min[2]}
-              width={piece.box.max[0] - piece.box.min[0]}
-              height={piece.box.max[2] - piece.box.min[2]}
+              {...piece.box}
               tabIndex={0}
               role="button"
               aria-label={`${piece.label} on the ${WALL_WORDS[piece.side]} wall`}
@@ -252,15 +237,17 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
 
 function piecesOnPlan(room: Room, layout: RoomLayout): Drawn[] {
   const openings = layout.openings.map((opening, index): Drawn => {
-    const box = toRoomBox(wallFrame(room, opening.side), {
-      along: [opening.center - opening.width / 2, opening.center + opening.width / 2],
-      out: [-ROOM_WALL_M, OPENING_REACH_M],
-      up: [0, 0],
-    })
+    const box = planBoxOf(
+      toRoomBox(wallFrame(room, opening.side), {
+        along: [opening.center - opening.width / 2, opening.center + opening.width / 2],
+        out: [-ROOM_WALL_M, OPENING_REACH_M],
+        up: [0, 0],
+      }),
+    )
     return { piece: { kind: 'opening', index }, label: opening.kind === 'door' ? 'Door' : 'Window', side: opening.side, center: opening.center, box, look: opening.kind }
   })
   const fixtures = layout.fixtures.map((placed, index): Drawn => {
-    const box = toRoomBox(wallFrame(room, placed.side), { along: placed.span, out: [0, fixtureDepth(room, placed)], up: [0, 0] })
+    const box = planBoxOf(toRoomBox(wallFrame(room, placed.side), { along: placed.span, out: [0, fixtureDepth(room, placed)], up: [0, 0] }))
     const look = LOOKS[placed.name] ?? 'item'
     return { piece: { kind: 'fixture', index }, label: FIXTURES[placed.name].label, side: placed.side, center: (placed.span[0] + placed.span[1]) / 2, box, look }
   })
@@ -282,8 +269,6 @@ function samePiece(first: Piece, second: Piece | null): boolean {
   return second !== null && first.kind === second.kind && first.index === second.index
 }
 
-function middleOf(viewBox: { x: number; y: number; width: number; height: number }, box: RoomBox): { left: string; top: string } {
-  const x = (box.min[0] + box.max[0]) / 2
-  const z = (box.min[2] + box.max[2]) / 2
-  return { left: `${((x - viewBox.x) / viewBox.width) * 100}%`, top: `${((z - viewBox.y) / viewBox.height) * 100}%` }
+function planBoxOf({ min, max }: RoomBox): PlanBox {
+  return { x: min[0], y: min[2], width: max[0] - min[0], height: max[2] - min[2] }
 }

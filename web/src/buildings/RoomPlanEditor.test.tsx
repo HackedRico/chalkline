@@ -1,10 +1,13 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
+import { feetToMeters } from '../shared/units.ts'
 import { RoomPlanEditor } from './RoomPlanEditor.tsx'
 import type { Room, RoomLayout } from './schemas.ts'
 
 afterEach(cleanup)
+
+const FOOT_M = feetToMeters(1)
 
 const LAYOUT: RoomLayout = {
   openings: [{ side: 'north', kind: 'door', center: 1, bottom: 0, width: 0.76, height: 2.03 }],
@@ -34,7 +37,6 @@ function laidOutAtScale(room: Room) {
   vi.spyOn(sheet as Element, 'getBoundingClientRect').mockReturnValue(
     DOMRect.fromRect({ x: 0, y: 0, width: (room.width_m + 0.9) * PIXELS_PER_M, height: (room.depth_m + 0.9) * PIXELS_PER_M }),
   )
-  Element.prototype.setPointerCapture = () => {}
   return ([x, z]: [number, number]) => ({ pointerId: 1, clientX: (x - left) * PIXELS_PER_M, clientY: (z - top) * PIXELS_PER_M })
 }
 
@@ -55,14 +57,14 @@ test('a room with no saved layout starts from the typical one and cannot go back
   expect(screen.queryByRole('button', { name: 'Go back to the typical layout' })).toBeNull()
 })
 
-test('an arrow key slides the focused piece along its wall and saves', async () => {
+test('an arrow key slides the focused item a foot along its wall and saves', async () => {
   const user = userEvent.setup()
   const { onSave } = showEditor()
 
   screen.getByRole('button', { name: 'Toilet on the right wall' }).focus()
   await user.keyboard('{ArrowDown}')
 
-  expect(onSave).toHaveBeenCalledWith({ ...LAYOUT, fixtures: [LAYOUT.fixtures[0], { name: 'toilet', side: 'east', span: [expect.closeTo(0.3), expect.closeTo(1.05)] }] })
+  expect(onSave).toHaveBeenCalledWith({ ...LAYOUT, fixtures: [LAYOUT.fixtures[0], { name: 'toilet', side: 'east', span: [expect.closeTo(0.2 + FOOT_M), expect.closeTo(0.95 + FOOT_M)] }] })
   expect(await screen.findByText('Moved the toilet.')).toBeTruthy()
 })
 

@@ -17,7 +17,6 @@ function photoUrl(): string {
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, ...FRAME }))
-  HTMLElement.prototype.setPointerCapture = vi.fn()
 })
 
 afterEach(() => {

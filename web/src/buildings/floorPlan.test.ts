@@ -1,16 +1,19 @@
 import { expect, test } from 'vitest'
+import { feetToMeters } from '../shared/units.ts'
+import { housePlan, overlap, roomOnPlan, spotOnPlan, steppedFrom, windowsNote, type HousePlan } from './floorPlan.ts'
+import type { Point2 } from './geometry.ts'
 import { SAMPLE_BUILDINGS } from './samples.ts'
-import { isArrowKey, overlap, planSheet, roomOnPlan, shareOfSheet, spotOnSheet, steppedFrom, windowsNote, STEP_M } from './floorPlan.ts'
 import { placeRoom } from './roomPlace.ts'
 import type { Building } from './schemas.ts'
 
 const colonial = SAMPLE_BUILDINGS[0].building
 const facingWest: Building = { ...colonial, street_direction: [-1, 0] }
-const kitchen = { width_m: 12 * STEP_M, depth_m: 12 * STEP_M }
+const FOOT_M = feetToMeters(1)
+const kitchen = { width_m: 12 * FOOT_M, depth_m: 12 * FOOT_M }
 
-test('the sheet holds the whole house and puts the street below its front wall', () => {
+test('the plan holds the whole house and puts the street below its front wall', () => {
   for (const building of SAMPLE_BUILDINGS.map((sample) => sample.building)) {
-    const { box, outline, street } = planSheet(building)
+    const { box, outline, street } = housePlan(building)
     const frontWall = Math.max(...outline.map(([, deep]) => deep))
 
     for (const [across, deep] of outline) {
@@ -24,9 +27,9 @@ test('the sheet holds the whole house and puts the street below its front wall',
 })
 
 test('a room in the back left corner is drawn in the top left of the house', () => {
-  const sheet = planSheet(colonial)
+  const plan = housePlan(colonial)
 
-  const { box, place } = roomOnPlan(colonial, sheet, { ...kitchen, center: [-20, -20] }, 0)
+  const { box, place } = roomOnPlan(colonial, plan, { ...kitchen, center: [-20, -20] }, 0)
 
   expect(box.x).toBeCloseTo(-6.1)
   expect(box.y).toBeCloseTo(-4)
@@ -35,10 +38,10 @@ test('a room in the back left corner is drawn in the top left of the house', () 
 })
 
 test('each outside wall of the room gets a window mark lying on that wall, and the door wall gets none', () => {
-  const sheet = planSheet(colonial)
+  const plan = housePlan(colonial)
 
-  const corner = roomOnPlan(colonial, sheet, { ...kitchen, center: [-20, -20] }, 0)
-  const middle = roomOnPlan(colonial, sheet, { width_m: 2, depth_m: 2, center: [0, 0] }, 0)
+  const corner = roomOnPlan(colonial, plan, { ...kitchen, center: [-20, -20] }, 0)
+  const middle = roomOnPlan(colonial, plan, { width_m: 2, depth_m: 2, center: [0, 0] }, 0)
 
   const onTheLeftWall = corner.windows.filter((mark) => mark.from[0] === mark.to[0])
   const onTheBackWall = corner.windows.filter((mark) => mark.from[1] === mark.to[1])
@@ -49,40 +52,27 @@ test('each outside wall of the room gets a window mark lying on that wall, and t
   expect(middle.windows).toEqual([])
 })
 
-test('a spot on the sheet and its share of the sheet say the same place', () => {
-  const sheet = planSheet(colonial)
+test('the bottom of the plan is the street side of the house, whichever way the house faces', () => {
+  const bottomMiddle = ({ box }: HousePlan): Point2 => [box.x + box.width / 2, box.y + box.height]
+  const west = housePlan(facingWest)
+  const south = housePlan(colonial)
 
-  expect(spotOnSheet(sheet, ...shareOfSheet(sheet, [2.5, -1]))).toEqual([2.5, -1])
+  expect(spotOnPlan(west, bottomMiddle(west))[0]).toBeLessThan(-6.1)
+  expect(spotOnPlan(south, bottomMiddle(south))[1]).toBeGreaterThan(4)
 })
 
-test('the bottom of the sheet is the street side of the house, whichever way the house faces', () => {
-  const [streetSideX] = spotOnSheet(planSheet(facingWest), 0.5, 1)
-  const [, streetSideZ] = spotOnSheet(planSheet(colonial), 0.5, 1)
+test('an arrow moves the room the way it points on the plan', () => {
+  const plan = housePlan(colonial)
 
-  expect(streetSideX).toBeLessThan(-6.1)
-  expect(streetSideZ).toBeGreaterThan(4)
-})
-
-test('an arrow key moves the room one foot the way the arrow points on the plan', () => {
-  const sheet = planSheet(colonial)
-
-  expect(steppedFrom(sheet, [0, 0], 'ArrowRight', 1)).toEqual([STEP_M, 0])
-  expect(steppedFrom(sheet, [0, 0], 'ArrowLeft', 1)).toEqual([-STEP_M, 0])
-  expect(steppedFrom(sheet, [0, 0], 'ArrowDown', 1)).toEqual([0, STEP_M])
-  expect(steppedFrom(sheet, [0, 0], 'ArrowUp', 5)).toEqual([0, -5 * STEP_M])
+  expect(steppedFrom(plan, [0, 0], [1, 0], FOOT_M)).toEqual([FOOT_M, 0])
+  expect(steppedFrom(plan, [0, 0], [0, -1], 5 * FOOT_M)).toEqual([0, -5 * FOOT_M])
 })
 
 test('on a house that faces west, the down arrow still moves the room toward the street', () => {
-  const [x, z] = steppedFrom(planSheet(facingWest), [0, 0], 'ArrowDown', 1)
+  const [x, z] = steppedFrom(housePlan(facingWest), [0, 0], [0, 1], FOOT_M)
 
-  expect(x).toBeCloseTo(-STEP_M)
+  expect(x).toBeCloseTo(-FOOT_M)
   expect(z).toBeCloseTo(0)
-})
-
-test('only the four arrows are arrow keys, and any other key leaves the room where it is', () => {
-  expect(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].every(isArrowKey)).toBe(true)
-  expect(isArrowKey('Enter')).toBe(false)
-  expect(steppedFrom(planSheet(colonial), [1, 2], 'Enter', 1)).toEqual([1, 2])
 })
 
 test('rooms that share a wall do not overlap, and rooms that share floor do', () => {

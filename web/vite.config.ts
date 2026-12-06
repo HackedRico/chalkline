@@ -5,5 +5,5 @@ export default defineConfig({
   plugins: [react()],
   envDir: '..',
   server: { proxy: { '/api': process.env.API_URL ?? 'http://localhost:8000' } },
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', setupFiles: ['./src/testSetup.ts'] },
 })

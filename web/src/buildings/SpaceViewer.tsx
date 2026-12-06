@@ -32,6 +32,7 @@ import type { Point2 } from './geometry.ts'
 import { lookAroundHint, movedThisSession, rememberMoved } from './hint.ts'
 import { frontHeading, planHouse, SOUTH } from './house.ts'
 import { HouseModel } from './HouseModel.tsx'
+import { isClick, type Pointer } from './input.ts'
 import { clearBox, coveredEdges, type Insets, type ScreenBox, type Size } from './layout.ts'
 import { boxWithin, pageOverlayBoxes } from './overlays.ts'
 import { PhotorealTiles } from './PhotorealTiles.tsx'
@@ -56,13 +57,10 @@ type SpaceViewerProps = {
 
 type Controls = CameraControls
 
-type PointerOrigin = { x: number; y: number }
-
 type Frame = { bounds: SceneBounds; front: Point2 }
 
 type Steer = (controls: Controls, animate: boolean) => void
 
-const CLICK_TOLERANCE_PX = 5
 const DEGREE = Math.PI / 180
 const SUN_OVER_SOUTH_FRONT = new Vector3(-0.42, 0.74, 0.7).normalize()
 const UP = new Vector3(0, 1, 0)
@@ -82,7 +80,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
   const labelRoomRef = useRef<LabelRoom | null>(null)
   const followsStartRef = useRef(true)
   const ghostRef = useRef<Placement | null>(null)
-  const pointerOriginRef = useRef<PointerOrigin | null>(null)
+  const pointerOriginRef = useRef<Pointer | null>(null)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const coarsePointer = useMediaQuery('(pointer: coarse)')
   const area = useElementSize(viewerRef)
@@ -180,7 +178,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
       data-placing={placing || undefined}
       data-space={space.kind}
       onPointerDownCapture={(event) => {
-        pointerOriginRef.current = { x: event.clientX, y: event.clientY }
+        pointerOriginRef.current = { clientX: event.clientX, clientY: event.clientY }
       }}
     >
       <Canvas
@@ -541,7 +539,7 @@ function Surfaces(props: {
   children: ReactNode
   placing: boolean
   ghostRef: RefObject<Placement | null>
-  pointerOriginRef: RefObject<PointerOrigin | null>
+  pointerOriginRef: RefObject<Pointer | null>
   onPlace: (placement: Placement) => void
   onDeselect: () => void
 }) {
@@ -579,7 +577,7 @@ function Surfaces(props: {
         event.stopPropagation()
         const origin = pointerOriginRef.current
         pointerOriginRef.current = null
-        if (origin === null || Math.hypot(event.nativeEvent.clientX - origin.x, event.nativeEvent.clientY - origin.y) > CLICK_TOLERANCE_PX) {
+        if (origin === null || !isClick(origin, event.nativeEvent)) {
           return
         }
         if (!placing) {
