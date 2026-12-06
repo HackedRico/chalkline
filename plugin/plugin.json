@@ -2,6 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "chalkline",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Set up a Chalkline scope of work from plain words: start a project for a building address, add one priced line per piece of work, and get the contractor and customer links.",
   "keywords": ["contractor", "scope of work", "estimate", "3d"],
   "extensions": {

@@ -13,7 +13,7 @@ A contractor types an address. Chalkline finds the building in public data and s
 | `buildings` | `api/app/buildings/` | `web/src/buildings/` | Address lookup, building geometry, the 3D viewer |
 | `projects` | `api/app/projects/` | `web/src/projects/` | Projects, rooms, scope lines, line photos, questions, agreement, all pages |
 
-`projects` reaches `buildings` only through `app.buildings.service` on the API and `buildings/index.ts` on the web. `CLAUDE.md` has the layout rules and `scripts/check` enforces them.
+`projects` reaches `buildings` only through `app.buildings.service` on the API and `buildings/index.ts` on the web. `AGENTS.md` has the layout rules and `scripts/check` enforces them.
 
 The Codex plugin lives in `plugin/` at the repo root and talks to the API over HTTP.
 
