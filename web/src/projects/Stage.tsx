@@ -22,7 +22,7 @@ type Props = {
   onAddRoom: () => void
   onRemoveRoom: () => void
   onSaveLayout: (roomId: string, layout: RoomLayout) => Promise<boolean>
-  onUseTypicalLayout: (roomId: string) => void
+  onUseTypicalLayout: (roomId: string) => Promise<boolean>
   onShowSources: () => void
 }
 

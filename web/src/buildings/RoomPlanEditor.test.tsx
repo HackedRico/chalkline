@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { RoomPlanEditor } from './RoomPlanEditor.tsx'
@@ -16,9 +16,26 @@ const LAYOUT: RoomLayout = {
 const BATHROOM: Room = { id: 'r_1', name: 'Bathroom', kind: 'bathroom', width_m: 3, depth_m: 2.4, height_m: 2.4, setting: null, layout: LAYOUT }
 
 function showEditor(room: Room = BATHROOM) {
-  const handlers = { onSave: vi.fn(async () => true), onUseTypical: vi.fn(), onDone: vi.fn() }
-  render(<RoomPlanEditor room={room} {...handlers} />)
-  return handlers
+  const handlers = { onSave: vi.fn(async () => true), onUseTypical: vi.fn(async () => true), onDone: vi.fn() }
+  const { rerender } = render(<RoomPlanEditor room={room} {...handlers} />)
+  return { ...handlers, rerender: (next: Room) => rerender(<RoomPlanEditor room={next} {...handlers} />) }
+}
+
+function savingForever(onSave: ReturnType<typeof showEditor>['onSave']) {
+  onSave.mockReturnValue(new Promise<boolean>(() => {}))
+}
+
+const PIXELS_PER_M = 100
+
+function laidOutAtScale(room: Room) {
+  const left = -room.width_m / 2 - 0.45
+  const top = -room.depth_m / 2 - 0.45
+  const sheet = document.querySelector('.room-plan-sheet')
+  vi.spyOn(sheet as Element, 'getBoundingClientRect').mockReturnValue(
+    DOMRect.fromRect({ x: 0, y: 0, width: (room.width_m + 0.9) * PIXELS_PER_M, height: (room.depth_m + 0.9) * PIXELS_PER_M }),
+  )
+  Element.prototype.setPointerCapture = () => {}
+  return ([x, z]: [number, number]) => ({ pointerId: 1, clientX: (x - left) * PIXELS_PER_M, clientY: (z - top) * PIXELS_PER_M })
 }
 
 test('every door, window and fixture is a piece named by its wall', () => {
@@ -107,5 +124,35 @@ test('the contractor can go back to the typical layout or close the plan', async
   await user.click(screen.getByRole('button', { name: 'Done' }))
 
   expect(onUseTypical).toHaveBeenCalledOnce()
+  expect(await screen.findByText('The room is back to its typical layout.')).toBeTruthy()
   expect(onDone).toHaveBeenCalledOnce()
+})
+
+test('while a change is saving, Delete, Remove and going back to the typical layout wait for it', async () => {
+  const user = userEvent.setup()
+  const { onSave, onUseTypical } = showEditor()
+  savingForever(onSave)
+
+  screen.getByRole('button', { name: 'Toilet on the right wall' }).focus()
+  await user.keyboard('{ArrowDown}')
+  await user.keyboard('{Delete}')
+  await user.click(screen.getByRole('button', { name: 'Remove the toilet' }))
+  await user.click(screen.getByRole('button', { name: 'Go back to the typical layout' }))
+
+  expect(onSave).toHaveBeenCalledOnce()
+  expect(onUseTypical).not.toHaveBeenCalled()
+})
+
+test('a piece let go where it cannot move saves nothing, even after the room was fetched again', () => {
+  const room: Room = { ...BATHROOM, width_m: 2 }
+  const { onSave, rerender } = showEditor(room)
+  const at = laidOutAtScale(room)
+  const tub = screen.getByRole('button', { name: 'Tub on the left wall' })
+
+  fireEvent.pointerDown(tub, at([-0.7, 0.45]))
+  rerender({ ...room, layout: structuredClone(LAYOUT) })
+  fireEvent.pointerMove(tub, at([0, -1.1]))
+  fireEvent.pointerUp(tub, at([0, -1.1]))
+
+  expect(onSave).not.toHaveBeenCalled()
 })

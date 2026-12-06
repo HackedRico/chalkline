@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Point2 } from './footprint.ts'
 import { added, alongWall, fixtureDepth, moved, nearestWall, removed, type Addition, type Piece } from './furnishings/arrange.ts'
-import { FIXTURES, roomLayout } from './furnishings/furnish.ts'
+import { FIXTURES, roomLayout, typicalLayout } from './furnishings/furnish.ts'
 import { toRoomBox, type Box } from './furnishings/parts.ts'
 import { wallFrame, type RoomWallSide } from './room.ts'
 import { fixtureNameSchema, type FixtureName, type Room, type RoomLayout } from './schemas.ts'
@@ -10,7 +10,7 @@ import './RoomPlanEditor.css'
 type Props = {
   room: Room
   onSave: (layout: RoomLayout) => Promise<boolean>
-  onUseTypical: () => void
+  onUseTypical: () => Promise<boolean>
   onDone: () => void
 }
 
@@ -45,18 +45,32 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
   const [selected, setSelected] = useState<Piece | null>(null)
   const [status, setStatus] = useState('')
   const sheetRef = useRef<HTMLDivElement>(null)
+  const busy = useRef(false)
   const helpId = useId()
   const layout = drag?.preview ?? saving ?? saved
   const drawn = useMemo(() => piecesOnPlan(room, layout), [room, layout])
   const chosen = drawn.find((each) => samePiece(each.piece, selected)) ?? null
   const viewBox = { x: -room.width_m / 2 - MARGIN_M, y: -room.depth_m / 2 - MARGIN_M, width: room.width_m + 2 * MARGIN_M, height: room.depth_m + 2 * MARGIN_M }
 
-  async function save(next: RoomLayout, done: string) {
-    setSaving(next)
+  async function commit(change: () => Promise<boolean>, shown: RoomLayout, done: string) {
+    if (busy.current) {
+      return
+    }
+    busy.current = true
+    setSaving(shown)
     setStatus('Saving…')
-    const isSaved = await onSave(next)
+    const isSaved = await change()
+    busy.current = false
     setSaving(null)
     setStatus(isSaved ? done : 'Not saved. The plan shows the last saved layout.')
+  }
+
+  function save(next: RoomLayout, done: string) {
+    void commit(() => onSave(next), next, done)
+  }
+
+  function backToTypical() {
+    void commit(onUseTypical, typicalLayout(room), 'The room is back to its typical layout.')
   }
 
   function spotUnder(pointer: { clientX: number; clientY: number }): Point2 | null {
@@ -95,12 +109,15 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
     }
     setDrag(null)
     setSelected(drag.piece)
-    if (drag.travelled && drag.preview !== saved) {
-      void save(drag.preview, `Moved the ${labelOf(drag.preview, drag.piece).toLowerCase()}.`)
+    if (drag.travelled && !sameLayout(drag.preview, saved)) {
+      save(drag.preview, `Moved the ${labelOf(drag.preview, drag.piece).toLowerCase()}.`)
     }
   }
 
   function stepWithKeys(event: KeyboardEvent<SVGElement>, piece: Drawn) {
+    if (saving !== null) {
+      return
+    }
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault()
       remove(piece)
@@ -109,7 +126,7 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
     const arrow = ARROWS[event.key]
     const wall = wallFrame(room, piece.side)
     const direction = arrow === undefined ? 0 : arrow[0] * wall.along[0] + arrow[1] * wall.along[1]
-    if (direction === 0 || saving !== null) {
+    if (direction === 0) {
       return
     }
     event.preventDefault()
@@ -119,12 +136,15 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
       setStatus(`The ${piece.label.toLowerCase()} cannot go further that way.`)
       return
     }
-    void save(next, `Moved the ${piece.label.toLowerCase()}.`)
+    save(next, `Moved the ${piece.label.toLowerCase()}.`)
   }
 
   function remove(piece: Drawn) {
+    if (saving !== null) {
+      return
+    }
     setSelected(null)
-    void save(removed(saved, piece.piece), `Removed the ${piece.label.toLowerCase()}.`)
+    save(removed(saved, piece.piece), `Removed the ${piece.label.toLowerCase()}.`)
   }
 
   function add(value: string) {
@@ -137,7 +157,7 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
       setStatus(`No wall has room for a ${choice.label.toLowerCase()}.`)
       return
     }
-    void save(next, `Added a ${choice.label.toLowerCase()}.`)
+    save(next, `Added a ${choice.label.toLowerCase()}.`)
   }
 
   return (
@@ -220,7 +240,7 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
           </button>
         )}
         {room.layout !== null && (
-          <button type="button" className="room-plan-link" onClick={onUseTypical}>
+          <button type="button" className="room-plan-link" onClick={backToTypical} disabled={saving !== null}>
             Go back to the typical layout
           </button>
         )}
@@ -254,6 +274,10 @@ function labelOf(layout: RoomLayout, piece: Piece): string {
     return FIXTURES[layout.fixtures[piece.index].name].label
   }
   return layout.openings[piece.index].kind === 'door' ? 'Door' : 'Window'
+}
+
+function sameLayout(first: RoomLayout, second: RoomLayout): boolean {
+  return JSON.stringify(first) === JSON.stringify(second)
 }
 
 function samePiece(first: Piece, second: Piece | null): boolean {

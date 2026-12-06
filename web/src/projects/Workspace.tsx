@@ -219,7 +219,7 @@ export function Workspace({ project, editKey, apply }: Props) {
         onAddRoom={() => showDialog({ kind: 'room' })}
         onRemoveRoom={() => showDialog({ kind: 'remove-room' })}
         onSaveLayout={(roomId, layout) => changed(setRoomLayout(access, roomId, layout))}
-        onUseTypicalLayout={(roomId) => void apply(clearRoomLayout(access, roomId))}
+        onUseTypicalLayout={(roomId) => changed(clearRoomLayout(access, roomId))}
         onShowSources={() => showDialog({ kind: 'sources' })}
       />
       <ScopePanel
