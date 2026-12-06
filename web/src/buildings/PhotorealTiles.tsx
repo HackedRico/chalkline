@@ -33,7 +33,7 @@ export function PhotorealTiles(props: { apiKey: string; lat: number; lon: number
         <TilesPlugin plugin={UpdateOnChangePlugin} />
         <TilesPlugin plugin={TilesFadePlugin} />
         <TilesPlugin plugin={ReorientationPlugin} args={originArgs} />
-        <TilesAttributionOverlay className="sv-attribution" style={{ bottom: 'var(--sv-dock-height)', left: '6px' }} />
+        <TilesAttributionOverlay className="sv-attribution" style={{ bottom: 'var(--sv-covered-bottom, 0px)', left: '6px' }} />
       </TilesRenderer>
     </group>
   )

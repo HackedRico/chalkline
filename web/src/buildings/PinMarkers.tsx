@@ -2,10 +2,13 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, type RefObject } from 'react'
 import { Quaternion, Vector3 } from 'three'
 import type { Point2 } from './footprint.ts'
+import { calloutSpot, type Box } from './layout.ts'
 import { spreadBadges } from './pins.ts'
 import type { Pin, Placement } from './schemas.ts'
 
 export type BadgeRegistry = Map<string, HTMLElement>
+
+export type LabelRoom = { within: Box; blocked: readonly Box[] }
 
 export const GHOST_BADGE = 'ghost'
 
@@ -13,8 +16,6 @@ const FACING_Z = new Vector3(0, 0, 1)
 const TAPE = '#F5C518'
 const SPOT_RADIUS_M = 0.18
 const SPOT_LIFT_M = 0.012
-const CALLOUT_GAP_PX = 30
-const CALLOUT_EDGE_PX = 8
 
 export function PinBadges(props: {
   pins: Pin[]
@@ -75,28 +76,20 @@ export function PinBadges(props: {
   )
 }
 
-function placeCallout(marker: HTMLElement, pinX: number, viewerWidth: number) {
+function placeCallout(marker: HTMLElement, pin: Point2, room: LabelRoom) {
   const callout = marker.querySelector<HTMLElement>('.sv-callout')
   if (callout === null) {
     return
   }
-  const width = callout.offsetWidth
-  if (pinX + CALLOUT_GAP_PX + width <= viewerWidth - CALLOUT_EDGE_PX) {
-    marker.dataset.flip = 'right'
-    return
-  }
-  if (pinX - CALLOUT_GAP_PX - width >= CALLOUT_EDGE_PX) {
-    marker.dataset.flip = 'left'
-    return
-  }
-  const left = Math.min(Math.max(pinX - width / 2, CALLOUT_EDGE_PX), viewerWidth - width - CALLOUT_EDGE_PX)
-  marker.dataset.flip = 'below'
-  callout.style.setProperty('--sv-callout-shift', `${left - pinX}px`)
+  const label = { width: callout.offsetWidth, height: callout.offsetHeight }
+  const [left, top] = calloutSpot({ pin, label, within: room.within, blocked: room.blocked })
+  callout.style.transform = `translate(${Math.round(left - pin[0])}px, ${Math.round(top - pin[1])}px)`
 }
 
 type Projection = { element: HTMLElement; screen: Point2; distance: number; facing: boolean }
 
-export function PinProjector({ pins, badgesRef, ghostRef }: { pins: Pin[]; badgesRef: RefObject<BadgeRegistry>; ghostRef: RefObject<Placement | null> }) {
+export function PinProjector(props: { pins: Pin[]; badgesRef: RefObject<BadgeRegistry>; ghostRef: RefObject<Placement | null>; labelRoomRef: RefObject<LabelRoom | null> }) {
+  const { pins, badgesRef, ghostRef, labelRoomRef } = props
   const scratch = useMemo(() => ({ point: new Vector3(), normal: new Vector3(), toCamera: new Vector3() }), [])
   useFrame(({ camera, size }) => {
     const project = (element: HTMLElement | undefined, placement: Placement | null): Projection | null => {
@@ -127,7 +120,7 @@ export function PinProjector({ pins, badgesRef, ghostRef }: { pins: Pin[]; badge
       element.style.transform = `translate(${x}px, ${y}px)`
       element.style.zIndex = String(Math.max(1, 1000 - Math.round(distance * 10)) + (isRaised ? 1000 : 0))
       element.dataset.facing = facing ? 'toward' : 'away'
-      placeCallout(element, x, size.width)
+      placeCallout(element, [x, y], labelRoomRef.current ?? { within: { left: 0, top: 0, right: size.width, bottom: size.height }, blocked: [] })
     })
     const ghost = project(badgesRef.current.get(GHOST_BADGE), ghostRef.current)
     if (ghost !== null) {

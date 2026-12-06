@@ -1,5 +1,25 @@
 import { expect, test } from 'vitest'
-import { blocksView, fitDistance, headingFrom, looksStraightDown, poseFacingPin, poseForPin, viewPose, type Bounds } from './camera.ts'
+import {
+  azimuthOf,
+  blocksView,
+  clearCenterShift,
+  clearShare,
+  fitDistance,
+  headingFrom,
+  isSameView,
+  looksStraightDown,
+  outlookFrom,
+  poseFacingPin,
+  poseForPin,
+  seesFromAbove,
+  tiltAngle,
+  turnAngle,
+  viewPose,
+  zoomedDistance,
+  type Bounds,
+  type CameraPose,
+  type ViewName,
+} from './camera.ts'
 import type { Vec3 } from './schemas.ts'
 
 const house: Bounds = { center: [0, 4, 0], size: [13, 9, 9] }
@@ -151,4 +171,119 @@ test('the top view looks straight down and the side views do not', () => {
   expect(looksStraightDown(look('top'))).toBe(true)
   expect(looksStraightDown(look('front'))).toBe(false)
   expect(looksStraightDown([0, -1, 1])).toBe(false)
+})
+
+function azimuthAt({ position, target }: CameraPose): number {
+  return Math.atan2(position[0] - target[0], position[2] - target[2])
+}
+
+function polarAt({ position, target }: CameraPose): number {
+  return Math.acos((position[1] - target[1]) / distance(position, target))
+}
+
+function shareOfFrame(pose: CameraPose, corner: Vec3, fovDegrees: number, aspect: number): { across: number; upward: number } {
+  const look = unit(subtract(pose.target, pose.position))
+  const right = unit(cross(look, [0, 1, 0]))
+  const up = cross(right, look)
+  const toCorner = subtract(corner, pose.position)
+  const depth = dotProduct(toCorner, look)
+  const halfHeight = Math.tan((fovDegrees / 2) * (Math.PI / 180))
+  return { across: Math.abs(dotProduct(toCorner, right) / depth) / (halfHeight * aspect), upward: Math.abs(dotProduct(toCorner, up) / depth) / halfHeight }
+}
+
+function cornersOf(bounds: Bounds): Vec3[] {
+  return [-1, 1].flatMap((sx) => [0, 1].flatMap((sy) => [-1, 1].map((sz): Vec3 => [bounds.center[0] + (sx * bounds.size[0]) / 2, sy * bounds.size[1], bounds.center[2] + (sz * bounds.size[2]) / 2])))
+}
+
+test('the model opens on the front and each named view is named for the wall it faces', () => {
+  const outlookOf = (view: ViewName, front: [number, number]) => outlookFrom(azimuthAt(viewPose({ view, bounds: house, front, fovDegrees: 35, aspect: 1.6 })), front)
+
+  for (const front of [SOUTH, WEST]) {
+    expect(outlookOf('front', front)).toBe('front')
+    expect(outlookOf('right', front)).toBe('right')
+    expect(outlookOf('back', front)).toBe('back')
+    expect(outlookOf('left', front)).toBe('left')
+  }
+})
+
+test('steps to the left from the opening view show the front right corner, then the right side, and steps to the right the other corner', () => {
+  const opening = azimuthAt(viewPose({ view: 'front', bounds: house, front: WEST, fovDegrees: 35, aspect: 1.6 }))
+
+  expect(outlookFrom(opening + turnAngle('left'), WEST)).toBe('front_right_corner')
+  expect(outlookFrom(opening + 2 * turnAngle('left'), WEST)).toBe('right')
+  expect(outlookFrom(opening + 2 * turnAngle('right'), WEST)).toBe('front_left_corner')
+})
+
+test('a step right undoes a step left and whole turns change nothing', () => {
+  expect(turnAngle('left') + turnAngle('right')).toBeCloseTo(0)
+  expect(outlookFrom(azimuthOf(SOUTH) + 4 * Math.PI, SOUTH)).toBe('front')
+  expect(outlookFrom(azimuthOf(SOUTH) - Math.PI, SOUTH)).toBe('back')
+})
+
+test('tilting up raises the camera toward the top view and tilting down undoes it', () => {
+  const side = polarAt(viewPose({ view: 'front', bounds: house, front: SOUTH, fovDegrees: 35, aspect: 1.6 }))
+
+  expect(side + tiltAngle('up')).toBeLessThan(side)
+  expect(tiltAngle('up') + tiltAngle('down')).toBeCloseTo(0)
+})
+
+test('zooming in moves closer, zooming out undoes it and neither passes the limits', () => {
+  const closer = zoomedDistance({ distance: 20, zoom: 'in', nearest: 3, furthest: 60 })
+
+  expect(closer).toBeLessThan(20)
+  expect(zoomedDistance({ distance: closer, zoom: 'out', nearest: 3, furthest: 60 })).toBeCloseTo(20)
+  expect(zoomedDistance({ distance: 3.2, zoom: 'in', nearest: 3, furthest: 60 })).toBe(3)
+  expect(zoomedDistance({ distance: 58, zoom: 'out', nearest: 3, furthest: 60 })).toBe(60)
+})
+
+test('the top view counts as seen from above and the opening view does not', () => {
+  const polarOf = (view: ViewName) => polarAt(viewPose({ view, bounds: house, front: SOUTH, fovDegrees: 35, aspect: 1.6 }))
+
+  expect(seesFromAbove(polarOf('top'))).toBe(true)
+  expect(seesFromAbove(polarOf('front'))).toBe(false)
+})
+
+test('a view is the start view until the camera turns or zooms away from it', () => {
+  const start = viewPose({ view: 'front', bounds: house, front: SOUTH, fovDegrees: 35, aspect: 1.6 })
+  const settled: CameraPose = { position: [start.position[0] + 0.01, start.position[1], start.position[2]], target: start.target }
+  const zoomedIn: CameraPose = { position: [start.position[0] * 0.75, start.position[1] * 0.75, start.position[2] * 0.75], target: start.target }
+
+  expect(isSameView(settled, start)).toBe(true)
+  expect(isSameView(viewPose({ view: 'right', bounds: house, front: SOUTH, fovDegrees: 35, aspect: 1.6 }), start)).toBe(false)
+  expect(isSameView(zoomedIn, start)).toBe(false)
+})
+
+test('with controls over part of the view the building fits inside the part left clear', () => {
+  const phoneBand = { width: 390, height: 388 }
+  const clear = clearShare(phoneBand, { top: 52, right: 0, bottom: 56, left: 80 })
+  const aspect = phoneBand.width / phoneBand.height
+  const pose = viewPose({ view: 'front', bounds: house, front: SOUTH, fovDegrees: 35, aspect, clear })
+  const uncovered = viewPose({ view: 'front', bounds: house, front: SOUTH, fovDegrees: 35, aspect })
+
+  expect(clear.width).toBeCloseTo(310 / 390)
+  expect(clear.height).toBeCloseTo(280 / 388)
+  expect(distance(pose.position, pose.target)).toBeGreaterThan(distance(uncovered.position, uncovered.target))
+  for (const corner of cornersOf(house)) {
+    const share = shareOfFrame(pose, corner, 35, aspect)
+    expect(share.across).toBeLessThanOrEqual(clear.width)
+    expect(share.upward).toBeLessThanOrEqual(clear.height)
+  }
+})
+
+test('the middle of the clear part sits half the covered width away from the middle of the view', () => {
+  expect(clearCenterShift({ top: 52, right: 0, bottom: 56, left: 80 })).toEqual([40, -2])
+  expect(clearCenterShift({ top: 0, right: 0, bottom: 0, left: 0 })).toEqual([0, 0])
+})
+
+test('a view not measured yet counts as all clear', () => {
+  expect(clearShare({ width: 0, height: 0 }, { top: 52, right: 0, bottom: 56, left: 80 })).toEqual({ width: 1, height: 1 })
+})
+
+test('the top view stands back far enough to show the lot around the building', () => {
+  const pose = viewPose({ view: 'top', bounds: house, front: SOUTH, fovDegrees: 35, aspect: 1.6 })
+
+  for (const corner of cornersOf(house)) {
+    const share = shareOfFrame(pose, corner, 35, 1.6)
+    expect(Math.max(share.across, share.upward)).toBeLessThanOrEqual(0.7)
+  }
 })

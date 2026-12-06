@@ -1,4 +1,5 @@
 import type { Point2 } from './footprint.ts'
+import type { Insets, Size } from './layout.ts'
 import type { Vec3 } from './schemas.ts'
 
 export type ViewName = 'front' | 'back' | 'left' | 'right' | 'top'
@@ -6,6 +7,8 @@ export type ViewName = 'front' | 'back' | 'left' | 'right' | 'top'
 export type CameraPose = { position: Vec3; target: Vec3 }
 
 export type Bounds = { center: Vec3; size: Vec3 }
+
+export type ClearShare = { width: number; height: number }
 
 export const VIEW_NAMES: readonly ViewName[] = ['front', 'back', 'left', 'right', 'top']
 
@@ -15,6 +18,10 @@ const TOP_VIEW_ELEVATION = 88 * DEGREE
 const PLAN_VIEW_MIN_ELEVATION = 62 * DEGREE
 const THREE_QUARTER_TURN = 28 * DEGREE
 const FIT_MARGIN = 0.92
+const VIEW_FILL = 0.9
+const TOP_VIEW_STAND_BACK = 1.4
+const SMALLEST_CLEAR_SHARE = 0.3
+const WHOLE_VIEW: ClearShare = { width: 1, height: 1 }
 const MIN_PIN_ELEVATION = 22 * DEGREE
 const MAX_PIN_ELEVATION = 42 * DEGREE
 const MIN_EXTERIOR_PIN_DISTANCE_M = 18
@@ -50,13 +57,51 @@ export function fitDistance(bounds: Bounds, fovDegrees: number, aspect: number):
   return (boundingRadius(bounds) / Math.sin(limitingHalfAngle)) * FIT_MARGIN
 }
 
-export function viewPose(input: { view: ViewName; bounds: Bounds; front: Point2; fovDegrees: number; aspect: number }): CameraPose {
-  const { view, bounds, front, fovDegrees, aspect } = input
-  const distance = fitDistance(bounds, fovDegrees, aspect)
+export function clearShare(area: Size, covered: Insets): ClearShare {
+  if (area.width <= 0 || area.height <= 0) {
+    return WHOLE_VIEW
+  }
+  return {
+    width: Math.max(SMALLEST_CLEAR_SHARE, 1 - (covered.left + covered.right) / area.width),
+    height: Math.max(SMALLEST_CLEAR_SHARE, 1 - (covered.top + covered.bottom) / area.height),
+  }
+}
+
+export function clearCenterShift(covered: Insets): Point2 {
+  return [(covered.left - covered.right) / 2, (covered.top - covered.bottom) / 2]
+}
+
+export function viewPose(input: { view: ViewName; bounds: Bounds; front: Point2; fovDegrees: number; aspect: number; clear?: ClearShare }): CameraPose {
+  const { view, bounds, front, fovDegrees, aspect, clear = WHOLE_VIEW } = input
   const target: Vec3 = [bounds.center[0], bounds.size[1] * 0.4, bounds.center[2]]
   const elevation = view === 'top' ? TOP_VIEW_ELEVATION : SIDE_VIEW_ELEVATION
   const azimuth = azimuthOf(front) + TURN_FROM_FRONT[view] + (view === 'top' ? 0 : THREE_QUARTER_TURN)
-  return { position: orbitPoint(target, azimuth, elevation, distance), target }
+  const closest = closestStandOff({ bounds, target, azimuth, elevation, fovDegrees, aspect, clear })
+  return { position: orbitPoint(target, azimuth, elevation, view === 'top' ? closest * TOP_VIEW_STAND_BACK : closest), target }
+}
+
+function closestStandOff(input: { bounds: Bounds; target: Vec3; azimuth: number; elevation: number; fovDegrees: number; aspect: number; clear: ClearShare }): number {
+  const { bounds, target, azimuth, elevation, fovDegrees, aspect, clear } = input
+  const halfHeight = Math.tan((fovDegrees * DEGREE) / 2) * clear.height * VIEW_FILL
+  const halfWidth = Math.tan((fovDegrees * DEGREE) / 2) * aspect * clear.width * VIEW_FILL
+  const towardCamera: Vec3 = [Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation)]
+  const screenRight: Vec3 = [Math.cos(azimuth), 0, -Math.sin(azimuth)]
+  const screenUp: Vec3 = [-Math.sin(azimuth) * Math.sin(elevation), Math.cos(elevation), -Math.cos(azimuth) * Math.sin(elevation)]
+  const standOffs = groundedCorners(bounds).map((corner) => {
+    const fromTarget: Vec3 = [corner[0] - target[0], corner[1] - target[1], corner[2] - target[2]]
+    const reach = Math.max(Math.abs(dot(fromTarget, screenRight)) / halfWidth, Math.abs(dot(fromTarget, screenUp)) / halfHeight)
+    return dot(fromTarget, towardCamera) + reach
+  })
+  return Math.max(...standOffs)
+}
+
+function groundedCorners(bounds: Bounds): Vec3[] {
+  const [halfX, halfZ] = [bounds.size[0] / 2, bounds.size[2] / 2]
+  return [-1, 1].flatMap((sideX) => [0, bounds.size[1]].flatMap((y) => [-1, 1].map((sideZ): Vec3 => [bounds.center[0] + sideX * halfX, y, bounds.center[2] + sideZ * halfZ])))
+}
+
+function dot(a: Vec3, b: Vec3): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 function orbitPoint(target: Vec3, azimuth: number, elevation: number, distance: number): Vec3 {
@@ -107,6 +152,62 @@ export function poseForPin(input: {
     pin.position[2] + (bounds.center[2] - pin.position[2]) * PIN_AIM_PULL,
   ]
   return poseFacingPin({ position: aim, normal: pin.normal, distance, fallbackHeading })
+}
+
+export type Turn = 'left' | 'right'
+
+export type Zoom = 'in' | 'out'
+
+export type Tilt = 'up' | 'down'
+
+export const OUTLOOKS = ['front', 'front_right_corner', 'right', 'back_right_corner', 'back', 'back_left_corner', 'left', 'front_left_corner'] as const
+
+export type Outlook = (typeof OUTLOOKS)[number]
+
+const TURN_STEP = 30 * DEGREE
+const TILT_STEP = 12 * DEGREE
+const ZOOM_IN_SHARE = 0.75
+const QUARTER_TURN = 90 * DEGREE
+const WALL_HALF_SPAN = 30 * DEGREE
+const SAME_VIEW_SHARE = 0.02
+
+export function turnAngle(turn: Turn): number {
+  return turn === 'left' ? TURN_STEP : -TURN_STEP
+}
+
+export function tiltAngle(tilt: Tilt): number {
+  return tilt === 'up' ? -TILT_STEP : TILT_STEP
+}
+
+export function zoomedDistance(input: { distance: number; zoom: Zoom; nearest: number; furthest: number }): number {
+  const { distance, zoom, nearest, furthest } = input
+  return clamp(zoom === 'in' ? distance * ZOOM_IN_SHARE : distance / ZOOM_IN_SHARE, nearest, furthest)
+}
+
+export function outlookFrom(azimuth: number, front: Point2): Outlook {
+  const turn = wrapTurn(azimuth - azimuthOf(front))
+  const wall = Math.round(turn / QUARTER_TURN)
+  const pastWall = turn - wall * QUARTER_TURN
+  const eighth = Math.abs(pastWall) <= WALL_HALF_SPAN ? wall * 2 : wall * 2 + Math.sign(pastWall)
+  return OUTLOOKS[(eighth + OUTLOOKS.length) % OUTLOOKS.length]
+}
+
+function wrapTurn(angle: number): number {
+  const fullTurn = 4 * QUARTER_TURN
+  return ((angle % fullTurn) + fullTurn) % fullTurn
+}
+
+export function seesFromAbove(polarAngle: number): boolean {
+  return QUARTER_TURN - polarAngle >= PLAN_VIEW_MIN_ELEVATION
+}
+
+export function isSameView(view: CameraPose, other: CameraPose): boolean {
+  const slack = distanceBetween(other.position, other.target) * SAME_VIEW_SHARE
+  return distanceBetween(view.position, other.position) <= slack && distanceBetween(view.target, other.target) <= slack
+}
+
+function distanceBetween(from: Vec3, to: Vec3): number {
+  return Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2])
 }
 
 export function headingFrom(from: Vec3, to: Vec3): Point2 {
