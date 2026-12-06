@@ -9,7 +9,7 @@ export type PhotoUpload =
 
 export const NO_UPLOAD: PhotoUpload = { kind: 'none' }
 
-const NOT_SENT = 'It did not reach Dry Fit. Check your connection, then add it again.'
+const NOT_SENT = 'It did not reach Chalkline. Check your connection, then add it again.'
 
 export function uploadProgress(upload: PhotoUpload): string | null {
   switch (upload.kind) {

@@ -1,11 +1,11 @@
 {
-  "name": "dry-fit-local",
+  "name": "chalkline-local",
   "interface": {
-    "displayName": "Dry Fit (local)"
+    "displayName": "Chalkline (local)"
   },
   "plugins": [
     {
-      "name": "dry-fit",
+      "name": "chalkline",
       "source": {
         "source": "local",
         "path": "./"

@@ -1,6 +1,6 @@
-# umd-hackathon
+# chalkline
 
-Dry Fit puts a contractor's scope of work on a 3D model of the customer's building, so both sides agree on what the price covers before work starts.
+Chalkline puts a contractor's scope of work on a 3D model of the customer's building, so both sides agree on what the price covers before work starts.
 
 ## Commands
 

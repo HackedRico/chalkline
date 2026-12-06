@@ -4,8 +4,8 @@ import httpx
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from dry_fit_mcp.api import DryFitApi
-from dry_fit_mcp.tools import DryFitTools
+from chalkline_mcp.api import ChalklineApi
+from chalkline_mcp.tools import ChalklineTools
 
 DEFAULT_API_URL = "http://localhost:8000"
 DEFAULT_WEB_URL = "http://localhost:5173"
@@ -22,7 +22,7 @@ SLOWEST_ADDRESS_LOOKUP_SECONDS = (
 API_TIMEOUT_SECONDS = SLOWEST_ADDRESS_LOOKUP_SECONDS + 30.0
 
 INSTRUCTIONS = (
-    "Dry Fit pins a contractor's scope of work to a 3D model of the customer's building. "
+    "Chalkline pins a contractor's scope of work to a 3D model of the customer's building. "
     "Start a project for an address, add one scope line per distinct piece of work, "
     "name the place on the building for each line the contractor located, "
     "then give the contractor and customer links."
@@ -34,16 +34,16 @@ ADDS_DATA = ToolAnnotations(
 )
 
 
-def build_server(tools: DryFitTools) -> MCPServer:
-    server = MCPServer("dry-fit", instructions=INSTRUCTIONS)
+def build_server(tools: ChalklineTools) -> MCPServer:
+    server = MCPServer("chalkline", instructions=INSTRUCTIONS)
     server.add_tool(
         tools.start_project,
         name="start_project",
-        title="Start a Dry Fit project",
+        title="Start a Chalkline project",
         description=(
-            "Create a Dry Fit project for a building address and a job title. "
-            "Dry Fit looks the address up in public data and builds the 3D model. "
-            "Returns the project id, the edit key that later changes need, the address Dry Fit matched, "
+            "Create a Chalkline project for a building address and a job title. "
+            "Chalkline looks the address up in public data and builds the 3D model. "
+            "Returns the project id, the edit key that later changes need, the address Chalkline matched, "
             "and the contractor and customer links."
         ),
         annotations=ADDS_DATA,
@@ -88,10 +88,10 @@ def build_server(tools: DryFitTools) -> MCPServer:
 
 def main() -> None:
     http = httpx.Client(
-        base_url=os.environ.get("DRYFIT_API_URL", DEFAULT_API_URL),
+        base_url=os.environ.get("CHALKLINE_API_URL", DEFAULT_API_URL),
         timeout=API_TIMEOUT_SECONDS,
     )
-    tools = DryFitTools(
-        DryFitApi(http), os.environ.get("DRYFIT_WEB_URL", DEFAULT_WEB_URL)
+    tools = ChalklineTools(
+        ChalklineApi(http), os.environ.get("CHALKLINE_WEB_URL", DEFAULT_WEB_URL)
     )
     build_server(tools).run()

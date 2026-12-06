@@ -1,4 +1,4 @@
-# Realistic 3D for Dry Fit: exterior and interior options
+# Realistic 3D for Chalkline: exterior and interior options
 
 Researched 2026-12-05. No account, key or download was used, so nothing here is "tested" in the strict sense. Every claim carries one of three tags: [read] means read on the source page, [search] means from a search summary only, [inferred] means my reasoning from read facts. The fetch tool returns a model summary of each page, so quotes are paraphrases.
 
@@ -62,7 +62,7 @@ Attribution and policy, https://developers.google.com/maps/documentation/tile/po
 
 Quality at close range: Google's own FAQ says the mesh comes from flat imagery and is less precise at pedestrian scale, with "parked cars or awnings melted into the mesh", and that it is not survey grade. https://mapsplatform.google.com/resources/blog/commonly-asked-questions-about-our-recently-launched-photorealistic-3d-tiles/ [read]. A Cesium staff reply says one level of detail is not included in the tiles compared with Google Earth. https://community.cesium.com/t/google-tiles-in-cesium-less-detailed-than-google-earth/26721 [read]. I found no official image of a single house at close range, so I cannot show one. Expect a recognizable roof, walls and trees with soft edges, smeared textures on facades, and no visible interior [inferred].
 
-Fit for Dry Fit: exterior pins like "replace this roof section" work at the roof level. Pins on a window or a door are imprecise. Local demo: not possible offline, and a caching workaround breaks policy.
+Fit for Chalkline: exterior pins like "replace this roof section" work at the roof level. Pins on a window or a door are imprecise. Local demo: not possible offline, and a caching workaround breaks policy.
 
 ## 2. Capture from the user's own phone
 
@@ -109,7 +109,7 @@ Fit for Dry Fit: exterior pins like "replace this roof section" work at the roof
 - mkkellogg GaussianSplats3D: README says no longer in active development and recommends Spark. MIT. `.ply`, `.splat`, `.ksplat`. No raycast API documented, only a mesh cursor. Mobile performance sub-optimal. https://github.com/mkkellogg/GaussianSplats3D [read]. Do not pick it.
 - three.js now has an addon `GaussianSplat` with a `raycast` method, but it needs `WebGPURenderer` and does not support `WebGLRenderer`. https://threejs.org/docs/pages/GaussianSplat.html [read]. 3d-tiles-renderer's three.js compatibility with that setup was not determined.
 - File sizes and load times: only SPZ (about 90 percent smaller than PLY, per Niantic) is documented in what I read. I found no first-party figure for a house or a room, so I cannot give megabytes or seconds. A typical scan is tens to hundreds of MB as PLY [inferred, not sourced]. The 20 MB download limit prevented me from testing a sample.
-- Splat limits for Dry Fit: no true surfaces, glossy or textureless walls reconstruct badly, and the customer must walk the property well. Splats are honest to demo as "this is your house" because they are real captures.
+- Splat limits for Chalkline: no true surfaces, glossy or textureless walls reconstruct badly, and the customer must walk the property well. Splats are honest to demo as "this is your house" because they are real captures.
 - World Labs Marble generates a 3D world from one image or a text prompt and exports splats or meshes. Splat PLY export through the API is free, HQ mesh export is 3,500 credits ($2.80). Free plan cannot export. https://docs.worldlabs.ai/api/pricing.md [search, third party summary of dated pricing]. It invents unseen areas, so it is not an honest "your building" model.
 
 ## 3. Generating a model from photos

@@ -5,15 +5,15 @@ from typing import Any
 
 import httpx
 
-from dry_fit_mcp.api import DryFitApi
-from dry_fit_mcp.tools import DryFitTools
+from chalkline_mcp.api import ChalklineApi
+from chalkline_mcp.tools import ChalklineTools
 
-API_URL = "http://dryfit.test"
+API_URL = "http://chalkline.test"
 WEB_URL = "http://web.test/"
 UNMATCHED_ADDRESS = "1 Nowhere Lane"
 
 
-class FakeDryFitApi:
+class FakeChalklineApi:
     def __init__(self) -> None:
         self.projects: dict[str, dict[str, Any]] = {}
         self.edit_keys: dict[str, str] = {}
@@ -110,6 +110,6 @@ class FakeDryFitApi:
         return httpx.Response(201, json=self._shown_to(edit_key, project_id))
 
 
-def tools_over(handler: Callable[[httpx.Request], httpx.Response]) -> DryFitTools:
+def tools_over(handler: Callable[[httpx.Request], httpx.Response]) -> ChalklineTools:
     http = httpx.Client(base_url=API_URL, transport=httpx.MockTransport(handler))
-    return DryFitTools(DryFitApi(http), WEB_URL)
+    return ChalklineTools(ChalklineApi(http), WEB_URL)

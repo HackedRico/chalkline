@@ -15,7 +15,7 @@ from app.shared.recorded_http import ReplayTransport
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = "DryFit/0.1 (hackathon prototype, building lookup)"
+USER_AGENT = "Chalkline/0.1 (hackathon prototype, building lookup)"
 DEFAULT_TIMEOUT_S = 15.0
 REPLAY_DIR_VARIABLE = "BUILDINGS_REPLAY_DIR"
 BUSY_STATUSES = frozenset({408, 429})

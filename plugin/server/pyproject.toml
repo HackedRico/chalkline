@@ -1,5 +1,5 @@
 [project]
-name = "dry-fit-mcp"
+name = "chalkline-mcp"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
@@ -14,7 +14,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["dry_fit_mcp"]
+testpaths = ["chalkline_mcp"]
 
 [tool.ruff.lint]
 extend-select = ["I"]

@@ -20,7 +20,7 @@ Place = Literal[
 ]
 EDIT_KEY_HEADER = "X-Edit-Key"
 EDIT_KEY_ADVICE = (
-    "Dry Fit did not accept the edit key for this project. "
+    "Chalkline did not accept the edit key for this project. "
     "Pass the `edit_key` that `start_project` returned, or copy it from the contractor link after `key=`."
 )
 
@@ -98,7 +98,7 @@ def project_path(project_id: str) -> str:
     return f"/api/projects/{quote(project_id, safe='')}"
 
 
-class DryFitApi:
+class ChalklineApi:
     def __init__(self, http: httpx.Client) -> None:
         self._http = http
 
@@ -175,13 +175,13 @@ class DryFitApi:
             response = self._http.request(method, path, json=body, headers=headers)
         except httpx.ReadTimeout as exc:
             raise ApiTimedOut(
-                f"The Dry Fit API at {self._http.base_url} took longer than "
+                f"The Chalkline API at {self._http.base_url} took longer than "
                 f"{self._http.timeout.read:g} seconds to answer. {if_slow}"
             ) from exc
         except httpx.TransportError as exc:
             raise ApiUnreachable(
-                f"The Dry Fit API is not running at {self._http.base_url}. "
-                "Start it with `scripts/dev`, or set `DRYFIT_API_URL` to where it runs."
+                f"The Chalkline API is not running at {self._http.base_url}. "
+                "Start it with `scripts/dev`, or set `CHALKLINE_API_URL` to where it runs."
             ) from exc
         if response.status_code == 404:
             raise ProjectNotFound(
@@ -192,11 +192,11 @@ class DryFitApi:
             raise EditKeyRejected(EDIT_KEY_ADVICE)
         if response.status_code == 422:
             raise RequestRejected(
-                f"Dry Fit rejected the request: {error_detail(response)}."
+                f"Chalkline rejected the request: {error_detail(response)}."
             )
         if response.is_error:
             raise UnexpectedResponse(
-                f"The Dry Fit API answered {response.status_code}: "
+                f"The Chalkline API answered {response.status_code}: "
                 f"{error_detail(response)}. Check the API log and retry."
             )
         return response
@@ -207,6 +207,6 @@ def _parsed[P: Project](shape: type[P], response: httpx.Response) -> P:
         return shape.model_validate_json(response.content)
     except ValidationError as exc:
         raise UnexpectedResponse(
-            "The Dry Fit API sent a project this plugin cannot read. "
-            "Check that `DRYFIT_API_URL` points at the Dry Fit API."
+            "The Chalkline API sent a project this plugin cannot read. "
+            "Check that `CHALKLINE_API_URL` points at the Chalkline API."
         ) from exc

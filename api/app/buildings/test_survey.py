@@ -48,7 +48,7 @@ def estimates(sources_list: list[dict[str, str | None]]) -> list[str | None]:
     return [
         entry["used_for"]
         for entry in sources_list
-        if entry["name"] == "Dry Fit estimate"
+        if entry["name"] == "Chalkline estimate"
     ]
 
 
@@ -93,7 +93,7 @@ def test_every_guess_names_its_rule() -> None:
     assert all(
         entry["url"] is None and entry["license"] is None
         for entry in building.sources
-        if entry["name"] == "Dry Fit estimate"
+        if entry["name"] == "Chalkline estimate"
     )
 
 

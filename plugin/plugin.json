@@ -1,15 +1,15 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "dry-fit",
+  "name": "chalkline",
   "version": "0.1.0",
-  "description": "Set up a Dry Fit scope of work from plain words: start a project for a building address, add one priced line per piece of work, and get the contractor and customer links.",
+  "description": "Set up a Chalkline scope of work from plain words: start a project for a building address, add one priced line per piece of work, and get the contractor and customer links.",
   "keywords": ["contractor", "scope of work", "estimate", "3d"],
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "Dry Fit",
+        "displayName": "Chalkline",
         "shortDescription": "Turn a contractor's job description into a scope of work on a 3D model",
-        "developerName": "Dry Fit",
+        "developerName": "Chalkline",
         "category": "Productivity",
         "capabilities": ["Interactive", "Write"],
         "defaultPrompt": [

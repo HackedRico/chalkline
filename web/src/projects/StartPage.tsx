@@ -67,7 +67,7 @@ export function StartPage() {
       <header className="start-top">
         <span className="wordmark">
           <span className="wordmark-tape" aria-hidden="true" />
-          Dry Fit
+          Chalkline
         </span>
         <a href="#how">How a job goes</a>
       </header>
@@ -75,7 +75,7 @@ export function StartPage() {
         <h1>See the job on the building before anyone signs</h1>
         <div className="start-pitch">
           <p className="start-lede">
-            Dry Fit draws your customer's building in 3D from public records. You pin each line of
+            Chalkline draws your customer's building in 3D from public records. You pin each line of
             the quote to the spot it is for, and your customer sees what the price covers and what
             it does not.
           </p>
@@ -127,7 +127,7 @@ export function StartPage() {
             {finding && (
               <div className="start-progress" role="status">
                 <span className="start-progress-bar" aria-hidden="true" />
-                <p>This can take up to a minute. Dry Fit is reading public records:</p>
+                <p>This can take up to a minute. Chalkline is reading public records:</p>
                 <ul>
                   {LOOKUP_STEPS.map((step) => (
                     <li key={step}>{step}</li>

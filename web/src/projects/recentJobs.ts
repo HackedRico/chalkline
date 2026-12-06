@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-const STORAGE_KEY = 'dryfit.recentJobs'
+const STORAGE_KEY = 'chalkline.recentJobs'
 const KEPT_JOBS = 6
 
 const jobSchema = z.object({

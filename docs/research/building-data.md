@@ -1,4 +1,4 @@
-# Dry Fit: building data sources for an address
+# Chalkline: building data sources for an address
 
 Research date: 5 Dec 2026. Test addresses: 7400 Baltimore Ave, College Park, MD (commercial, Bank of America and Raising Cane's on the same lot) and 4602 Hartwick Rd, College Park, MD 20740 (residential).
 
@@ -220,7 +220,7 @@ where bbox.xmin<=-76.93798 and bbox.xmax>=-76.93838 and bbox.ymin<=38.98113 and 
 - Request: `.../ImageServer/exportImage?bbox=-76.9362,38.9785,-76.9342,38.9798&bboxSR=4326&size=512,512&imageSR=4326&format=jpg&f=image` returned HTTP 200, a 57,112 byte 512 by 512 JPEG [tested].
 - A USGS media page lists NAIP as public domain [search]. I did not read the USGS policy page myself.
 - Maryland's own 2023 NAIP ImageServer exists at https://mdgeodata.md.gov/imagery/rest/services/NAIP/MD_NAIPImagery/ImageServer [search], and a six-inch Maryland imagery service at https://geodata.md.gov/imap/rest/services/Imagery/MD_SixInchImagery/ImageServer [search]. Neither was requested. The Maryland metadata lists no use limitations [search].
-- Esri World Imagery: Esri says commercial use of Living Atlas content needs contact with Esri, and lists harvesting basemap tiles as restricted [search]. Pricing and a free threshold were not found. Treat Esri imagery as **not cleared** for Dry Fit.
+- Esri World Imagery: Esri says commercial use of Living Atlas content needs contact with Esri, and lists harvesting basemap tiles as restricted [search]. Pricing and a free threshold were not found. Treat Esri imagery as **not cleared** for Chalkline.
 - Catch: NAIP is nadir-only at about 0.6 m and seasonal, so it will not show facades.
 
 ## Zillow, Redfin and Realtor.com

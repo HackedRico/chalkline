@@ -42,7 +42,7 @@ test('a list of validation problems becomes a sentence that names each field', a
   const failure = await failureOf(requestJson(QUESTIONS_PATH, { method: 'POST' }))
 
   expect(failure.message).toBe(
-    'Dry Fit did not accept that. Check text: String should have at least 1 character. Check width m: Input should be greater than 0.',
+    'Chalkline did not accept that. Check text: String should have at least 1 character. Check width m: Input should be greater than 0.',
   )
 })
 
@@ -53,7 +53,7 @@ test('a validation problem about the whole request reads as its own sentence', a
   const failure = await failureOf(requestJson(QUESTIONS_PATH, { method: 'POST' }))
 
   expect(failure.message).toBe(
-    'Dry Fit did not accept that. Only included lines take a price, set `price_cents` to null.',
+    'Chalkline did not accept that. Only included lines take a price, set `price_cents` to null.',
   )
 })
 
@@ -62,7 +62,7 @@ test('a failure with no readable body never shows the request line', async () =>
 
   const failure = await failureOf(requestJson(QUESTIONS_PATH, { method: 'POST' }))
 
-  expect(failure.message).toBe('Dry Fit answered with an error (status 500). Try again in a moment.')
+  expect(failure.message).toBe('Chalkline answered with an error (status 500). Try again in a moment.')
   expect(failure.message).not.toContain(QUESTIONS_PATH)
   expect(failure.message).not.toContain('POST')
 })

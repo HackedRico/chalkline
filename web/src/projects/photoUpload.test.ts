@@ -17,13 +17,13 @@ test('a refusal from the API is told in the words the API used', () => {
 })
 
 test('a file the browser cannot read as a photo is told as that', () => {
-  const unreadable = new UnreadablePhoto('Dry Fit could not read that file as a photo.')
+  const unreadable = new UnreadablePhoto('Chalkline could not read that file as a photo.')
 
-  expect(whyUploadFailed(unreadable)).toBe('Dry Fit could not read that file as a photo.')
+  expect(whyUploadFailed(unreadable)).toBe('Chalkline could not read that file as a photo.')
 })
 
 test('a dropped connection is told plainly, without the browser error text', () => {
   expect(whyUploadFailed(new TypeError('Failed to fetch'))).toBe(
-    'It did not reach Dry Fit. Check your connection, then add it again.',
+    'It did not reach Chalkline. Check your connection, then add it again.',
   )
 })

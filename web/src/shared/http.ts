@@ -39,14 +39,14 @@ function problemSentence({ loc, msg }: ValidationProblem): string {
 }
 
 function validationMessage(problems: ValidationProblem[]): string {
-  return ['Dry Fit did not accept that.', ...problems.map(problemSentence)].join(' ')
+  return ['Chalkline did not accept that.', ...problems.map(problemSentence)].join(' ')
 }
 
 async function failureMessage(response: Response): Promise<string> {
   const body: unknown = await response.json().catch(() => null)
   const parsed = failureBodySchema.safeParse(body)
   if (!parsed.success) {
-    return `Dry Fit answered with an error (status ${response.status}). Try again in a moment.`
+    return `Chalkline answered with an error (status ${response.status}). Try again in a moment.`
   }
   const { detail } = parsed.data
   return typeof detail === 'string' ? detail : validationMessage(detail)

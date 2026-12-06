@@ -94,7 +94,7 @@ test('a job title that is only spaces is not sent, and the form says what is mis
 
 test('lists the jobs this browser opened before', () => {
   window.localStorage.setItem(
-    'dryfit.recentJobs',
+    'chalkline.recentJobs',
     JSON.stringify([
       { id: 'p_9', editKey: 'k_9', title: 'Kitchen remodel', address: '12 MAIN ST, LAUREL, MD, 20707' },
     ]),

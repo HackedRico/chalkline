@@ -205,7 +205,7 @@ def test_restaurant_gets_its_osm_footprint_and_tags(session: Session) -> None:
     assert building.living_area_sqft is None
     assert used_for(building, "US Census Geocoder") == ["address match and coordinates"]
     assert used_for(building, "OpenStreetMap") == ["footprint and height"]
-    assert used_for(building, "Dry Fit estimate") == [
+    assert used_for(building, "Chalkline estimate") == [
         "levels from height at 3.2 m per level",
         "roof shape gable for a house and flat otherwise",
     ]
@@ -222,7 +222,7 @@ def test_house_gets_year_area_and_levels_from_maryland(session: Session) -> None
     assert used_for(building, "Maryland Real Property Assessments") == [
         "levels, year built and living area"
     ]
-    assert used_for(building, "Dry Fit estimate") == []
+    assert used_for(building, "Chalkline estimate") == []
 
 
 def test_same_matched_address_returns_the_same_building(
@@ -347,7 +347,7 @@ def test_without_a_nominatim_polygon_overpass_finds_the_nearest_building(
     assert used_for(building, "OpenStreetMap") == ["footprint, height and roof shape"]
     assert building.sources[1]["url"] == "https://www.openstreetmap.org/way/613050344"
     assert building.height_m == 9.71
-    assert used_for(building, "Dry Fit estimate")[0] == PICKED_BY_NEARNESS
+    assert used_for(building, "Chalkline estimate")[0] == PICKED_BY_NEARNESS
 
 
 def test_overpass_mirror_answers_when_the_main_instance_is_busy(
@@ -450,7 +450,7 @@ def test_unreachable_overpass_falls_back_to_a_named_rectangle(
     building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
     assert building.footprint == [[-6, 4.5], [6, 4.5], [6, -4.5], [-6, -4.5]]
-    assert used_for(building, "Dry Fit estimate")[0] == (
+    assert used_for(building, "Chalkline estimate")[0] == (
         "footprint as a 12 m by 9 m rectangle because Overpass could not be reached "
         "and USA Structures has no building for this address within 60 m"
     )
@@ -466,7 +466,7 @@ def test_no_building_nearby_falls_back_to_a_named_rectangle(
 
     building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
-    assert used_for(building, "Dry Fit estimate")[0] == (
+    assert used_for(building, "Chalkline estimate")[0] == (
         "footprint as a 12 m by 9 m rectangle because "
         "OpenStreetMap has no building within 60 m "
         "and USA Structures has no building for this address within 60 m"
@@ -577,7 +577,7 @@ def test_house_osm_has_no_outline_for_gets_it_from_usa_structures(
     assert used_for(building, USA_STRUCTURES_CREDIT)[0].startswith("footprint")
     assert not any(
         use.startswith(("footprint", "building"))
-        for use in used_for(building, "Dry Fit estimate")
+        for use in used_for(building, "Chalkline estimate")
     )
 
 
@@ -609,7 +609,7 @@ def test_structure_numbered_for_another_house_is_not_used(
     building = service.find_or_create(session, HOUSE)
 
     assert used_for(building, USA_STRUCTURES_CREDIT) == []
-    assert used_for(building, "Dry Fit estimate")[0] == (
+    assert used_for(building, "Chalkline estimate")[0] == (
         "footprint as a 12 m by 9 m rectangle because "
         "OpenStreetMap has no building within 60 m "
         "and USA Structures has no building for this address within 60 m"
@@ -634,7 +634,7 @@ def test_unaddressed_structure_at_the_address_point_gives_the_outline(
     building = service.find_or_create(session, HOUSE)
 
     assert building.footprint == [[-4, 4], [4, 4], [4, -4], [-4, -4]]
-    assert used_for(building, "Dry Fit estimate")[0] == PICKED_BY_NEARNESS
+    assert used_for(building, "Chalkline estimate")[0] == PICKED_BY_NEARNESS
 
 
 def test_outline_missed_in_a_usa_structures_outage_arrives_on_the_next_lookup(
@@ -643,7 +643,7 @@ def test_outline_missed_in_a_usa_structures_outage_arrives_on_the_next_lookup(
     osm_has_no_outline(network)
     network.override(USA_STRUCTURES_HOST, respond(503))
     during_outage = service.find_or_create(session, HOUSE)
-    estimates_during_outage = used_for(during_outage, "Dry Fit estimate")
+    estimates_during_outage = used_for(during_outage, "Chalkline estimate")
     network.override(USA_STRUCTURES_HOST, recorded)
 
     afterward = service.find_or_create(session, HOUSE)
@@ -669,7 +669,7 @@ def test_new_subdivision_house_osm_has_not_drawn_gets_the_structure_at_its_point
     assert building.address == "25724 S 224TH PL, QUEEN CREEK, AZ, 85142"
     assert area_m2(building.footprint) == pytest.approx(409, abs=1)
     assert used_for(building, USA_STRUCTURES_CREDIT) == ["footprint"]
-    assert used_for(building, "Dry Fit estimate")[0] == PICKED_BY_NEARNESS
+    assert used_for(building, "Chalkline estimate")[0] == PICKED_BY_NEARNESS
     assert used_for(building, "OpenStreetMap roads") == ["which side faces the street"]
     assert network.hosts().count(MIRROR_OVERPASS) == 1
 
@@ -687,7 +687,7 @@ def test_rural_house_is_found_by_its_address_a_kilometer_from_the_census_point(
     assert math.hypot(east_m, north_m) == pytest.approx(1080, abs=20)
     assert area_m2(building.footprint) == pytest.approx(213, abs=1)
     assert used_for(building, USA_STRUCTURES_CREDIT) == ["footprint and building type"]
-    assert PICKED_BY_NEARNESS not in used_for(building, "Dry Fit estimate")
+    assert PICKED_BY_NEARNESS not in used_for(building, "Chalkline estimate")
     assert building.street_direction == [0.168, -0.9858]
     assert used_for(building, CENSUS_ROADS_CREDIT) == ["which side faces the street"]
 
@@ -707,7 +707,7 @@ def test_manufactured_home_outside_maryland_has_one_level(
     )
     assert area_m2(building.footprint) == pytest.approx(151, abs=1)
     assert used_for(building, USA_STRUCTURES_CREDIT) == ["footprint and building type"]
-    assert used_for(building, "Dry Fit estimate")[0] == (
+    assert used_for(building, "Chalkline estimate")[0] == (
         "levels as 1 for a manufactured home"
     )
     assert building.street_direction == [1.0, -0.0]
