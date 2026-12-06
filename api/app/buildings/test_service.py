@@ -9,6 +9,7 @@ from app.buildings import service, sources
 from app.buildings.geometry import METERS_PER_DEGREE, to_lon_lat
 from app.buildings.models import Building
 from app.buildings.survey import StreetSide
+from app.shared.recorded_http import ReplayTransport
 from conftest import RECORDED, FakeNetwork, Handler
 
 RESTAURANT = "7400 Baltimore Ave, College Park, MD"
@@ -48,6 +49,10 @@ def respond(status: int, body: str = "") -> Handler:
 
 def unreachable(request: httpx.Request) -> httpx.Response:
     raise httpx.ConnectTimeout("timed out", request=request)
+
+
+def recorded(request: httpx.Request) -> httpx.Response:
+    return ReplayTransport(RECORDED).handle_request(request)
 
 
 def photo(request: httpx.Request) -> httpx.Response:
@@ -236,6 +241,80 @@ def test_maryland_outage_leaves_year_and_area_null(
     assert len(building.footprint) == 12
 
 
+def test_rectangle_from_an_overpass_outage_is_replaced_on_the_next_lookup(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    during_outage = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+    rectangle = during_outage.footprint
+    network.override(MAIN_OVERPASS, recorded)
+
+    afterward = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+
+    assert afterward.id == during_outage.id
+    assert len(rectangle) == 4
+    assert len(afterward.footprint) > 4
+    assert used_for(afterward, "OpenStreetMap") == ["footprint, height and roof shape"]
+    assert session.scalar(select(func.count()).select_from(Building)) == 1
+
+
+def test_lookup_during_the_same_outage_keeps_the_building(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    first = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+    footprint = first.footprint
+
+    second = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+
+    assert second.id == first.id
+    assert second.footprint == footprint
+
+
+def test_no_building_nearby_is_a_final_answer(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, respond(200, '{"elements": []}'))
+    first = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+    lookups_before = len(network.requests)
+
+    second = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+
+    assert second.id == first.id
+    assert network.hosts()[lookups_before:] == ["geocoding.geo.census.gov"]
+
+
+def test_year_and_area_missed_in_a_maryland_outage_arrive_on_the_next_lookup(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MARYLAND_HOST, unreachable)
+    during_outage = service.find_or_create(session, HOUSE)
+    year_during_outage = during_outage.year_built
+    network.override(MARYLAND_HOST, recorded)
+
+    afterward = service.find_or_create(session, HOUSE)
+
+    assert afterward.id == during_outage.id
+    assert year_during_outage is None
+    assert (afterward.year_built, afterward.living_area_sqft) == (1918, 1712)
+
+
+def test_street_side_missed_in_an_overpass_outage_arrives_on_the_next_lookup(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    network.override(MIRROR_OVERPASS, unreachable)
+    during_outage = service.find_or_create(session, HOUSE)
+    side_during_outage = during_outage.street_direction
+    network.override(MAIN_OVERPASS, recorded)
+
+    afterward = service.find_or_create(session, HOUSE)
+
+    assert side_during_outage is None
+    assert afterward.street_direction is not None
+    assert used_for(afterward, "OpenStreetMap roads") == ["which side faces the street"]
+
+
 def test_overpass_prefers_the_building_tagged_with_the_address() -> None:
     match = PRINCETON
     near = square_building("way/1", {"addr:housenumber": "7501"}, east_m=0)
@@ -337,15 +416,24 @@ def test_no_road_nearby_leaves_the_street_side_unknown() -> None:
     assert service.street_side([], ORIGIN, PRINCETON) is None
 
 
+def test_lookup_does_not_wait_for_the_aerial_photo(
+    session: Session, network: FakeNetwork
+) -> None:
+    building = service.find_or_create(session, HOUSE)
+
+    assert NAIP_HOST not in network.hosts()
+    assert building.aerial_url == f"/api/buildings/{building.id}/aerial.jpg"
+
+
 def test_aerial_photo_covers_a_square_around_the_building_and_is_credited(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(NAIP_HOST, photo)
-
     building = service.find_or_create(session, HOUSE)
 
-    assert building.aerial_url == f"/api/buildings/{building.id}/aerial.jpg"
-    assert service.aerial_jpeg(session, building.id) == JPEG
+    jpeg = service.aerial_jpeg(session, building.id)
+
+    assert jpeg == JPEG
     assert used_for(building, NAIP_CREDIT) == ["aerial photo of the site"]
     bbox = network.requests[-1].url.params["bbox"]
     west, south, east, north = (float(degrees) for degrees in bbox.split(","))
@@ -356,13 +444,30 @@ def test_aerial_photo_covers_a_square_around_the_building_and_is_credited(
     )
 
 
-def test_imagery_outage_leaves_the_building_without_a_photo(
+def test_aerial_photo_is_fetched_once(session: Session, network: FakeNetwork) -> None:
+    network.override(NAIP_HOST, photo)
+    building = service.find_or_create(session, HOUSE)
+    service.aerial_jpeg(session, building.id)
+    network.override(NAIP_HOST, unreachable)
+
+    assert service.aerial_jpeg(session, building.id) == JPEG
+    assert network.hosts().count(NAIP_HOST) == 1
+
+
+def test_photo_missed_in_an_imagery_outage_arrives_on_the_next_request(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(NAIP_HOST, respond(504))
-
     building = service.find_or_create(session, HOUSE)
+    with pytest.raises(service.SourcesUnavailable, match="Try again in a minute"):
+        service.aerial_jpeg(session, building.id)
+    credit_during_outage = used_for(building, NAIP_CREDIT)
+    network.override(NAIP_HOST, photo)
 
-    assert building.aerial_url is None
-    assert service.aerial_jpeg(session, building.id) is None
-    assert used_for(building, NAIP_CREDIT) == []
+    assert service.aerial_jpeg(session, building.id) == JPEG
+    assert credit_during_outage == []
+    assert used_for(building, NAIP_CREDIT) == ["aerial photo of the site"]
+
+
+def test_unknown_building_has_no_aerial_photo(session: Session) -> None:
+    assert service.aerial_jpeg(session, "b_nope00") is None

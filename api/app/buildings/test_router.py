@@ -22,6 +22,12 @@ def unreachable(request: httpx.Request) -> httpx.Response:
     raise httpx.ConnectTimeout("timed out", request=request)
 
 
+def answer_with_a_photo(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(
+        200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
+    )
+
+
 def test_lookup_returns_the_contract_shape(client: TestClient) -> None:
     response = client.post("/api/buildings", json={"address": HOUSE})
 
@@ -120,12 +126,7 @@ def test_unknown_building_is_404(client: TestClient) -> None:
 def test_aerial_photo_is_served_as_a_jpeg_browsers_may_keep(
     client: TestClient, network: FakeNetwork
 ) -> None:
-    network.override(
-        NAIP_HOST,
-        lambda request: httpx.Response(
-            200, content=JPEG, headers={"content-type": "image/jpeg"}, request=request
-        ),
-    )
+    network.override(NAIP_HOST, answer_with_a_photo)
     building = client.post("/api/buildings", json={"address": HOUSE}).json()
 
     response = client.get(building["aerial_url"])
@@ -137,11 +138,40 @@ def test_aerial_photo_is_served_as_a_jpeg_browsers_may_keep(
     assert "immutable" in response.headers["cache-control"]
 
 
-def test_building_without_a_photo_has_no_aerial(client: TestClient) -> None:
+def test_imagery_outage_is_a_503_and_the_next_request_tries_again(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, answer(504))
     building = client.post("/api/buildings", json={"address": HOUSE}).json()
 
-    response = client.get(f"/api/buildings/{building['id']}/aerial.jpg")
+    during_outage = client.get(building["aerial_url"])
+    network.override(NAIP_HOST, answer_with_a_photo)
+    afterward = client.get(building["aerial_url"])
 
-    assert building["aerial_url"] is None
+    assert during_outage.status_code == 503
+    assert during_outage.json() == {
+        "detail": "The aerial photo service did not answer. Try again in a minute."
+    }
+    assert "cache-control" not in during_outage.headers
+    assert afterward.status_code == 200
+    assert afterward.content == JPEG
+
+
+def test_photo_of_a_building_that_may_still_change_is_not_kept(
+    client: TestClient, network: FakeNetwork
+) -> None:
+    network.override(NAIP_HOST, answer_with_a_photo)
+    network.override("opendata.maryland.gov", unreachable)
+    building = client.post("/api/buildings", json={"address": HOUSE}).json()
+
+    response = client.get(building["aerial_url"])
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+
+
+def test_unknown_building_has_no_aerial_photo(client: TestClient) -> None:
+    response = client.get("/api/buildings/b_nope00/aerial.jpg")
+
     assert response.status_code == 404
-    assert response.json() == {"detail": "This building has no aerial photo."}
+    assert response.json() == {"detail": "Building not found."}

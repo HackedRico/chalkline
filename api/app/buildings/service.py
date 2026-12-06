@@ -2,7 +2,7 @@ import logging
 import math
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,7 @@ from app.buildings.models import Building, BuildingAerial
 from app.buildings.schemas import Address, BuildingRead
 from app.buildings.survey import (
     CENSUS,
+    MARYLAND,
     NOMINATIM,
     MissingBuilding,
     StreetSide,
@@ -61,6 +62,20 @@ STREET_KINDS = frozenset(
 )
 AERIAL_SIDE_M = 200.0
 AERIAL_SIZE_PX = 1536
+OVERPASS = "Overpass"
+SURVEYED_FIELDS = (
+    "lat",
+    "lon",
+    "footprint",
+    "levels",
+    "height_m",
+    "roof_shape",
+    "year_built",
+    "living_area_sqft",
+    "street_direction",
+    "sources",
+    "unanswered",
+)
 
 
 class AddressNotFound(LookupError):
@@ -75,8 +90,8 @@ def find_or_create(session: Session, address: str) -> Building:
     with sources.open_client() as client:
         census_reply = sources.census_match(client, address)
         census = _answered(census_reply)
-        if census is not None and (known := _find(session, census.address)):
-            return known
+        if census is not None and (final := _find_final(session, census.address)):
+            return final
         nominatim_reply = sources.nominatim_search(client, address)
         nominatim = _answered(nominatim_reply)
         match = census or nominatim
@@ -90,28 +105,15 @@ def find_or_create(session: Session, address: str) -> Building:
             raise AddressNotFound(
                 "No source matched this address. Check the street number and city."
             )
-        if known := _find(session, match.address):
+        known = _find(session, match.address)
+        if known is not None and known.is_final:
             return known
         building = _survey(client, match, census, nominatim)
-        jpeg = sources.naip_aerial(
-            client,
-            *square_around((building.lon, building.lat), AERIAL_SIDE_M),
-            AERIAL_SIZE_PX,
-        )
-    session.add(building)
-    try:
-        if isinstance(jpeg, bytes):
-            credit_aerial(building)
-            session.flush()
-            session.add(BuildingAerial(building_id=building.id, jpeg=jpeg))
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        saved_meanwhile = _find(session, match.address)
-        if saved_meanwhile is None:
-            raise
-        return saved_meanwhile
-    return building
+        if isinstance(census_reply, sources.NoAnswer):
+            building.unanswered = [*building.unanswered, CENSUS.name]
+    if known is not None:
+        return _improved(session, known, building)
+    return _saved(session, building)
 
 
 def get(session: Session, building_id: str) -> Building | None:
@@ -119,9 +121,31 @@ def get(session: Session, building_id: str) -> Building | None:
 
 
 def aerial_jpeg(session: Session, building_id: str) -> bytes | None:
-    return session.scalar(
+    building = get(session, building_id)
+    if building is None:
+        return None
+    stored = session.scalar(
         select(BuildingAerial.jpeg).where(BuildingAerial.building_id == building_id)
     )
+    if stored is not None:
+        return stored
+    with sources.open_client() as client:
+        jpeg = sources.naip_aerial(
+            client,
+            *square_around((building.lon, building.lat), AERIAL_SIDE_M),
+            AERIAL_SIZE_PX,
+        )
+    if isinstance(jpeg, sources.NoAnswer):
+        raise SourcesUnavailable(
+            "The aerial photo service did not answer. Try again in a minute."
+        )
+    credit_aerial(building)
+    session.add(BuildingAerial(building_id=building.id, jpeg=jpeg))
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+    return jpeg
 
 
 def _answered[T](reply: T | sources.NoAnswer) -> T | None:
@@ -132,25 +156,75 @@ def _find(session: Session, matched_address: str) -> Building | None:
     return session.scalar(select(Building).where(Building.address == matched_address))
 
 
+def _find_final(session: Session, matched_address: str) -> Building | None:
+    known = _find(session, matched_address)
+    return known if known is not None and known.is_final else None
+
+
+def _saved(session: Session, building: Building) -> Building:
+    session.add(building)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        saved_meanwhile = _find(session, building.address)
+        if saved_meanwhile is None:
+            raise
+        return saved_meanwhile
+    return building
+
+
+def _improved(session: Session, known: Building, fresh: Building) -> Building:
+    if len(fresh.unanswered) >= len(known.unanswered):
+        return known
+    if known.has_aerial and (fresh.lat, fresh.lon) == (known.lat, known.lon):
+        credit_aerial(fresh)
+    else:
+        known.has_aerial = False
+        session.execute(
+            delete(BuildingAerial).where(BuildingAerial.building_id == known.id)
+        )
+    for field in SURVEYED_FIELDS:
+        setattr(known, field, getattr(fresh, field))
+    session.commit()
+    return known
+
+
 def _survey(
     client: httpx.Client,
     match: sources.AddressMatch,
     census: sources.CensusMatch | None,
     nominatim: sources.NominatimMatch | None,
 ) -> Building:
-    osm = _osm_building(client, match, census, nominatim)
-    assessment = (
-        _answered(sources.maryland_assessment(client, census)) if census else None
+    osm_reply = _osm_building(client, match, census, nominatim)
+    osm = (
+        MissingBuilding("Overpass could not be reached")
+        if isinstance(osm_reply, sources.NoAnswer)
+        else osm_reply
     )
+    assessment_reply = sources.maryland_assessment(client, census) if census else None
     building = describe(
-        match, osm, assessment, geocoder=CENSUS if census else NOMINATIM
+        match,
+        osm,
+        _answered(assessment_reply),
+        geocoder=CENSUS if census else NOMINATIM,
     )
-    roads = _answered(
-        sources.overpass_roads(client, building.lon, building.lat, NEARBY_ROAD_RADIUS_M)
+    roads_reply = sources.overpass_roads(
+        client, building.lon, building.lat, NEARBY_ROAD_RADIUS_M
     )
-    side = street_side(roads or [], (building.lon, building.lat), census)
+    roads = _answered(roads_reply) or []
+    side = street_side(roads, (building.lon, building.lat), census)
     if side is not None:
         face_street(building, side)
+    replies = {
+        OVERPASS: (osm_reply, roads_reply),
+        MARYLAND.name: (assessment_reply,),
+    }
+    building.unanswered = [
+        source
+        for source, asked in replies.items()
+        if any(isinstance(reply, sources.NoAnswer) for reply in asked)
+    ]
     return building
 
 
@@ -159,7 +233,7 @@ def _osm_building(
     match: sources.AddressMatch,
     census: sources.CensusMatch | None,
     nominatim: sources.NominatimMatch | None,
-) -> sources.OsmBuilding | MissingBuilding:
+) -> sources.OsmBuilding | MissingBuilding | sources.NoAnswer:
     if nominatim is not None and nominatim.building is not None:
         if _distance_m(nominatim.building, match) <= NOMINATIM_AGREEMENT_M:
             return nominatim.building
@@ -172,7 +246,7 @@ def _osm_building(
         client, match.lon, match.lat, NEARBY_BUILDING_RADIUS_M
     )
     if isinstance(nearby, sources.NoAnswer):
-        return MissingBuilding("Overpass could not be reached")
+        return nearby
     if not nearby:
         return MissingBuilding(
             f"OpenStreetMap has no building within {NEARBY_BUILDING_RADIUS_M} m"

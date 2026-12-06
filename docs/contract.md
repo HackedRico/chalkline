@@ -51,18 +51,20 @@ JSON in and out. Field names are snake_case. Ids are strings. Money is integer c
 - `roof_shape` is `gable`, `hip` or `flat`.
 - `year_built` and `living_area_sqft` are null when no source gives them.
 - `street_direction` is a unit vector `[x, z]` in the building's coordinates. It points from the origin toward the nearest point of the building's street in OpenStreetMap. The street is the one the Census address names when OpenStreetMap has it near the building, and the nearest street otherwise. A footpath or a driveway counts only when no street is within 120 m. It is null when no road is found or OpenStreetMap does not answer.
-- `aerial_url` is the path of the building's aerial photo, or null when there is none. The photo is a USGS NAIP image of the 200 m square centered on `lat` and `lon`, north up, 1536 pixels on a side. On the ground plane it covers X from -100 to 100 and Z from -100 to 100, with its top edge at Z = -100.
+- `aerial_url` is the path of the building's aerial photo. The photo is a USGS NAIP image of the 200 m square centered on `lat` and `lon`, north up, 1536 pixels on a side. On the ground plane it covers X from -100 to 100 and Z from -100 to 100, with its top edge at Z = -100.
 - `sources` lists every source that contributed a field. A guessed field names its rule, for example `{"name": "Dry Fit estimate", "used_for": "height from levels at 3.2 m per level"}` with null `url` and `license`. The street side and the aerial photo each add an entry when they are known.
 
-The API looks up the street and fetches the photo once, when it first builds the Building. A failure in either leaves that field null and does not fail the lookup.
+A source that does not answer does not fail the lookup. The API builds the Building from the sources that did answer, estimates the rest and remembers which sources it is still waiting for. The next lookup of the same address asks again, and replaces the stored Building, under the same `id`, when fewer sources failed than last time. A source that answers and has nothing, such as no building near the point, is final and is not asked again.
+
+The lookup does not fetch the photo. The first request for `aerial_url` does.
 
 Routes:
 
 - `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. When the address services do not answer, so that nobody can tell whether the address exists, the route returns 503 with a detail that says to try again in a minute.
 - `GET /api/buildings/{id}` returns the Building.
-- `GET /api/buildings/{id}/aerial.jpg` returns the photo as `image/jpeg` with a one year cache header. A building without a photo returns 404.
+- `GET /api/buildings/{id}/aerial.jpg` returns the photo as `image/jpeg`. The first request fetches it from USGS and stores it, and adds its entry to `sources`. The response has a one year cache header, or `no-cache` while the Building still waits for a source, because its center may move. When USGS does not answer, the route returns 503, stores nothing and tries again on the next request. An unknown building returns 404.
 
-`app.buildings.service` exposes `find_or_create(session, address) -> Building`, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. It raises `AddressNotFound` for an address no source can match, and `SourcesUnavailable` when the address services did not answer.
+`app.buildings.service` exposes `find_or_create(session, address) -> Building`, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. `find_or_create` raises `AddressNotFound` for an address no source can match, and `SourcesUnavailable` when the address services did not answer. `aerial_jpeg` returns None for an unknown building and raises `SourcesUnavailable` when the photo service did not answer.
 
 ### Project
 
