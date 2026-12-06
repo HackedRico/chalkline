@@ -1,0 +1,6 @@
+{
+ "request": "POST https://overpass-api.de/api/interpreter data=%5Bout%3Ajson%5D%5Btimeout%3A10%5D%3B%28way%28around%3A60%2C33.214927773535%2C-111.59918349895%29%5B%22building%22%5D%3Bway%28around%3A250%2C33.214927773535%2C-111.59918349895%29%5B%22highway%22%5D%5B%21%22building%22%5D%3B%29%3Bout+tags+geom%3B",
+ "status": 502,
+ "content_type": "text/plain",
+ "body": "# 502 Gateway Timeout\n\nThis Overpass API server is currently at capacity. All query workers are busy\nand the request queue is full.\n\n## What to do\n\nRetry your request using exponential backoff: wait a short interval, then retry.\nIf the request fails again, double the wait time and retry again.\n\n## For heavy or automated use\n\nThis public endpoint is intended for browser-based and human-operated tools.\nFor automated or high-volume use, run a local Overpass API instance:\n\nhttps://github.com/b1tw153/Overpass-API/blob/main/README.md\n"
+}

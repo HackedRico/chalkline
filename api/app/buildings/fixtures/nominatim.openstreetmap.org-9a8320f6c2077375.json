@@ -1,0 +1,6 @@
+{
+ "request": "GET https://nominatim.openstreetmap.org/search?q=2158+S+Mariposa+Rd%2C+Apache+Junction%2C+AZ+85119&format=jsonv2&polygon_geojson=1&extratags=1&limit=1 ",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "body": "[{\"place_id\":332589658,\"licence\":\"Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright\",\"osm_type\":\"node\",\"osm_id\":11132251361,\"lat\":\"33.3955500\",\"lon\":\"-111.5323000\",\"category\":\"place\",\"type\":\"house\",\"place_rank\":30,\"importance\":5.493629358353578e-05,\"addresstype\":\"place\",\"name\":\"\",\"display_name\":\"2158, South Mariposa Road, Apache Junction, Pinal County, Arizona, 85119, United States\",\"extratags\":null,\"boundingbox\":[\"33.3955000\",\"33.3956000\",\"-111.5323500\",\"-111.5322500\"],\"geojson\":{\"type\":\"Point\",\"coordinates\":[-111.5323,33.39555]}}]"
+}

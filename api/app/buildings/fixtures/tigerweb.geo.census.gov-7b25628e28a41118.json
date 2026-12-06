@@ -1,0 +1,6 @@
+{
+ "request": "GET https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/2/query?geometry=-111.532292%2C33.395528&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&distance=120&units=esriSRUnit_Meter&outFields=NAME%2CMTFCC&outSR=4326&geometryPrecision=7&f=geojson ",
+ "status": 200,
+ "content_type": "application/geo+json;charset=UTF-8",
+ "body": "{\"type\":\"FeatureCollection\",\"features\":[]}"
+}

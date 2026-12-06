@@ -1,0 +1,6 @@
+{
+ "request": "GET https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/8/query?geometry=-108.910222%2C45.793959&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&distance=120&units=esriSRUnit_Meter&outFields=NAME%2CMTFCC&outSR=4326&geometryPrecision=7&f=geojson ",
+ "status": 200,
+ "content_type": "application/geo+json;charset=UTF-8",
+ "body": "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[-108.922926,45.813222],[-108.922901,45.811421],[-108.9229,45.807137],[-108.9229,45.804287],[-108.922897,45.802892],[-108.92289,45.798642],[-108.922452,45.798329],[-108.919054,45.797435],[-108.914088,45.79627],[-108.912914,45.796209],[-108.911719,45.796432],[-108.911021,45.796285],[-108.910499,45.795696],[-108.909995,45.794888]]},\"properties\":{\"NAME\":\"Coles Rd\",\"MTFCC\":\"S1400\"}}]}"
+}

@@ -1,0 +1,6 @@
+{
+ "request": "GET https://nominatim.openstreetmap.org/search?q=397+Coles+Rd%2C+Molt%2C+MT+59057&format=jsonv2&polygon_geojson=1&extratags=1&limit=1 ",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "body": "[{\"place_id\":330237783,\"licence\":\"Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright\",\"osm_type\":\"way\",\"osm_id\":5811049,\"lat\":\"45.8288914\",\"lon\":\"-108.9228437\",\"category\":\"highway\",\"type\":\"residential\",\"place_rank\":26,\"importance\":0.05336341420614935,\"addresstype\":\"residential\",\"name\":\"Coles Road\",\"display_name\":\"Coles Road, Molt, Stillwater County, Montana, 59057, United States\",\"extratags\":null,\"boundingbox\":[\"45.8132235\",\"45.8445266\",\"-108.9229937\",\"-108.9228340\"],\"geojson\":{\"type\":\"LineString\",\"coordinates\":[[-108.922933,45.8132235],[-108.922834,45.823098],[-108.922843,45.827844],[-108.92285,45.838928],[-108.92297,45.839317],[-108.922986,45.8397921],[-108.9229937,45.8402196],[-108.922936,45.840665],[-108.922862,45.840908],[-108.9228784,45.8440676],[-108.9228793,45.8445266]]}}]"
+}

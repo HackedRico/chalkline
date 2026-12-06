@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import math
 import threading
 
 import httpx
@@ -8,7 +9,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.buildings import service, sources
-from app.buildings.geometry import METERS_PER_DEGREE, to_lon_lat
+from app.buildings.geometry import (
+    METERS_PER_DEGREE,
+    signed_area,
+    to_east_north,
+    to_lon_lat,
+)
 from app.buildings.models import Building
 from app.buildings.survey import StreetSide
 from app.shared.recorded_http import ReplayTransport
@@ -18,6 +24,9 @@ RESTAURANT = "7400 Baltimore Ave, College Park, MD"
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
 CAMPUS = "4130 Campus Dr, College Park, MD"
 HOUSE_WITHOUT_NOMINATIM_POLYGON = "7505 Princeton Ave, College Park, MD"
+HOUSE_IN_A_NEW_SUBDIVISION = "25724 S 224th Pl, Queen Creek, AZ 85142"
+RURAL_HOUSE = "397 Coles Rd, Molt, MT 59057"
+MANUFACTURED_HOME = "2158 S Mariposa Rd, Apache Junction, AZ 85119"
 
 CENSUS_HOST = "geocoding.geo.census.gov"
 CENSUS_HAS_NO_MATCH = '{"result": {"addressMatches": []}}'
@@ -646,6 +655,62 @@ def test_outline_missed_in_a_usa_structures_outage_arrives_on_the_next_lookup(
     )
     assert afterward.id == during_outage.id
     assert used_for(afterward, USA_STRUCTURES_CREDIT)[0].startswith("footprint")
+
+
+def area_m2(footprint: list[list[float]]) -> float:
+    return abs(signed_area([(x, z) for x, z in footprint]))
+
+
+def test_new_subdivision_house_osm_has_not_drawn_gets_the_structure_at_its_point(
+    session: Session, network: FakeNetwork
+) -> None:
+    building = service.find_or_create(session, HOUSE_IN_A_NEW_SUBDIVISION)
+
+    assert building.address == "25724 S 224TH PL, QUEEN CREEK, AZ, 85142"
+    assert area_m2(building.footprint) == pytest.approx(409, abs=1)
+    assert used_for(building, USA_STRUCTURES_CREDIT) == ["footprint"]
+    assert used_for(building, "Dry Fit estimate")[0] == PICKED_BY_NEARNESS
+    assert used_for(building, "OpenStreetMap roads") == ["which side faces the street"]
+    assert network.hosts().count(MIRROR_OVERPASS) == 1
+
+
+def test_rural_house_is_found_by_its_address_a_kilometer_from_the_census_point(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    network.override(MIRROR_OVERPASS, unreachable)
+    census_point = (-108.922563800024, 45.798490942134)
+
+    building = service.find_or_create(session, RURAL_HOUSE)
+
+    ((east_m, north_m),) = to_east_north([census_point], (building.lon, building.lat))
+    assert math.hypot(east_m, north_m) == pytest.approx(1080, abs=20)
+    assert area_m2(building.footprint) == pytest.approx(213, abs=1)
+    assert used_for(building, USA_STRUCTURES_CREDIT) == ["footprint and building type"]
+    assert PICKED_BY_NEARNESS not in used_for(building, "Dry Fit estimate")
+    assert building.street_direction == [0.168, -0.9858]
+    assert used_for(building, CENSUS_ROADS_CREDIT) == ["which side faces the street"]
+
+
+def test_manufactured_home_outside_maryland_has_one_level(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    network.override(MIRROR_OVERPASS, unreachable)
+
+    building = service.find_or_create(session, MANUFACTURED_HOME)
+
+    assert (building.levels, building.height_m, building.roof_shape) == (
+        1,
+        3.2,
+        "gable",
+    )
+    assert area_m2(building.footprint) == pytest.approx(151, abs=1)
+    assert used_for(building, USA_STRUCTURES_CREDIT) == ["footprint and building type"]
+    assert used_for(building, "Dry Fit estimate")[0] == (
+        "levels as 1 for a manufactured home"
+    )
+    assert building.street_direction == [1.0, -0.0]
 
 
 def test_structure_with_the_address_wins_over_same_number_on_other_streets() -> None:

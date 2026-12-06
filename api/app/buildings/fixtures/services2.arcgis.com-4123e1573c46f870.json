@@ -1,0 +1,6 @@
+{
+ "request": "GET https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query?geometry=-108.922564%2C45.798491&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&distance=2000&units=esriSRUnit_Meter&outFields=PROP_ADDR%2COCC_CLS%2CPRIM_OCC%2CHEIGHT&outSR=4326&geometryPrecision=7&f=geojson&where=PROP_ADDR+LIKE+%27397+%25%27 ",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "body": "{\"type\":\"FeatureCollection\",\"crs\":{\"type\":\"name\",\"properties\":{\"name\":\"EPSG:4326\"}},\"features\":[{\"type\":\"Feature\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[-108.9101928,45.7940595],[-108.9101202,45.7938855],[-108.9102512,45.7938587],[-108.9103238,45.7940328],[-108.9101928,45.7940595]]]},\"properties\":{\"PROP_ADDR\":\"397 COLES ROAD\",\"OCC_CLS\":\"Residential\",\"PRIM_OCC\":\"Single Family Dwelling\",\"HEIGHT\":null}},{\"type\":\"Feature\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[-108.9098383,45.7941841],[-108.9104373,45.7940703],[-108.9105196,45.7942821],[-108.9099205,45.794396],[-108.9098383,45.7941841]]]},\"properties\":{\"PROP_ADDR\":\"397 COLES ROAD\",\"OCC_CLS\":\"Residential\",\"PRIM_OCC\":\"Single Family Dwelling\",\"HEIGHT\":null}}]}"
+}
