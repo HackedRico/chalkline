@@ -19,6 +19,7 @@ HOUSE_WITHOUT_NOMINATIM_POLYGON = "7505 Princeton Ave, College Park, MD"
 MAIN_OVERPASS = "overpass-api.de"
 MIRROR_OVERPASS = "overpass.kumi.systems"
 NAIP_HOST = "imagery.nationalmap.gov"
+MARYLAND_HOST = "opendata.maryland.gov"
 NAIP_CREDIT = "USGS, USDA, The National Map: Orthoimagery"
 JPEG = b"\xff\xd8\xff\xe0 aerial"
 ORIGIN = (-76.93, 38.98)
@@ -121,6 +122,25 @@ def test_same_matched_address_returns_the_same_building(
     assert second.id == first.id
     assert session.scalar(select(func.count()).select_from(Building)) == 1
     assert network.hosts()[lookups_before:] == ["geocoding.geo.census.gov"]
+
+
+def test_two_first_lookups_at_once_return_the_same_building(
+    session: Session, network: FakeNetwork
+) -> None:
+    rivals: list[Building] = []
+
+    def rival_saves_first(request: httpx.Request) -> httpx.Response:
+        network.override(MARYLAND_HOST, respond(200, "[]"))
+        with Session(session.get_bind(), expire_on_commit=False) as rival_session:
+            rivals.append(service.find_or_create(rival_session, HOUSE))
+        return respond(200, "[]")(request)
+
+    network.override(MARYLAND_HOST, rival_saves_first)
+
+    building = service.find_or_create(session, HOUSE)
+
+    assert [rival.id for rival in rivals] == [building.id]
+    assert session.scalar(select(func.count()).select_from(Building)) == 1
 
 
 def test_census_miss_falls_back_to_nominatim(session: Session) -> None:

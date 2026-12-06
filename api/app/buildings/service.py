@@ -3,6 +3,7 @@ import math
 
 import httpx
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.buildings import sources
@@ -98,11 +99,18 @@ def find_or_create(session: Session, address: str) -> Building:
             AERIAL_SIZE_PX,
         )
     session.add(building)
-    if isinstance(jpeg, bytes):
-        credit_aerial(building)
-        session.flush()
-        session.add(BuildingAerial(building_id=building.id, jpeg=jpeg))
-    session.commit()
+    try:
+        if isinstance(jpeg, bytes):
+            credit_aerial(building)
+            session.flush()
+            session.add(BuildingAerial(building_id=building.id, jpeg=jpeg))
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        saved_meanwhile = _find(session, match.address)
+        if saved_meanwhile is None:
+            raise
+        return saved_meanwhile
     return building
 
 
