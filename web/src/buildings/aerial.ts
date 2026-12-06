@@ -9,7 +9,7 @@ const ABSENT: AerialPhoto = { status: 'absent' }
 const LOADING: AerialPhoto = { status: 'loading' }
 
 export function useAerialPhoto(url: string | null): AerialPhoto {
-  const [settled, setSettled] = useState<{ url: string; texture: Texture | null } | null>(null)
+  const [settled, setSettled] = useState<{ url: string; photo: AerialPhoto } | null>(null)
   useEffect(() => {
     if (url === null) {
       return
@@ -26,12 +26,12 @@ export function useAerialPhoto(url: string | null): AerialPhoto {
         texture.colorSpace = SRGBColorSpace
         texture.anisotropy = ANISOTROPY
         loaded = texture
-        setSettled({ url, texture })
+        setSettled({ url, photo: { status: 'ready', texture } })
       },
       undefined,
       () => {
         if (!abandoned) {
-          setSettled({ url, texture: null })
+          setSettled({ url, photo: ABSENT })
         }
       },
     )
@@ -46,5 +46,5 @@ export function useAerialPhoto(url: string | null): AerialPhoto {
   if (settled === null || settled.url !== url) {
     return LOADING
   }
-  return settled.texture === null ? ABSENT : { status: 'ready', texture: settled.texture }
+  return settled.photo
 }

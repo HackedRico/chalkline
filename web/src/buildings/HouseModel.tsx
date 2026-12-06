@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { memo, useMemo, useState } from 'react'
 import { Vector3, type Material } from 'three'
-import { useAerialPhoto } from './aerial.ts'
+import type { AerialPhoto } from './aerial.ts'
 import { AerialGround } from './AerialGround.tsx'
 import { looksStraightDown } from './camera.ts'
 import { useDisposal } from './disposal.ts'
@@ -29,7 +29,7 @@ const DOOR_SLAB_M = 0.05
 const FASCIA_DEPTH_M = 0.24
 const TRIM_M = 0.1
 
-export const HouseModel = memo(function HouseModel({ building }: { building: Building }) {
+export const HouseModel = memo(function HouseModel({ building, aerial }: { building: Building; aerial: AerialPhoto }) {
   const plan = useMemo(() => planHouse(building), [building])
   const materials = houseMaterials()
   return (
@@ -40,7 +40,7 @@ export const HouseModel = memo(function HouseModel({ building }: { building: Bui
       ))}
       <CornerBoards plan={plan} materials={materials} />
       {plan.roof.shape === 'flat' ? <FlatRoof plan={plan} materials={materials} /> : <PitchedRoof plan={plan} materials={materials} />}
-      <Site plan={plan} materials={materials} aerialUrl={building.aerial_url ?? null} />
+      <Site plan={plan} materials={materials} aerial={aerial} />
     </group>
   )
 })
@@ -330,8 +330,7 @@ function FlatRoof({ plan, materials }: { plan: HousePlan; materials: HouseMateri
   )
 }
 
-function Site({ plan, materials, aerialUrl }: { plan: HousePlan; materials: HouseMaterials; aerialUrl: string | null }) {
-  const aerial = useAerialPhoto(aerialUrl)
+function Site({ plan, materials, aerial }: { plan: HousePlan; materials: HouseMaterials; aerial: AerialPhoto }) {
   const fromAbove = useLooksStraightDown()
   if (aerial.status === 'ready' && fromAbove) {
     return <AerialGround photo={aerial.texture} />

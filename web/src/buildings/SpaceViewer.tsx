@@ -23,6 +23,7 @@ import {
   type ViewName,
   type Zoom,
 } from './camera.ts'
+import { useAerialPhoto } from './aerial.ts'
 import type { Point2 } from './footprint.ts'
 import { lookAroundHint, movedThisSession, rememberMoved } from './hint.ts'
 import { frontHeading, planHouse, SOUTH } from './house.ts'
@@ -91,6 +92,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
   const [failedTilesFor, setFailedTilesFor] = useState<string | null>(null)
   const spaceKey = space.kind === 'exterior' ? `building:${space.building.id}` : `room:${space.room.id}:${space.room.width_m}:${space.room.depth_m}:${space.room.height_m}`
   const photorealKey = space.kind === 'exterior' && apiKey !== null && failedTilesFor !== spaceKey ? apiKey : null
+  const aerial = useAerialPhoto(space.kind === 'exterior' && photorealKey === null ? (space.building.aerial_url ?? null) : null)
   const frame = useMemo(() => spaceFrame(space), [space])
   const { bounds, front } = frame
   const clear = useMemo(() => clearShare(area, covered), [area, covered])
@@ -240,7 +242,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
               onFailure={() => setFailedTilesFor(spaceKey)}
             />
           ) : (
-            <HouseModel building={space.building} />
+            <HouseModel building={space.building} aerial={aerial} />
           )}
         </Surfaces>
         <SelectedSpot pin={pins.find((pin) => pin.id === selectedPinId)} />
@@ -263,7 +265,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
         setting={
           space.kind === 'room'
             ? { kind: 'room' }
-            : { kind: 'exterior', frontFacesStreet: space.building.street_direction != null, aerialPhoto: photorealKey === null && space.building.aerial_url != null }
+            : { kind: 'exterior', frontFacesStreet: space.building.street_direction != null, aerialPhoto: aerial.status === 'ready' }
         }
         view={view}
         onTurn={(turn) => steer(turnBy(turnAngle(turn), 0))}
