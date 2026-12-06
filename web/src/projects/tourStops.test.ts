@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { sampleLine, sampleProject, sampleRoom } from './sampleProject.ts'
+import { sampleLine, sampleProject, sampleRoom } from './testing.tsx'
 import { tourStops } from './tourStops.ts'
 
 const kitchen = sampleRoom()

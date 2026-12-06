@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { AddPhotoButton, LinePhotos } from './LinePhotos.tsx'
 import { NO_UPLOAD, type PhotoUpload } from './photoUpload.ts'
-import { sampleLine, samplePhoto } from './sampleProject.ts'
+import { sampleLine, samplePhoto } from './testing.tsx'
 import type { ScopeLine } from './schemas.ts'
 
 const BOARD = 'Replace the rotted corner board'

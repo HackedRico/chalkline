@@ -2,29 +2,13 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { SpaceViewer } from '../buildings/index.ts'
-import { sampleProject } from './sampleProject.ts'
+import { apiAnswers, apiRefuses, apiResponds, fakeViewer, sampleProject } from './testing.tsx'
 import { StartPage } from './StartPage.tsx'
 
-const viewer = vi.hoisted(() => ({ hasWebGl: true }))
-
-vi.mock(import('../buildings/index.ts'), async (importOriginal) => {
-  const FakeSpaceViewer: typeof SpaceViewer = ({ pins, selectedPinId, onSelectPin }) => {
-    if (!viewer.hasWebGl) throw new Error('WebGL is not available')
-    const selected = pins.find((pin) => pin.id === selectedPinId)
-    return (
-      <div>
-        {pins.map((pin) => (
-          <button key={pin.id} type="button" onClick={() => onSelectPin(pin.id)}>
-            {`Pin: ${pin.description}`}
-          </button>
-        ))}
-        <p>{selected === undefined ? 'The model shows the whole house' : `The model shows ${selected.description}`}</p>
-      </div>
-    )
-  }
-  return { ...(await importOriginal()), SpaceViewer: FakeSpaceViewer }
-})
+vi.mock(import('../buildings/index.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  SpaceViewer: (await import('./testing.tsx')).FakeSpaceViewer,
+}))
 
 function OpenedLink() {
   const { pathname, search } = useLocation()
@@ -50,7 +34,7 @@ async function fillAndSubmit() {
 
 beforeEach(() => {
   window.localStorage.clear()
-  viewer.hasWebGl = true
+  fakeViewer.hasWebGl = true
 })
 
 afterEach(() => {
@@ -60,14 +44,7 @@ afterEach(() => {
 })
 
 test('an address and a job title open the new project on its edit link', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn()
-      .mockResolvedValue(
-        new Response(JSON.stringify({ ...sampleProject(), edit_key: 'k_1' }), { status: 201 }),
-      ),
-  )
+  apiAnswers(201, { ...sampleProject(), edit_key: 'k_1' })
   openStartPage()
 
   await fillAndSubmit()
@@ -77,10 +54,7 @@ test('an address and a job title open the new project on its edit link', async (
 
 test('an address no source can match shows what to check', async () => {
   const detail = 'No building matched. Check the street number and city.'
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail }), { status: 422 })),
-  )
+  apiAnswers(422, { detail })
   openStartPage()
 
   await fillAndSubmit()
@@ -92,11 +66,8 @@ test('an address no source can match shows what to check', async () => {
 test('an address the geocoders cannot pin is built from the building the contractor picks on the photo', async () => {
   const near = { lon: -76.9378, lat: 38.9897, pinpoints: 'street' }
   const detail = 'The address services know Baltimore Avenue but not a building at this street number.'
-  const fetchMock = vi
-    .fn()
-    .mockResolvedValueOnce(new Response(JSON.stringify({ detail, near }), { status: 422 }))
-    .mockResolvedValueOnce(new Response(JSON.stringify({ ...sampleProject(), edit_key: 'k_1' }), { status: 201 }))
-  vi.stubGlobal('fetch', fetchMock)
+  const fetchMock = apiAnswers(201, { ...sampleProject(), edit_key: 'k_1' })
+  apiRefuses(fetchMock, 422, detail, { near })
   openStartPage()
 
   await fillAndSubmit()
@@ -116,8 +87,7 @@ test('an address the geocoders cannot pin is built from the building the contrac
 })
 
 test('an address that is only spaces is not looked up, and the form says what is missing', async () => {
-  const fetchMock = vi.fn()
-  vi.stubGlobal('fetch', fetchMock)
+  const fetchMock = apiResponds()
   openStartPage()
 
   await userEvent.type(screen.getByLabelText('Address of the job'), '   ')
@@ -129,8 +99,7 @@ test('an address that is only spaces is not looked up, and the form says what is
 })
 
 test('a job title that is only spaces is not sent, and the form says what is missing', async () => {
-  const fetchMock = vi.fn()
-  vi.stubGlobal('fetch', fetchMock)
+  const fetchMock = apiResponds()
   openStartPage()
 
   await userEvent.type(screen.getByLabelText('Address of the job'), '7400 Baltimore Ave')
@@ -196,7 +165,7 @@ test('picking a pin on the sample model marks its line in the list', async () =>
 })
 
 test('a browser that cannot draw the model shows a picture of the sample job and the list still works', async () => {
-  viewer.hasWebGl = false
+  fakeViewer.hasWebGl = false
   vi.spyOn(console, 'error').mockImplementation(() => {})
   openStartPage()
 

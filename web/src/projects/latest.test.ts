@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { latestOf } from './latest.ts'
-import { sampleLine, sampleProject } from './sampleProject.ts'
+import { sampleLine, sampleProject } from './testing.tsx'
 import type { Question } from './schemas.ts'
 
 const QUESTION: Question = {

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { PhotoDialog } from './PhotoDialog.tsx'
-import { sampleLine, samplePhoto } from './sampleProject.ts'
+import { sampleLine, samplePhoto } from './testing.tsx'
 import type { LinePhoto, ScopeLine } from './schemas.ts'
 
 const BOARD = 'Replace the rotted corner board'

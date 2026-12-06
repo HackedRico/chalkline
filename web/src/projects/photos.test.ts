@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { isFull, photoAlt, photoBeside } from './photos.ts'
-import { samplePhoto } from './sampleProject.ts'
+import { samplePhoto } from './testing.tsx'
 import type { LinePhoto } from './schemas.ts'
 
 function photosNamed(...ids: string[]): LinePhoto[] {

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { whereInWords } from './places.ts'
-import { sampleLine } from './sampleProject.ts'
+import { sampleLine } from './testing.tsx'
 
 test('a line placed by name says the place in words', () => {
   const placed = sampleLine({ anchor: null, place: 'front_left_corner' })

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { PlaceBar } from './PlaceBar.tsx'
-import { sampleProject, sampleRoom } from './sampleProject.ts'
+import { sampleProject, sampleRoom } from './testing.tsx'
 import type { ProjectRoom, Role } from './schemas.ts'
 
 afterEach(cleanup)
