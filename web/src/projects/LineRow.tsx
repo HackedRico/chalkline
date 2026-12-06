@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import type { LineDraft } from './lineDraft.ts'
+import { useEffect, useRef } from 'react'
+import { formValuesOf, type LineDraft } from './lineDraft.ts'
 import { LineForm } from './LineForm.tsx'
 import { formatCents } from './money.ts'
 import { awaitsAnswer } from './openQuestions.ts'
@@ -7,6 +7,7 @@ import { PLACE_LABELS, isPinned, placeShown } from './places.ts'
 import { Questions } from './Questions.tsx'
 import { EXTERIOR, type Role, type ScopeLine } from './schemas.ts'
 import { StatusBadge } from './StatusBadge.tsx'
+import { READING, type RowState } from './useRowStates.ts'
 
 type Props = {
   line: ScopeLine
@@ -16,6 +17,8 @@ type Props = {
   role: Role
   selected: boolean
   hot: boolean
+  row: RowState
+  onRowChange: (changes: Partial<RowState>) => void
   onSelect: () => void
   onHover: (hovering: boolean) => void
   onPin: () => void
@@ -23,8 +26,6 @@ type Props = {
   onRemove: () => void
   onAsk: (text: string) => Promise<boolean>
 }
-
-type Mode = 'reading' | 'editing' | 'removing'
 
 function questionTag(line: ScopeLine, role: Role): string | null {
   if (line.questions.length === 0) return null
@@ -38,7 +39,8 @@ function rowClass(selected: boolean, hot: boolean): string {
 
 export function LineRow(props: Props) {
   const { line, number, role, selected, onSelect, onHover, onPin, onChange, onRemove } = props
-  const [mode, setMode] = useState<Mode>('reading')
+  const { row, onRowChange } = props
+  const { mode } = row
   const rowRef = useRef<HTMLLIElement>(null)
   const canEdit = role === 'contractor'
   const question = questionTag(line, role)
@@ -77,7 +79,7 @@ export function LineRow(props: Props) {
           <span className="line-price">{formatCents(line.price_cents)}</span>
         )}
       </button>
-      {selected && mode === 'reading' && (
+      {selected && mode.kind === 'reading' && (
         <div className="line-body">
           {line.reason !== '' && <p className="line-reason">{line.reason}</p>}
           {canEdit && (
@@ -85,18 +87,34 @@ export function LineRow(props: Props) {
               <button type="button" className="button button-primary" onClick={onPin}>
                 {pinned ? 'Move the pin' : 'Pin it on the model'}
               </button>
-              <button type="button" className="button" onClick={() => setMode('editing')}>
+              <button
+                type="button"
+                className="button"
+                onClick={() =>
+                  onRowChange({ mode: { kind: 'editing', values: formValuesOf({ ...line, place }) } })
+                }
+              >
                 Edit
               </button>
-              <button type="button" className="button" onClick={() => setMode('removing')}>
+              <button
+                type="button"
+                className="button"
+                onClick={() => onRowChange({ mode: { kind: 'removing' } })}
+              >
                 Remove
               </button>
             </div>
           )}
-          <Questions questions={line.questions} role={role} onAsk={props.onAsk} />
+          <Questions
+            questions={line.questions}
+            role={role}
+            draft={row.question}
+            onDraftChange={(question) => onRowChange({ question })}
+            onAsk={props.onAsk}
+          />
         </div>
       )}
-      {selected && mode === 'removing' && (
+      {selected && mode.kind === 'removing' && (
         <div className="line-body">
           <p className="line-reason">
             {`Remove line ${number}? Its questions and its pin go with it.`}
@@ -105,22 +123,23 @@ export function LineRow(props: Props) {
             <button type="button" className="button button-primary" onClick={onRemove}>
               Yes, remove it
             </button>
-            <button type="button" className="button" onClick={() => setMode('reading')}>
+            <button type="button" className="button" onClick={() => onRowChange({ mode: READING })}>
               Keep it
             </button>
           </div>
         </div>
       )}
-      {selected && mode === 'editing' && (
+      {selected && mode.kind === 'editing' && (
         <div className="line-body">
           <LineForm
-            initial={{ ...line, place }}
+            values={mode.values}
             outside={line.space === EXTERIOR}
             submitLabel={() => 'Save the line'}
-            onCancel={() => setMode('reading')}
+            onChange={(values) => onRowChange({ mode: { kind: 'editing', values } })}
+            onCancel={() => onRowChange({ mode: READING })}
             onSubmit={async (draft) => {
               const saved = await onChange(draft)
-              if (saved) setMode('reading')
+              if (saved) onRowChange({ mode: READING })
               return saved
             }}
           />

@@ -8,10 +8,15 @@ type Props = { onAdd: (room: NewRoom) => Promise<boolean>; onClose: () => void }
 
 export function AddRoomDialog({ onAdd, onClose }: Props) {
   const [draft, setDraft] = useState(startRoomDraft)
+  const [nameProblem, setNameProblem] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (draft.name.trim() === '') {
+      setNameProblem('Give the room a name, such as Garage.')
+      return
+    }
     setSaving(true)
     await onAdd(roomFromDraft(draft))
     setSaving(false)
@@ -59,10 +64,15 @@ export function AddRoomDialog({ onAdd, onClose }: Props) {
           <span>Room name</span>
           <input
             value={draft.name}
-            onChange={(event) => setDraft(typeName(draft, event.target.value))}
+            onChange={(event) => {
+              setDraft(typeName(draft, event.target.value))
+              setNameProblem(null)
+            }}
             placeholder="Garage"
             required
+            aria-invalid={nameProblem !== null}
           />
+          {nameProblem && <span role="alert">{nameProblem}</span>}
         </label>
         <div className="field-row">
           {lengthField('Width', 'width')}

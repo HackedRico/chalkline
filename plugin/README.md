@@ -56,6 +56,8 @@ In the interactive CLI, run `codex` and type the same request. Codex lists the s
 
 If the API is not running, every tool answers with a message that says so and names `scripts/dev`.
 
+Looking up a new address can take up to two minutes when a public data source is slow, so the plugin waits about two and a half minutes for the API. If the API takes longer than that, the tool says it was slow and what to try next. It does not say the API is down.
+
 ## Point the plugin at another API
 
 The server reads `DRYFIT_API_URL`, default `http://localhost:8000`, and `DRYFIT_WEB_URL`, default `http://localhost:5173`. Codex does not pass your shell's variables to a plugin's server, so set them in `mcp.json` and reinstall:

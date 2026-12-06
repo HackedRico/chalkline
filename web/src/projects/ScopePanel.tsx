@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { agreedOn } from './agreement.ts'
-import { EMPTY_LINE, type LineDraft } from './lineDraft.ts'
+import { EMPTY_LINE, formValuesOf, type LineDraft, type LineFormValues } from './lineDraft.ts'
 import { LineForm } from './LineForm.tsx'
 import { LineRow } from './LineRow.tsx'
 import { STATUS_HINTS, STATUS_LABELS, groupByStatus, type LineNumbers } from './lineStatus.ts'
@@ -10,6 +10,7 @@ import { isPinned } from './places.ts'
 import { customerPath } from './links.ts'
 import type { Project, Role } from './schemas.ts'
 import { StatusBadge } from './StatusBadge.tsx'
+import type { RowState } from './useRowStates.ts'
 
 const COPIED_NOTE_MS = 3000
 
@@ -22,8 +23,11 @@ type Props = {
   hotLineId: string | null
   touring: boolean
   spaceNameOf: (spaceId: string) => string
+  rowOf: (lineId: string) => RowState
+  onRowChange: (lineId: string, changes: Partial<RowState>) => void
   onSelectLine: (lineId: string | null) => void
   onHoverLine: (lineId: string | null) => void
+  onStartAdding: () => void
   onAddLine: (draft: LineDraft) => Promise<boolean>
   onChangeLine: (lineId: string, draft: LineDraft) => Promise<boolean>
   onRemoveLine: (lineId: string) => void
@@ -74,7 +78,7 @@ function AgreementStatus({ project, role }: { project: Project; role: Role }) {
 
 export function ScopePanel(props: Props) {
   const { project, role, numbers, selectedLineId, onSelectLine } = props
-  const [adding, setAdding] = useState(false)
+  const [newLine, setNewLine] = useState<LineFormValues | null>(null)
   const [linkNote, setLinkNote] = useState<LinkNote>('none')
   const groups = groupByStatus(project.lines)
   const includedCount = groups[0]?.lines.length ?? 0
@@ -123,7 +127,7 @@ export function ScopePanel(props: Props) {
       </div>
 
       <div className="panel-scroll">
-        {project.lines.length === 0 && !adding && (
+        {project.lines.length === 0 && newLine === null && (
           <p className="empty">
             {role === 'contractor'
               ? 'No lines yet. Add the first piece of work, then name the place on the building or click the spot on the model.'
@@ -151,6 +155,8 @@ export function ScopePanel(props: Props) {
                       role={role}
                       selected={line.id === selectedLineId}
                       hot={line.id === props.hotLineId}
+                      row={props.rowOf(line.id)}
+                      onRowChange={(changes) => props.onRowChange(line.id, changes)}
                       onSelect={() => onSelectLine(line.id === selectedLineId ? null : line.id)}
                       onHover={(hovering) => props.onHoverLine(hovering ? line.id : null)}
                       onPin={() => props.onPinLine(line.id)}
@@ -163,17 +169,18 @@ export function ScopePanel(props: Props) {
               </section>
             ),
         )}
-        {adding && (
+        {newLine !== null && (
           <section className="group">
             <h3>New line</h3>
             <LineForm
-              initial={EMPTY_LINE}
+              values={newLine}
               outside={props.outsideOpen}
               submitLabel={(place) => (place === null ? 'Add, then pin it' : 'Add the line')}
-              onCancel={() => setAdding(false)}
+              onChange={setNewLine}
+              onCancel={() => setNewLine(null)}
               onSubmit={async (draft) => {
                 const added = await props.onAddLine(draft)
-                if (added) setAdding(false)
+                if (added) setNewLine(null)
                 return added
               }}
             />
@@ -187,8 +194,11 @@ export function ScopePanel(props: Props) {
             <button
               type="button"
               className="button button-primary"
-              onClick={() => setAdding(true)}
-              disabled={adding}
+              onClick={() => {
+                props.onStartAdding()
+                setNewLine(formValuesOf(EMPTY_LINE))
+              }}
+              disabled={newLine !== null}
             >
               Add a line
             </button>

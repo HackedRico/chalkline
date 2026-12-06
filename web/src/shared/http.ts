@@ -1,6 +1,19 @@
 import { z } from 'zod'
 
-const failureBodySchema = z.object({ detail: z.string() })
+const validationProblemSchema = z.object({
+  loc: z.array(z.union([z.string(), z.number()])),
+  msg: z.string(),
+})
+
+const failureBodySchema = z.object({
+  detail: z.union([z.string(), z.array(validationProblemSchema)]),
+})
+
+type ValidationProblem = z.infer<typeof validationProblemSchema>
+
+const REQUEST_BODY = 'body'
+const VALUE_ERROR_PREFIX = /^Value error, /
+const SENTENCE_END = /[.!?]$/
 
 export class HttpError extends Error {
   readonly status: number
@@ -12,10 +25,31 @@ export class HttpError extends Error {
   }
 }
 
-async function failureMessage(response: Response, fallback: string): Promise<string> {
+function asSentence(text: string): string {
+  return SENTENCE_END.test(text) ? text : `${text}.`
+}
+
+function problemSentence({ loc, msg }: ValidationProblem): string {
+  const field = loc
+    .filter((part) => part !== REQUEST_BODY)
+    .join(' ')
+    .replaceAll('_', ' ')
+  const problem = asSentence(msg.replace(VALUE_ERROR_PREFIX, ''))
+  return field === '' ? problem : `Check ${field}: ${problem}`
+}
+
+function validationMessage(problems: ValidationProblem[]): string {
+  return ['Dry Fit did not accept that.', ...problems.map(problemSentence)].join(' ')
+}
+
+async function failureMessage(response: Response): Promise<string> {
   const body: unknown = await response.json().catch(() => null)
   const parsed = failureBodySchema.safeParse(body)
-  return parsed.success ? parsed.data.detail : fallback
+  if (!parsed.success) {
+    return `Dry Fit answered with an error (status ${response.status}). Try again in a moment.`
+  }
+  const { detail } = parsed.data
+  return typeof detail === 'string' ? detail : validationMessage(detail)
 }
 
 export async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
@@ -24,8 +58,7 @@ export async function requestJson(path: string, init?: RequestInit): Promise<unk
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   })
   if (!response.ok) {
-    const fallback = `${init?.method ?? 'GET'} ${path} failed with status ${response.status}`
-    throw new HttpError(await failureMessage(response, fallback), response.status)
+    throw new HttpError(await failureMessage(response), response.status)
   }
   return response.json()
 }

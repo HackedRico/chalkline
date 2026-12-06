@@ -57,6 +57,10 @@ class ApiUnreachable(ToolError):
     pass
 
 
+class ApiTimedOut(ToolError):
+    pass
+
+
 class ProjectNotFound(ToolError):
     pass
 
@@ -110,11 +114,21 @@ class DryFitApi:
                 "contractor_name": contractor_name,
                 "customer_name": customer_name,
             },
+            if_slow=(
+                "Looking up a new address in public records can take a couple of minutes, "
+                "and the project may still have been created. "
+                "Wait a minute, then call `start_project` once more."
+            ),
         )
         return _parsed(CreatedProject, response)
 
     def get_project(self, project_id: str, edit_key: str | None = None) -> Project:
-        response = self._send("GET", project_path(project_id), edit_key=edit_key)
+        response = self._send(
+            "GET",
+            project_path(project_id),
+            edit_key=edit_key,
+            if_slow="Wait a minute, then try once more.",
+        )
         return _parsed(Project, response)
 
     def add_line(
@@ -140,6 +154,10 @@ class DryFitApi:
                 "place": place,
             },
             edit_key=edit_key,
+            if_slow=(
+                "The line may still have been added. "
+                "Call `list_scope` to check before you add it again."
+            ),
         )
         return _parsed(Project, response)
 
@@ -147,12 +165,19 @@ class DryFitApi:
         self,
         method: str,
         path: str,
+        *,
+        if_slow: str,
         body: dict[str, Any] | None = None,
         edit_key: str | None = None,
     ) -> httpx.Response:
         headers = {} if edit_key is None else {EDIT_KEY_HEADER: edit_key}
         try:
             response = self._http.request(method, path, json=body, headers=headers)
+        except httpx.ReadTimeout as exc:
+            raise ApiTimedOut(
+                f"The Dry Fit API at {self._http.base_url} took longer than "
+                f"{self._http.timeout.read:g} seconds to answer. {if_slow}"
+            ) from exc
         except httpx.TransportError as exc:
             raise ApiUnreachable(
                 f"The Dry Fit API is not running at {self._http.base_url}. "

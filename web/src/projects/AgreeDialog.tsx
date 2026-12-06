@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Dialog } from './Dialog.tsx'
-import { STATUS_LABELS, groupByStatus, type LineNumbers } from './lineStatus.ts'
+import { STATUS_LABELS, groupByStatus, numberLines } from './lineStatus.ts'
 import { formatCents } from './money.ts'
 import { countAwaitingAnswer, countOf } from './openQuestions.ts'
 import type { Project } from './schemas.ts'
@@ -8,13 +8,13 @@ import { StatusBadge } from './StatusBadge.tsx'
 
 type Props = {
   project: Project
-  numbers: LineNumbers
   onAgree: () => Promise<boolean>
   onClose: () => void
 }
 
-export function AgreeDialog({ project, numbers, onAgree, onClose }: Props) {
+export function AgreeDialog({ project, onAgree, onClose }: Props) {
   const [saving, setSaving] = useState(false)
+  const numbers = numberLines(project.lines)
   const total = formatCents(project.included_total_cents)
   const unanswered = countAwaitingAnswer(project.lines)
 

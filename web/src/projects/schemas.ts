@@ -43,6 +43,7 @@ export const projectSchema = z.object({
   customer_name: z.string(),
   created_at: z.string(),
   agreed_at: z.string().nullable(),
+  revision: z.number(),
   building: buildingSchema,
   rooms: z.array(roomSchema),
   lines: z.array(lineSchema),
