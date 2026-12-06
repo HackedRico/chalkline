@@ -332,7 +332,7 @@ test('editing a line can move its pin to a named place', async () => {
 })
 
 test('a line in a room is pinned by a click, with no place to choose', async () => {
-  const kitchen = { id: 'r_1', name: 'Kitchen', width_m: 4, depth_m: 3, height_m: 2.6 }
+  const kitchen = { id: 'r_1', name: 'Kitchen', kind: 'kitchen' as const, width_m: 4, depth_m: 3, height_m: 2.6 }
   apiResponds(sampleProject({ rooms: [kitchen] }))
   openProject('/p/p_1?key=k_1')
 
@@ -345,7 +345,7 @@ test('a line in a room is pinned by a click, with no place to choose', async () 
 })
 
 test('a place chosen outside is dropped when the contractor walks into a room before adding', async () => {
-  const kitchen = { id: 'r_1', name: 'Kitchen', width_m: 4, depth_m: 3, height_m: 2.6 }
+  const kitchen = { id: 'r_1', name: 'Kitchen', kind: 'kitchen' as const, width_m: 4, depth_m: 3, height_m: 2.6 }
   const inKitchen = sampleLine({ id: 'l_2', position: 2, space: kitchen.id, anchor: null })
   const fetchMock = apiResponds(
     sampleProject({ rooms: [kitchen] }),

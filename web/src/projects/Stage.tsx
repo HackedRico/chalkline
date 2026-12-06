@@ -103,7 +103,7 @@ export function Stage(props: Props) {
       </nav>
 
       {space.kind === 'room' && placing === null && (
-        <p className="stage-note">A simple sketch of the room from its measurements.</p>
+        <p className="stage-note">A sketch from the room's size and kind. The real fixtures may sit elsewhere.</p>
       )}
 
       {placing !== null && (
