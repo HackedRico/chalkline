@@ -10,6 +10,7 @@ from conftest import FakeNetwork
 MARYLAND_HOST = "opendata.maryland.gov"
 OVERPASS_HOST = "overpass-api.de"
 NAIP_HOST = "imagery.nationalmap.gov"
+CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
 JPEG = b"\xff\xd8\xff\xe0 aerial"
 HOUSE = sources.CensusMatch(
     address="4602 HARTWICK RD, COLLEGE PARK, MD, 20740",
@@ -291,3 +292,98 @@ def test_usa_structures_is_not_asked_about_an_unusual_house_number(
         assert sources.usa_structures(client, -76.93, 38.98, 2000, "12' OR 1=1") == []
 
     assert network.requests == []
+
+
+def test_census_roads_reads_the_local_secondary_and_primary_road_layers(
+    network: FakeNetwork,
+) -> None:
+    layers = {
+        "8": [
+            road_feature("Dartmouth Ave", "S1400", [[-76.93, 38.98], [-76.93, 38.981]]),
+            road_feature(None, "S1730", [[-76.931, 38.98], [-76.931, 38.981]]),
+        ],
+        "6": [
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "MultiLineString",
+                    "coordinates": [
+                        [[-76.94, 38.98], [-76.94, 38.981]],
+                        [[-76.94, 38.982], [-76.94, 38.983]],
+                    ],
+                },
+                "properties": {"NAME": "US Hwy 1", "MTFCC": "S1200"},
+            }
+        ],
+        "2": [],
+    }
+
+    def layer_answers(request: httpx.Request) -> httpx.Response:
+        features = layers[request.url.path.split("/")[-2]]
+        return httpx.Response(
+            200,
+            json={"type": "FeatureCollection", "features": features},
+            request=request,
+        )
+
+    network.override(CENSUS_ROADS_HOST, layer_answers)
+
+    with sources.open_client() as client:
+        roads = sources.census_roads(client, -76.93, 38.98, 120)
+
+    local, secondary = (f"{sources.CENSUS_ROADS_URL}/{layer}" for layer in (8, 6))
+    assert roads == [
+        sources.CensusRoad(
+            url=local,
+            line=[(-76.93, 38.98), (-76.93, 38.981)],
+            name="Dartmouth Ave",
+            is_street=True,
+        ),
+        sources.CensusRoad(
+            url=local,
+            line=[(-76.931, 38.98), (-76.931, 38.981)],
+            name="",
+            is_street=False,
+        ),
+        sources.CensusRoad(
+            url=secondary,
+            line=[(-76.94, 38.98), (-76.94, 38.981)],
+            name="US Hwy 1",
+            is_street=True,
+        ),
+        sources.CensusRoad(
+            url=secondary,
+            line=[(-76.94, 38.982), (-76.94, 38.983)],
+            name="US Hwy 1",
+            is_street=True,
+        ),
+    ]
+    assert [request.url.params["distance"] for request in network.requests] == [
+        "120",
+        "120",
+        "120",
+    ]
+
+
+def test_census_roads_error_body_counts_as_no_answer(network: FakeNetwork) -> None:
+    network.override(
+        CENSUS_ROADS_HOST,
+        lambda request: httpx.Response(
+            200, json={"error": {"code": 500, "message": "failed"}}, request=request
+        ),
+    )
+
+    with sources.open_client() as client:
+        reply = sources.census_roads(client, -76.93, 38.98, 120)
+
+    assert isinstance(reply, sources.NoAnswer)
+
+
+def road_feature(
+    name: str | None, feature_class: str, line: list[list[float]]
+) -> dict[str, object]:
+    return {
+        "type": "Feature",
+        "geometry": {"type": "LineString", "coordinates": line},
+        "properties": {"NAME": name, "MTFCC": feature_class},
+    }

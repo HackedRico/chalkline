@@ -26,7 +26,10 @@ MARYLAND_HOST = "opendata.maryland.gov"
 NOMINATIM_HOST = "nominatim.openstreetmap.org"
 USA_STRUCTURES_HOST = "services2.arcgis.com"
 USA_STRUCTURES_CREDIT = "FEMA and ORNL USA Structures"
+CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
+CENSUS_ROADS_CREDIT = "US Census TIGERweb roads"
 NOTHING_MAPPED = '{"elements": []}'
+NO_FEATURES = '{"type": "FeatureCollection", "features": []}'
 OSM_CENTER_OF_THE_HOUSE = (-76.930314, 38.9796805)
 NAIP_CREDIT = "USGS, USDA, The National Map: Orthoimagery"
 JPEG = b"\xff\xd8\xff\xe0 aerial"
@@ -109,7 +112,12 @@ def structures_body(*structures: sources.Structure) -> str:
 
 def osm_has_no_outline(network: FakeNetwork) -> None:
     network.override(NOMINATIM_HOST, respond(200, "[]"))
+    nothing_is_mapped_nearby(network)
+
+
+def nothing_is_mapped_nearby(network: FakeNetwork) -> None:
     network.override(MAIN_OVERPASS, respond(200, NOTHING_MAPPED))
+    network.override(CENSUS_ROADS_HOST, respond(200, NO_FEATURES))
 
 
 def photo(request: httpx.Request) -> httpx.Response:
@@ -135,6 +143,17 @@ def road(
         url=f"https://www.openstreetmap.org/way/{way}",
         line=[to_lon_lat(point, ORIGIN) for point in line],
         tags=tags,
+    )
+
+
+def census_road(
+    name: str, line: list[tuple[float, float]], is_street: bool = True
+) -> sources.CensusRoad:
+    return sources.CensusRoad(
+        url="https://roads.test/8",
+        line=[to_lon_lat(point, ORIGIN) for point in line],
+        name=name,
+        is_street=is_street,
     )
 
 
@@ -341,7 +360,7 @@ def test_unreachable_overpass_falls_back_to_a_named_rectangle(
 def test_no_building_nearby_falls_back_to_a_named_rectangle(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, respond(200, '{"elements": []}'))
+    nothing_is_mapped_nearby(network)
 
     building = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
@@ -397,7 +416,7 @@ def test_lookup_during_the_same_outage_keeps_the_building(
 def test_no_building_nearby_is_a_final_answer(
     session: Session, network: FakeNetwork
 ) -> None:
-    network.override(MAIN_OVERPASS, respond(200, '{"elements": []}'))
+    nothing_is_mapped_nearby(network)
     first = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
     lookups_before = len(network.requests)
 
@@ -422,11 +441,12 @@ def test_year_and_area_missed_in_a_maryland_outage_arrive_on_the_next_lookup(
     assert (afterward.year_built, afterward.living_area_sqft) == (1918, 1712)
 
 
-def test_street_side_missed_in_an_overpass_outage_arrives_on_the_next_lookup(
+def test_street_side_missed_while_no_road_source_answered_arrives_on_the_next_lookup(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(MAIN_OVERPASS, unreachable)
     network.override(MIRROR_OVERPASS, unreachable)
+    network.override(CENSUS_ROADS_HOST, unreachable)
     during_outage = service.find_or_create(session, HOUSE)
     side_during_outage = during_outage.street_direction
     network.override(MAIN_OVERPASS, recorded)
@@ -620,7 +640,21 @@ def test_without_a_census_match_the_nearest_street_gives_the_side(
     assert building.street_direction == [0.0102, 0.9999]
 
 
-def test_unreachable_overpass_leaves_the_street_side_unknown(
+def test_street_side_is_unknown_when_no_road_source_answers(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    network.override(MIRROR_OVERPASS, unreachable)
+    network.override(CENSUS_ROADS_HOST, unreachable)
+
+    building = service.find_or_create(session, HOUSE)
+
+    assert building.street_direction is None
+    assert used_for(building, "OpenStreetMap roads") == []
+    assert len(building.footprint) == 12
+
+
+def test_street_side_comes_from_census_roads_while_overpass_is_down(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(MAIN_OVERPASS, unreachable)
@@ -628,9 +662,45 @@ def test_unreachable_overpass_leaves_the_street_side_unknown(
 
     building = service.find_or_create(session, HOUSE)
 
-    assert building.street_direction is None
-    assert used_for(building, "OpenStreetMap roads") == []
-    assert len(building.footprint) == 12
+    assert building.street_direction is not None
+    x, z = building.street_direction
+    assert x < -0.9
+    assert abs(z) < 0.45
+    assert building.sources[-1] == {
+        "name": CENSUS_ROADS_CREDIT,
+        "url": (
+            "https://tigerweb.geo.census.gov/arcgis/rest/services"
+            "/TIGERweb/Transportation/MapServer/8"
+        ),
+        "license": "Public domain",
+        "used_for": "which side faces the street",
+    }
+
+
+def test_street_side_from_census_roads_gives_way_to_openstreetmap_on_the_next_lookup(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    network.override(MIRROR_OVERPASS, unreachable)
+    during_outage = service.find_or_create(session, HOUSE)
+    credit_during_outage = used_for(during_outage, CENSUS_ROADS_CREDIT)
+    network.override(MAIN_OVERPASS, recorded)
+
+    afterward = service.find_or_create(session, HOUSE)
+
+    assert credit_during_outage == ["which side faces the street"]
+    assert used_for(afterward, CENSUS_ROADS_CREDIT) == []
+    assert used_for(afterward, "OpenStreetMap roads") == ["which side faces the street"]
+
+
+def test_census_road_named_in_the_address_outranks_a_nearer_one() -> None:
+    nearer = census_road("Knox Rd", [(-50, 12), (50, 12)])
+    named = census_road("Princeton Ave", [(30, -50), (30, 50)])
+    alley = census_road("Princeton Ave", [(5, -50), (5, 50)], is_street=False)
+
+    side = service.street_side([nearer, alley, named], ORIGIN, PRINCETON)
+
+    assert side == StreetSide(direction=(1, 0), road_url="https://roads.test/8")
 
 
 def test_street_named_in_the_address_outranks_a_nearer_street() -> None:

@@ -50,6 +50,7 @@ Codex reads the description, splits it into lines, gives each line its status, i
 | Building outline | OpenStreetMap | ODbL 1.0 |
 | Building outline where OpenStreetMap has none | FEMA and ORNL USA Structures | CC BY 4.0 |
 | Which side faces the street | OpenStreetMap roads | ODbL 1.0 |
+| Which side faces the street where OpenStreetMap has no road | US Census TIGERweb roads | Public domain |
 | Aerial photo of the lot, shown from above | USGS and USDA NAIP orthoimagery | Public domain |
 | Floors, year built and living area | Maryland Real Property Assessments | Public domain |
 

@@ -2,6 +2,7 @@ import dataclasses
 import logging
 import math
 import re
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
@@ -23,6 +24,7 @@ from app.buildings.models import Building, BuildingAerial
 from app.buildings.schemas import Address, BuildingRead
 from app.buildings.survey import (
     CENSUS,
+    CENSUS_ROADS,
     MARYLAND,
     NOMINATIM,
     USA_STRUCTURES,
@@ -267,15 +269,22 @@ def _survey(
         geocoder=CENSUS if census else NOMINATIM,
         structure=structure,
     )
-    roads_reply = _roads_near(client, building, match, replies.nearby)
-    roads = _answered(roads_reply) or []
-    side = street_side(roads, (building.lon, building.lat), census)
+    spot = (building.lon, building.lat)
+    osm_roads = _roads_near(client, building, match, replies.nearby)
+    census_roads = None
+    side = street_side(_answered(osm_roads) or [], spot, census)
     if side is not None:
         face_street(building, side)
+    else:
+        census_roads = sources.census_roads(client, *spot, NEARBY_ROAD_RADIUS_M)
+        side = street_side(_answered(census_roads) or [], spot, census)
+        if side is not None:
+            face_street(building, side, CENSUS_ROADS)
     asked = {
-        OVERPASS: (replies.nearby, roads_reply),
+        OVERPASS: (replies.nearby, osm_roads),
         USA_STRUCTURES.name: (replies.numbered, structure_reply),
         MARYLAND.name: (replies.assessment,),
+        CENSUS_ROADS.name: (census_roads,),
     }
     building.unanswered = [
         source
@@ -462,7 +471,7 @@ def nearest_building(
 
 
 def street_side(
-    roads: list[sources.OsmRoad],
+    roads: Sequence[sources.OsmRoad | sources.CensusRoad],
     origin: LonLat,
     census: sources.CensusMatch | None,
 ) -> StreetSide | None:
@@ -475,8 +484,8 @@ def street_side(
     road, nearest = min(
         reaches,
         key=lambda reach: (
-            not _is_named(reach[0].tags.get("name", ""), census),
-            reach[0].tags.get("highway") not in STREET_KINDS,
+            not _is_named(_road_name(reach[0]), census),
+            not _is_street(reach[0]),
             math.hypot(*reach[1]),
         ),
     )
@@ -484,6 +493,18 @@ def street_side(
     if direction is None:
         return None
     return StreetSide(direction=direction, road_url=road.url)
+
+
+def _road_name(road: sources.OsmRoad | sources.CensusRoad) -> str:
+    if isinstance(road, sources.CensusRoad):
+        return road.name
+    return road.tags.get("name", "")
+
+
+def _is_street(road: sources.OsmRoad | sources.CensusRoad) -> bool:
+    if isinstance(road, sources.CensusRoad):
+        return road.is_street
+    return road.tags.get("highway") in STREET_KINDS
 
 
 def _has_address(

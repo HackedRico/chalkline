@@ -1,3 +1,4 @@
+import dataclasses
 import logging
 import math
 import re
@@ -114,7 +115,8 @@ USA_STRUCTURES = Source(
     "CC BY 4.0",
 )
 ESTIMATE = Source("Dry Fit estimate", None, None)
-OSM_ROADS = "OpenStreetMap roads"
+OSM_ROADS = Source("OpenStreetMap roads", None, OSM_LICENSE)
+CENSUS_ROADS = Source("US Census TIGERweb roads", None, "Public domain")
 
 
 class Credits:
@@ -176,12 +178,14 @@ def describe(
     )
 
 
-def face_street(building: Building, side: StreetSide) -> None:
-    roads = Source(OSM_ROADS, side.road_url, OSM_LICENSE)
+def face_street(
+    building: Building, side: StreetSide, roads: Source = OSM_ROADS
+) -> None:
+    road = dataclasses.replace(roads, url=side.road_url)
     building.street_direction = list(side.direction)
     building.sources = [
         *building.sources,
-        _entry(roads, "which side faces the street"),
+        _entry(road, "which side faces the street"),
     ]
 
 

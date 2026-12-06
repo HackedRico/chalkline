@@ -59,6 +59,20 @@ HALL_OCCUPANCY_CLASSES = frozenset(
 )
 HALL_OCCUPANCIES = frozenset({"Wholesale Trade"})
 
+CENSUS_ROADS_URL = (
+    "https://tigerweb.geo.census.gov/arcgis/rest/services"
+    "/TIGERweb/Transportation/MapServer"
+)
+CENSUS_ROADS_TIMEOUT_S = 10.0
+LOCAL_ROADS_LAYER = 8
+SECONDARY_ROADS_LAYER = 6
+PRIMARY_ROADS_LAYER = 2
+CENSUS_ROAD_LAYERS = (LOCAL_ROADS_LAYER, SECONDARY_ROADS_LAYER, PRIMARY_ROADS_LAYER)
+PRIMARY_ROAD = "S1100"
+SECONDARY_ROAD = "S1200"
+LOCAL_STREET = "S1400"
+CENSUS_STREET_CLASSES = frozenset({PRIMARY_ROAD, SECONDARY_ROAD, LOCAL_STREET})
+
 MARYLAND_URL = "https://opendata.maryland.gov/resource/ed4q-f8tm.json"
 MARYLAND_TIMEOUT_S = 15.0
 MD_NUMBER = "premise_address_number_mdp_field_premsnum_sdat_field_20"
@@ -106,6 +120,14 @@ class OsmRoad:
     url: str
     line: list[LonLat]
     tags: dict[str, str]
+
+
+@dataclass(frozen=True)
+class CensusRoad:
+    url: str
+    line: list[LonLat]
+    name: str
+    is_street: bool
 
 
 @dataclass(frozen=True)
@@ -202,6 +224,16 @@ class _MultiPolygon(BaseModel):
     coordinates: list[list[list[tuple[float, float]]]]
 
 
+class _LineString(BaseModel):
+    type: Literal["LineString"]
+    coordinates: list[tuple[float, float]]
+
+
+class _MultiLineString(BaseModel):
+    type: Literal["MultiLineString"]
+    coordinates: list[list[tuple[float, float]]]
+
+
 class _OtherGeometry(BaseModel):
     type: str
 
@@ -251,6 +283,20 @@ class _StructuresResponse(BaseModel):
     features: list[_StructureFeature]
 
 
+class _CensusRoadProperties(BaseModel):
+    name: str | None = Field(default=None, alias="NAME")
+    feature_class: str | None = Field(default=None, alias="MTFCC")
+
+
+class _CensusRoadFeature(BaseModel):
+    geometry: _LineString | _MultiLineString | _OtherGeometry | None = None
+    properties: _CensusRoadProperties
+
+
+class _CensusRoadsResponse(BaseModel):
+    features: list[_CensusRoadFeature]
+
+
 class _MarylandRecord(BaseModel):
     year_built: str = Field(default="0", alias=MD_YEAR_BUILT)
     area: str = Field(default="0", alias=MD_AREA)
@@ -262,6 +308,7 @@ _NOMINATIM = TypeAdapter(list[_NominatimHit])
 _OVERPASS = TypeAdapter(_OverpassResponse)
 _MARYLAND = TypeAdapter(list[_MarylandRecord])
 _STRUCTURES = TypeAdapter(_StructuresResponse)
+_CENSUS_ROADS = TypeAdapter(_CensusRoadsResponse)
 
 
 def census_match(client: httpx.Client, address: str) -> CensusMatch | None | NoAnswer:
@@ -395,18 +442,7 @@ def usa_structures(
     radius_m: int,
     house_number: str | None = None,
 ) -> list[Structure] | NoAnswer:
-    params = {
-        "geometry": f"{lon:.6f},{lat:.6f}",
-        "geometryType": "esriGeometryPoint",
-        "inSR": "4326",
-        "spatialRel": "esriSpatialRelIntersects",
-        "distance": str(radius_m),
-        "units": "esriSRUnit_Meter",
-        "outFields": USA_STRUCTURES_FIELDS,
-        "outSR": "4326",
-        "geometryPrecision": "7",
-        "f": "geojson",
-    }
+    params = _arcgis_features_around(lon, lat, radius_m, USA_STRUCTURES_FIELDS)
     if house_number is not None:
         if not HOUSE_NUMBER.fullmatch(house_number):
             return []
@@ -431,6 +467,35 @@ def usa_structures(
         if (ring := _outer_ring(feature.geometry)) is not None
         and len(ring) >= MIN_CLOSED_WAY_NODES
     ]
+
+
+def census_roads(
+    client: httpx.Client, lon: float, lat: float, radius_m: int
+) -> list[CensusRoad] | NoAnswer:
+    roads: list[CensusRoad] = []
+    for layer in CENSUS_ROAD_LAYERS:
+        layer_url = f"{CENSUS_ROADS_URL}/{layer}"
+        request = client.build_request(
+            "GET",
+            f"{layer_url}/query",
+            params=_arcgis_features_around(lon, lat, radius_m, "NAME,MTFCC"),
+            timeout=CENSUS_ROADS_TIMEOUT_S,
+        )
+        response = _parse(_CENSUS_ROADS, _fetch(client, request), "Census TIGERweb")
+        if isinstance(response, NoAnswer):
+            return response
+        roads += [
+            CensusRoad(
+                url=layer_url,
+                line=line,
+                name=feature.properties.name or "",
+                is_street=feature.properties.feature_class in CENSUS_STREET_CLASSES,
+            )
+            for feature in (response.features if response else [])
+            for line in _lines(feature.geometry)
+            if len(line) >= MIN_LINE_NODES
+        ]
+    return roads
 
 
 def maryland_assessment(
@@ -530,6 +595,35 @@ def _outer_ring(
             return max((polygon[0] for polygon in polygons), key=len)
         case _:
             return None
+
+
+def _lines(
+    geometry: _LineString | _MultiLineString | _OtherGeometry | None,
+) -> list[list[LonLat]]:
+    match geometry:
+        case _LineString(coordinates=line):
+            return [line]
+        case _MultiLineString(coordinates=lines):
+            return lines
+        case _:
+            return []
+
+
+def _arcgis_features_around(
+    lon: float, lat: float, radius_m: int, fields: str
+) -> dict[str, str]:
+    return {
+        "geometry": f"{lon:.6f},{lat:.6f}",
+        "geometryType": "esriGeometryPoint",
+        "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects",
+        "distance": str(radius_m),
+        "units": "esriSRUnit_Meter",
+        "outFields": fields,
+        "outSR": "4326",
+        "geometryPrecision": "7",
+        "f": "geojson",
+    }
 
 
 def _positive_int(text: str) -> int | None:
