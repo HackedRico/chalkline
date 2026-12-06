@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import secrets
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.buildings import service as buildings
@@ -10,12 +10,15 @@ from app.projects.models import (
     EXTERIOR,
     INCLUDED,
     Line,
+    LinePhoto,
     Project,
     Question,
     Room,
     utc_now,
 )
 from app.projects.schemas import (
+    LINE_IS_FULL,
+    MAX_PHOTOS_PER_LINE,
     PLACE_NEEDS_EXTERIOR,
     PRICE_NEEDS_INCLUDED,
     Author,
@@ -155,6 +158,39 @@ def delete_line(session: Session, project_id: str, line_id: str) -> Project:
     return _scope_changed(session, project)
 
 
+def add_photo(session: Session, project_id: str, line_id: str, jpeg: bytes) -> Project:
+    project = get_project(session, project_id)
+    line = _line(project, line_id)
+    if len(line.photos) >= MAX_PHOTOS_PER_LINE:
+        raise InvalidScope(LINE_IS_FULL)
+    line.photos.append(LinePhoto(jpeg=jpeg))
+    return _scope_changed(session, project)
+
+
+def delete_photo(
+    session: Session, project_id: str, line_id: str, photo_id: str
+) -> Project:
+    project = get_project(session, project_id)
+    line = _line(project, line_id)
+    line.photos.remove(_photo(line, photo_id))
+    return _scope_changed(session, project)
+
+
+def photo_jpeg(session: Session, project_id: str, line_id: str, photo_id: str) -> bytes:
+    jpeg = session.scalar(
+        select(LinePhoto.jpeg)
+        .join(Line)
+        .where(
+            LinePhoto.id == photo_id,
+            Line.id == line_id,
+            Line.project_id == project_id,
+        )
+    )
+    if jpeg is None:
+        raise NotFound(f"Photo {photo_id} not found on line {line_id}.")
+    return jpeg
+
+
 def ask(
     session: Session, project_id: str, line_id: str, author: Author, text: str
 ) -> Project:
@@ -203,6 +239,13 @@ def _line(project: Project, line_id: str) -> Line:
         if line.id == line_id:
             return line
     raise NotFound(f"Line {line_id} not found in project {project.id}.")
+
+
+def _photo(line: Line, photo_id: str) -> LinePhoto:
+    for photo in line.photos:
+        if photo.id == photo_id:
+            return photo
+    raise NotFound(f"Photo {photo_id} not found on line {line.id}.")
 
 
 def _check_space(project: Project, space: str) -> None:

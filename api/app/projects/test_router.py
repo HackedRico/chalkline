@@ -6,6 +6,11 @@ from httpx import Response
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
 ANCHOR = {"position": [-6.1, 5.9, 4.0], "normal": [0, 0, 1]}
+ROT = b"\xff\xd8\xff rot along the bottom edge"
+STAIN = b"\xff\xd8\xff stain beside the window"
+JPEG = {"Content-Type": "image/jpeg"}
+PHOTOS_PER_LINE = 6
+MEGABYTE = 1024 * 1024
 
 type Json = dict[str, Any]
 
@@ -250,6 +255,8 @@ def test_patch_with_explicit_null_title_is_422(
         ("post", "/api/projects/p_nope00/agreement"),
         ("delete", "/api/projects/{id}/rooms/r_nope00"),
         ("delete", "/api/projects/{id}/lines/l_nope00"),
+        ("delete", "/api/projects/{id}/lines/l_nope00/photos/ph_nope00"),
+        ("get", "/api/projects/{id}/lines/l_nope00/photos/ph_nope00.jpg"),
     ],
 )
 def test_missing_resources_are_404(
@@ -269,6 +276,8 @@ CHANGES = [
     ("post", "/api/projects/{id}/lines"),
     ("patch", "/api/projects/{id}/lines/l_nope00"),
     ("delete", "/api/projects/{id}/lines/l_nope00"),
+    ("post", "/api/projects/{id}/lines/l_nope00/photos"),
+    ("delete", "/api/projects/{id}/lines/l_nope00/photos/ph_nope00"),
 ]
 
 
@@ -360,3 +369,169 @@ def test_agreeing_without_saying_which_revision_is_422(
 
     assert response.status_code == 422
     assert client.get(f"/api/projects/{project['id']}").json()["agreed_at"] is None
+
+
+def photos_path(project: Json, line_id: str) -> str:
+    return f"/api/projects/{project['id']}/lines/{line_id}/photos"
+
+
+def add_photo(
+    editor: TestClient, project: Json, line_id: str, jpeg: bytes = ROT
+) -> Response:
+    return editor.post(photos_path(project, line_id), content=jpeg, headers=JPEG)
+
+
+@pytest.fixture
+def line_id(editor: TestClient, project: Json) -> str:
+    added = add_line(editor, project["id"], title="Replace the rotted corner board")
+    return added["lines"][0]["id"]
+
+
+def test_a_photo_added_to_a_line_is_listed_by_path_and_served_as_a_jpeg(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    added = add_photo(editor, project, line_id)
+
+    assert added.status_code == 201
+    (photo,) = added.json()["lines"][0]["photos"]
+    assert photo["id"].startswith("ph_")
+    assert photo == {
+        "id": photo["id"],
+        "url": f"{photos_path(project, line_id)}/{photo['id']}.jpg",
+    }
+    served = editor.get(photo["url"])
+    assert served.status_code == 200
+    assert served.content == ROT
+    assert served.headers["content-type"] == "image/jpeg"
+    assert served.headers["cache-control"] == "private, max-age=31536000, immutable"
+
+
+def test_a_line_without_photos_lists_none(editor: TestClient, project: Json) -> None:
+    line = add_line(editor, project["id"], title="Paint")["lines"][0]
+
+    assert line["photos"] == []
+
+
+def test_the_customer_sees_a_photo_without_the_edit_key(
+    client: TestClient, project: Json
+) -> None:
+    key = {"X-Edit-Key": project["edit_key"]}
+    lines = f"/api/projects/{project['id']}/lines"
+    line = client.post(lines, json={"title": "Paint"}, headers=key).json()["lines"][0]
+    client.post(f"{lines}/{line['id']}/photos", content=STAIN, headers=key | JPEG)
+
+    viewed = client.get(f"/api/projects/{project['id']}").json()
+
+    (photo,) = viewed["lines"][0]["photos"]
+    assert client.get(photo["url"]).content == STAIN
+
+
+def test_adding_and_removing_a_photo_change_the_scope(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    agreement = f"/api/projects/{project['id']}/agreement"
+    before = editor.post(agreement, json={"revision": 1}).json()
+
+    added = add_photo(editor, project, line_id).json()
+    editor.post(agreement, json={"revision": added["revision"]})
+    photo_id = added["lines"][0]["photos"][0]["id"]
+    removed = editor.delete(f"{photos_path(project, line_id)}/{photo_id}").json()
+
+    assert before["agreed_at"] is not None
+    assert (added["agreed_at"], removed["agreed_at"]) == (None, None)
+    assert (before["revision"], added["revision"], removed["revision"]) == (1, 2, 3)
+
+
+def test_a_removed_photo_is_gone_from_the_line_and_from_its_path(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    add_photo(editor, project, line_id, ROT)
+    rot, stain = add_photo(editor, project, line_id, STAIN).json()["lines"][0]["photos"]
+
+    removed = editor.delete(f"{photos_path(project, line_id)}/{rot['id']}")
+
+    assert removed.status_code == 200
+    assert removed.json()["lines"][0]["photos"] == [stain]
+    assert editor.get(rot["url"]).status_code == 404
+    assert editor.get(stain["url"]).content == STAIN
+
+
+def test_removing_a_line_removes_its_photos(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    photo = add_photo(editor, project, line_id).json()["lines"][0]["photos"][0]
+
+    editor.delete(f"/api/projects/{project['id']}/lines/{line_id}")
+
+    assert editor.get(photo["url"]).status_code == 404
+
+
+def test_a_photo_that_is_not_sent_as_a_jpeg_is_415(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    response = editor.post(
+        photos_path(project, line_id),
+        content=ROT,
+        headers={"Content-Type": "image/png"},
+    )
+
+    assert response.status_code == 415
+    assert "`Content-Type` header set to `image/jpeg`" in response.json()["detail"]
+
+
+def test_a_body_that_does_not_start_like_a_jpeg_is_422(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    response = add_photo(editor, project, line_id, b"GIF89a not a photo")
+
+    assert response.status_code == 422
+    assert "Save the photo as a JPEG" in response.json()["detail"]
+
+
+def test_a_photo_over_the_size_limit_is_413_and_one_at_the_limit_is_kept(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    at_the_limit = ROT.ljust(2 * MEGABYTE, b"\x00")
+
+    kept = add_photo(editor, project, line_id, at_the_limit)
+    refused = add_photo(editor, project, line_id, at_the_limit + b"\x00")
+
+    assert kept.status_code == 201
+    assert refused.status_code == 413
+    assert "larger than 2 MB" in refused.json()["detail"]
+    assert "Shrink it to 1600 pixels" in refused.json()["detail"]
+
+
+def test_one_photo_more_than_a_line_holds_is_422(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    for _ in range(PHOTOS_PER_LINE):
+        assert add_photo(editor, project, line_id).status_code == 201
+
+    refused = add_photo(editor, project, line_id)
+
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        "A line holds at most 6 photos. Remove one, then add this one again."
+    )
+    line = editor.get(f"/api/projects/{project['id']}").json()["lines"][0]
+    assert len(line["photos"]) == PHOTOS_PER_LINE
+
+
+def test_a_refused_photo_leaves_the_line_and_the_revision_alone(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    add_photo(editor, project, line_id, b"not a photo")
+    editor.post(photos_path(project, line_id), content=ROT)
+
+    now = editor.get(f"/api/projects/{project['id']}").json()
+
+    assert now["lines"][0]["photos"] == []
+    assert now["revision"] == 1
+
+
+def test_a_photo_for_a_missing_line_is_404(editor: TestClient, project: Json) -> None:
+    response = add_photo(editor, project, "l_nope00")
+
+    assert response.status_code == 404
+    assert "not found" in response.json()["detail"]
