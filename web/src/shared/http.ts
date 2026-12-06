@@ -17,11 +17,13 @@ const SENTENCE_END = /[.!?]$/
 
 export class HttpError extends Error {
   readonly status: number
+  readonly body: unknown
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, body: unknown = null) {
     super(message)
     this.name = 'HttpError'
     this.status = status
+    this.body = body
   }
 }
 
@@ -42,11 +44,10 @@ function validationMessage(problems: ValidationProblem[]): string {
   return ['Chalkline did not accept that.', ...problems.map(problemSentence)].join(' ')
 }
 
-async function failureMessage(response: Response): Promise<string> {
-  const body: unknown = await response.json().catch(() => null)
+function failureMessage(status: number, body: unknown): string {
   const parsed = failureBodySchema.safeParse(body)
   if (!parsed.success) {
-    return `Chalkline answered with an error (status ${response.status}). Try again in a moment.`
+    return `Chalkline answered with an error (status ${status}). Try again in a moment.`
   }
   const { detail } = parsed.data
   return typeof detail === 'string' ? detail : validationMessage(detail)
@@ -58,7 +59,8 @@ export async function requestJson(path: string, init?: RequestInit): Promise<unk
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   })
   if (!response.ok) {
-    throw new HttpError(await failureMessage(response), response.status)
+    const body: unknown = await response.json().catch(() => null)
+    throw new HttpError(failureMessage(response.status, body), response.status, body)
   }
   return response.json()
 }

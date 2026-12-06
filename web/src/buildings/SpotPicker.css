@@ -1,0 +1,86 @@
+.spot-picker {
+  display: grid;
+  gap: 10px;
+}
+
+.spot-picker-frame {
+  position: relative;
+  width: min(100%, 560px);
+  aspect-ratio: 1;
+  justify-self: center;
+  overflow: hidden;
+  background: var(--ground);
+  border: 2px solid var(--ink);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.spot-picker-frame:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.spot-picker-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.spot-picker-cross {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  translate: -50% -50%;
+  background:
+    linear-gradient(var(--paper), var(--paper)) center / 2px 100% no-repeat,
+    linear-gradient(var(--paper), var(--paper)) center / 100% 2px no-repeat;
+  filter: drop-shadow(0 0 1px var(--ink));
+  pointer-events: none;
+}
+
+.spot-picker-pin {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  translate: -50% -50%;
+  background: var(--tape);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--paper);
+  pointer-events: none;
+}
+
+.spot-picker-note {
+  position: absolute;
+  inset: auto 8px 8px;
+  padding: 6px 10px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.spot-picker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(100%, 560px);
+  justify-self: center;
+  color: var(--soft-ink);
+}
+
+.spot-picker-zoom {
+  display: flex;
+  gap: 8px;
+}
+
+.spot-picker-status {
+  justify-self: center;
+  width: min(100%, 560px);
+  font-weight: 600;
+}
