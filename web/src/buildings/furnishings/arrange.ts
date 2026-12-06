@@ -58,8 +58,8 @@ export function added(room: Room, layout: RoomLayout, addition: Addition): RoomL
   }
   for (const spot of SIDES.map(middleOf)) {
     const opening = newOpening(room, addition.opening, spot.side)
-    const center = openingCenterNear(arranged, opening, spot)
-    if (center !== null) {
+    const center = opening === null ? null : openingCenterNear(arranged, opening, spot)
+    if (opening !== null && center !== null) {
       return { ...layout, openings: [...layout.openings, { ...opening, center }] }
     }
   }

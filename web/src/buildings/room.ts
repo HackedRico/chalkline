@@ -148,11 +148,15 @@ export function roomOpenings(room: Room): RoomOpening[] {
 
 export function typicalOpenings(room: Room): RoomOpening[] {
   const { room: standard, turn } = inStandardPosition(room)
-  return [roomDoor(standard), ...windowWalls(standard).map((side) => windowOn(standard, side))].map((opening) => ({
+  return [roomDoor(standard), ...windowWalls(standard).map((side) => windowOn(standard, side))].filter(canBeBuilt).map((opening) => ({
     ...opening,
     side: turnSide(opening.side, turn),
     center: turn.mirrored ? wallLength(standard, opening.side) - opening.center : opening.center,
   }))
+}
+
+function canBeBuilt(opening: RoomOpening): boolean {
+  return opening.width > 0 && opening.height > 0 && opening.bottom >= 0
 }
 
 function windowWalls(standard: Room): RoomWallSide[] {
@@ -188,11 +192,11 @@ function windowOn(room: Room, side: RoomWallSide): RoomOpening {
   return { side, kind: 'window', center, bottom: rule.sill, width, height }
 }
 
-export function newOpening(room: Room, kind: RoomOpening['kind'], side: RoomWallSide): RoomOpening {
+export function newOpening(room: Room, kind: RoomOpening['kind'], side: RoomWallSide): RoomOpening | null {
   const length = wallLength(room, side)
-  if (kind === 'door') {
-    const width = Math.min(DOOR_WIDTHS[room.kind], length - 0.4)
-    return { side, kind, center: length / 2, bottom: 0, width, height: Math.min(2.05, room.height_m - 0.2) }
-  }
-  return windowOn(room, side)
+  const opening: RoomOpening =
+    kind === 'door'
+      ? { side, kind, center: length / 2, bottom: 0, width: Math.min(DOOR_WIDTHS[room.kind], length - 0.4), height: Math.min(2.05, room.height_m - 0.2) }
+      : windowOn(room, side)
+  return canBeBuilt(opening) ? opening : null
 }
