@@ -5,6 +5,7 @@ import { SpaceBar } from './SpaceBar.tsx'
 import { STATUS_LABELS, STATUS_ORDER } from './lineStatus.ts'
 import type { Project, ProjectRoom, Role } from './schemas.ts'
 import { StatusBadge } from './StatusBadge.tsx'
+import { Wordmark } from './Wordmark.tsx'
 
 type Props = {
   project: Project
@@ -24,22 +25,6 @@ type Props = {
   onSaveLayout: (roomId: string, layout: RoomLayout) => Promise<boolean>
   onUseTypicalLayout: (roomId: string) => Promise<boolean>
   onShowSources: () => void
-}
-
-function Wordmark({ role }: { role: Role }) {
-  const mark = (
-    <>
-      <span className="wordmark-tape" aria-hidden="true" />
-      Chalkline
-    </>
-  )
-  return role === 'contractor' ? (
-    <a className="wordmark" href="/">
-      {mark}
-    </a>
-  ) : (
-    <span className="wordmark">{mark}</span>
-  )
 }
 
 export function Stage(props: Props) {
@@ -70,7 +55,7 @@ export function Stage(props: Props) {
       </div>
 
       <header className="jobcard">
-        <Wordmark role={role} />
+        <Wordmark href={role === 'contractor' ? '/' : undefined} />
         <div className="jobcard-text">
           <h1>{project.title}</h1>
           <p>{displayAddress(project.building.address)}</p>

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PLACES, buildingSchema, pinStatusSchema, placementSchema, roomKindSchema, roomLayoutSchema, type PinStatus } from '../buildings/index.ts'
+import { PLACES, buildingSchema, pinStatusSchema, placementSchema, roomKindSchema, roomLayoutSchema } from '../buildings/index.ts'
 
 const questionSchema = z.object({
   id: z.string(),
@@ -57,7 +57,7 @@ export type Project = z.infer<typeof projectSchema>
 export type CreatedProject = z.infer<typeof createdProjectSchema>
 export type ProjectRoom = z.infer<typeof roomSchema>
 export type ScopeLine = z.infer<typeof lineSchema>
-export type LineStatus = PinStatus
+export type LineStatus = z.infer<typeof pinStatusSchema>
 export type Question = z.infer<typeof questionSchema>
 export type LinePhoto = z.infer<typeof photoSchema>
 export type Role = Question['author']

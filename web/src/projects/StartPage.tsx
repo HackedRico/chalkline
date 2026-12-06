@@ -10,6 +10,7 @@ import { recentJobs } from './recentJobs.ts'
 import { SAMPLE_JOB_TITLE } from './sampleJob.ts'
 import { StartDemo } from './StartDemo.tsx'
 import { StartStory } from './StartStory.tsx'
+import { Wordmark } from './Wordmark.tsx'
 import './projects.css'
 import './StartPage.css'
 
@@ -83,10 +84,7 @@ export function StartPage() {
   return (
     <main className="start">
       <header className="start-top">
-        <span className="wordmark">
-          <span className="wordmark-tape" aria-hidden="true" />
-          Chalkline
-        </span>
+        <Wordmark />
         <nav aria-label="On this page">
           <a href="#why">Why</a>
           <a href="#how">How a job goes</a>

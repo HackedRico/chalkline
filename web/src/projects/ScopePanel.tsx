@@ -6,6 +6,7 @@ import { LineRow } from './LineRow.tsx'
 import { STATUS_HINTS, STATUS_LABELS, groupByStatus, type LineNumbers } from './lineStatus.ts'
 import { formatCents } from './money.ts'
 import { countAwaitingAnswer, countOf } from './openQuestions.ts'
+import { partiesLine } from './parties.ts'
 import { isPinned } from './places.ts'
 import { customerPath } from './links.ts'
 import type { Project, Role } from './schemas.ts'
@@ -40,16 +41,6 @@ type Props = {
 }
 
 type LinkNote = 'none' | 'copied' | 'manual'
-
-function parties(project: Project, role: Role): string | null {
-  if (role === 'customer' && project.contractor_name !== '') {
-    return `From ${project.contractor_name}`
-  }
-  if (role === 'contractor' && project.customer_name !== '') {
-    return `For ${project.customer_name}`
-  }
-  return null
-}
 
 function AgreementStatus({ project, role }: { project: Project; role: Role }) {
   if (project.agreed_at !== null) {
@@ -87,7 +78,7 @@ export function ScopePanel(props: Props) {
   const unpinned = project.lines.filter((line) => !isPinned(line)).length
   const pinned = project.lines.length - unpinned
   const customerLink = `${window.location.origin}${customerPath(project.id)}`
-  const from = parties(project, role)
+  const from = partiesLine(project, [role === 'customer' ? 'contractor' : 'customer'])
 
   async function copyCustomerLink() {
     try {
