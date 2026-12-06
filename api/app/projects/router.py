@@ -17,6 +17,7 @@ from app.buildings.service import AddressNotFound, SourcesUnavailable
 from app.projects import service
 from app.projects.models import Project
 from app.projects.schemas import (
+    PHOTO_NOT_A_JPEG,
     AgreementCreate,
     LineCreate,
     LineUpdate,
@@ -45,9 +46,6 @@ PHOTO_TOO_LARGE = (
     f"This photo is larger than {MAX_PHOTO_MEGABYTES} MB. "
     "Shrink it to 1600 pixels on its long side, then send it again."
 )
-PHOTO_NOT_A_JPEG = (
-    "This file is not a JPEG. Save the photo as a JPEG, then send it again."
-)
 JPEG_REQUEST_BODY = {
     "requestBody": {
         "required": True,
@@ -66,7 +64,12 @@ def http_errors() -> Iterator[None]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from error
     except service.ScopeChanged as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except (service.InvalidScope, service.RoomOutOfPlace, AddressNotFound) as error:
+    except (
+        service.InvalidScope,
+        service.RoomOutOfPlace,
+        service.UnreadablePhoto,
+        AddressNotFound,
+    ) as error:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
         ) from error
@@ -232,6 +235,18 @@ def get_photo(
 ) -> Response:
     with http_errors():
         jpeg = service.photo_jpeg(session, project_id, line_id, photo_id)
+    return Response(jpeg, media_type=JPEG, headers={"Cache-Control": PHOTO_CACHE})
+
+
+@router.get(
+    "/{project_id}/lines/{line_id}/photos/{photo_id}/thumbnail.jpg",
+    response_class=Response,
+)
+def get_photo_thumbnail(
+    project_id: str, line_id: str, photo_id: str, session: SessionDep
+) -> Response:
+    with http_errors():
+        jpeg = service.photo_thumbnail(session, project_id, line_id, photo_id)
     return Response(jpeg, media_type=JPEG, headers={"Cache-Control": PHOTO_CACHE})
 
 

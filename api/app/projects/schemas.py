@@ -42,10 +42,13 @@ PLACE_NEEDS_EXTERIOR = (
     "A named place is on the outside of the building, "
     f'set `space` to "{EXTERIOR}" or `place` to null.'
 )
-MAX_PHOTOS_PER_LINE = 6
+MAX_PHOTOS_PER_LINE = 20
 LINE_IS_FULL = (
     f"A line holds at most {MAX_PHOTOS_PER_LINE} photos. "
     "Remove one, then add this one again."
+)
+PHOTO_NOT_A_JPEG = (
+    "This file is not a JPEG. Save the photo as a JPEG, then send it again."
 )
 
 
@@ -147,6 +150,7 @@ class PhotoRead(BaseModel):
 
     id: str
     url: str
+    thumbnail_url: str
 
 
 class RoomRead(BaseModel):

@@ -5,16 +5,16 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
-from conftest import FakeNetwork, Handler
+from conftest import FakeNetwork, Handler, pixel_size, solid_jpeg
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
 CENSUS_HOST = "geocoding.geo.census.gov"
 NOMINATIM_HOST = "nominatim.openstreetmap.org"
 ANCHOR = {"position": [-6.1, 5.9, 4.0], "normal": [0, 0, 1]}
-ROT = b"\xff\xd8\xff rot along the bottom edge"
-STAIN = b"\xff\xd8\xff stain beside the window"
+ROT = solid_jpeg(1600, 1200, "sienna")
+STAIN = solid_jpeg(900, 1600, "khaki")
 JPEG = {"Content-Type": "image/jpeg"}
-PHOTOS_PER_LINE = 6
+PHOTOS_PER_LINE = 20
 MEGABYTE = 1024 * 1024
 
 type Json = dict[str, Any]
@@ -332,6 +332,7 @@ def test_patch_with_explicit_null_title_is_422(
         ("delete", "/api/projects/{id}/lines/l_nope00"),
         ("delete", "/api/projects/{id}/lines/l_nope00/photos/ph_nope00"),
         ("get", "/api/projects/{id}/lines/l_nope00/photos/ph_nope00.jpg"),
+        ("get", "/api/projects/{id}/lines/l_nope00/photos/ph_nope00/thumbnail.jpg"),
     ],
 )
 def test_missing_resources_are_404(
@@ -473,12 +474,27 @@ def test_a_photo_added_to_a_line_is_listed_by_path_and_served_as_a_jpeg(
     assert photo == {
         "id": photo["id"],
         "url": f"{photos_path(project, line_id)}/{photo['id']}.jpg",
+        "thumbnail_url": f"{photos_path(project, line_id)}/{photo['id']}/thumbnail.jpg",
     }
     served = editor.get(photo["url"])
     assert served.status_code == 200
     assert served.content == ROT
     assert served.headers["content-type"] == "image/jpeg"
     assert served.headers["cache-control"] == "private, max-age=31536000, immutable"
+
+
+def test_a_photo_thumbnail_is_a_small_jpeg_browsers_may_keep(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    (photo,) = add_photo(editor, project, line_id).json()["lines"][0]["photos"]
+
+    served = editor.get(photo["thumbnail_url"])
+
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/jpeg"
+    assert served.headers["cache-control"] == "private, max-age=31536000, immutable"
+    assert pixel_size(served.content) == (320, 240)
+    assert len(served.content) < len(ROT)
 
 
 def test_a_line_without_photos_lists_none(editor: TestClient, project: Json) -> None:
@@ -528,6 +544,7 @@ def test_a_removed_photo_is_gone_from_the_line_and_from_its_path(
     assert removed.status_code == 200
     assert removed.json()["lines"][0]["photos"] == [stain]
     assert editor.get(rot["url"]).status_code == 404
+    assert editor.get(rot["thumbnail_url"]).status_code == 404
     assert editor.get(stain["url"]).content == STAIN
 
 
@@ -563,6 +580,15 @@ def test_a_body_that_does_not_start_like_a_jpeg_is_422(
     assert "Save the photo as a JPEG" in response.json()["detail"]
 
 
+def test_a_body_that_starts_like_a_jpeg_but_is_no_photo_is_422(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    response = add_photo(editor, project, line_id, b"\xff\xd8\xff not a photo")
+
+    assert response.status_code == 422
+    assert "Save the photo as a JPEG" in response.json()["detail"]
+
+
 def test_a_photo_over_the_size_limit_is_413_and_one_at_the_limit_is_kept(
     editor: TestClient, project: Json, line_id: str
 ) -> None:
@@ -587,7 +613,7 @@ def test_one_photo_more_than_a_line_holds_is_422(
 
     assert refused.status_code == 422
     assert refused.json()["detail"] == (
-        "A line holds at most 6 photos. Remove one, then add this one again."
+        "A line holds at most 20 photos. Remove one, then add this one again."
     )
     line = editor.get(f"/api/projects/{project['id']}").json()["lines"][0]
     assert len(line["photos"]) == PHOTOS_PER_LINE
