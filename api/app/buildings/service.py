@@ -154,15 +154,18 @@ def find_or_create(
 
 
 def _placed(session: Session, address: str, picked: LonLat) -> Building:
+    if not _has_street_number(address):
+        raise AddressNotFound(
+            "Enter a street number and street name before picking the building."
+        )
     lon, lat = (round(degrees, PICK_DECIMALS) for degrees in picked)
     spot = PickedSpot(address=address, lon=lon, lat=lat)
     with sources.open_client() as client:
         building = _survey(client, spot, _ask(client, address, spot))
-    known = _find(session, address)
-    if known is None:
-        return _saved(session, building)
-    _replace(session, known, building)
-    return known
+    building.picked = True
+    session.add(building)
+    session.commit()
+    return building
 
 
 def get(session: Session, building_id: str) -> Building | None:
@@ -202,7 +205,11 @@ def _answered[T](reply: T | sources.NoAnswer) -> T | None:
 
 
 def _find(session: Session, matched_address: str) -> Building | None:
-    return session.scalar(select(Building).where(Building.address == matched_address))
+    return session.scalar(
+        select(Building).where(
+            Building.address == matched_address, Building.picked.is_(False)
+        )
+    )
 
 
 def _saved(session: Session, building: Building) -> Building:
@@ -221,11 +228,6 @@ def _saved(session: Session, building: Building) -> Building:
 def _improved(session: Session, known: Building, fresh: Building) -> Building:
     if len(fresh.unanswered) >= len(known.unanswered):
         return known
-    _replace(session, known, fresh)
-    return known
-
-
-def _replace(session: Session, known: Building, fresh: Building) -> None:
     if known.has_aerial and (fresh.lat, fresh.lon) == (known.lat, known.lon):
         credit_aerial(fresh)
     else:
@@ -236,6 +238,7 @@ def _replace(session: Session, known: Building, fresh: Building) -> None:
     for field in SURVEYED_FIELDS:
         setattr(known, field, getattr(fresh, field))
     session.commit()
+    return known
 
 
 def _nominatim_match(
@@ -247,8 +250,9 @@ def _nominatim_match(
     if isinstance(reply, sources.NominatimMatch):
         if reply.pinpoints == "address":
             return reply
+        near = Near(reply.lon, reply.lat, reply.pinpoints)
         raise AddressNotFound(
-            _what_to_add(reply), Near(reply.lon, reply.lat, reply.pinpoints)
+            _what_to_add(reply), near if _has_street_number(address) else None
         )
     if isinstance(census_reply, sources.NoAnswer) or isinstance(
         reply, sources.NoAnswer
@@ -262,9 +266,13 @@ def _nominatim_match(
     )
 
 
+def _has_street_number(address: str) -> bool:
+    return address.lstrip()[:1].isdigit()
+
+
 def _town_around(client: httpx.Client, address: str) -> Near | None:
     _, _, town = address.partition(",")
-    if not town.strip():
+    if not _has_street_number(address) or not town.strip():
         return None
     reply = sources.nominatim_search(client, town.strip())
     if not isinstance(reply, sources.NominatimMatch):

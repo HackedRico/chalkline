@@ -109,7 +109,7 @@ def test_street_without_a_number_is_a_422_that_says_to_add_the_number(
             "but not a building at this street number. "
             "Add the street number or check it."
         ),
-        "near": {"lon": -76.9378, "lat": 38.9897, "pinpoints": "street"},
+        "near": None,
     }
 
 
@@ -231,11 +231,23 @@ def test_lookup_from_a_picked_point_keeps_the_typed_address(
     assert building["sources"][0]["name"] == "Contractor's pick on the aerial photo"
 
 
-def test_picked_point_off_the_globe_is_refused(client: TestClient) -> None:
-    picked = {"lon": -276.93, "lat": 38.98}
-
+@pytest.mark.parametrize(
+    "picked",
+    [{"lon": -276.93, "lat": 38.98}, {"lon": -0.1276, "lat": 51.5072}],
+    ids=["off the globe", "London"],
+)
+def test_picked_point_outside_the_united_states_is_refused(
+    client: TestClient, network: FakeNetwork, picked: dict[str, float]
+) -> None:
     response = client.post(
         "/api/buildings", json={"address": NEW_HOUSE, "picked": picked}
     )
 
     assert response.status_code == 422
+    [problem] = response.json()["detail"]
+    assert problem["loc"] == ["body", "picked"]
+    assert problem["msg"] == (
+        "Value error, Pick a point in the United States, with `lon` from -180 "
+        "to -64 and `lat` from 17 to 72."
+    )
+    assert network.requests == []

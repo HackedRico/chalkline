@@ -344,6 +344,7 @@ def test_city_alone_is_rejected_and_asks_for_a_street_address(
         "This matched College Park, Prince George's County, Maryland, "
         "which is an area and not a building. Enter a street number and street name."
     )
+    assert rejected.value.near is None
 
 
 def test_street_match_gives_the_point_to_pick_the_building_near(
@@ -352,9 +353,20 @@ def test_street_match_gives_the_point_to_pick_the_building_near(
     only_nominatim_matches(network, place_rank=26, display_name="Baltimore Avenue")
 
     with pytest.raises(service.AddressNotFound) as rejected:
-        service.find_or_create(session, "Baltimore Ave, College Park, MD")
+        service.find_or_create(session, "9915 Baltimore Ave, College Park, MD")
 
     assert rejected.value.near == service.Near(-76.9378, 38.9897, "street")
+
+
+def test_street_without_a_number_gives_no_point_to_pick_near(
+    session: Session, network: FakeNetwork
+) -> None:
+    only_nominatim_matches(network, place_rank=26, display_name="Baltimore Avenue")
+
+    with pytest.raises(service.AddressNotFound) as rejected:
+        service.find_or_create(session, "Baltimore Ave, College Park, MD")
+
+    assert rejected.value.near is None
 
 
 def test_address_nobody_matches_gives_the_point_of_its_town(
@@ -442,7 +454,7 @@ def test_picked_spot_with_no_building_on_record_is_a_rectangle_at_the_click(
     )
 
 
-def test_picking_the_same_address_again_moves_its_building(
+def test_picking_the_same_address_twice_keeps_both_buildings(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(USA_STRUCTURES_HOST, respond(200, NO_FEATURES))
@@ -453,9 +465,33 @@ def test_picking_the_same_address_again_moves_its_building(
 
     second = service.find_or_create(session, NEW_HOUSE, next_door)
 
-    assert second.id == first.id
+    assert second.id != first.id
+    session.refresh(first)
+    assert (first.lon, first.lat) == pytest.approx(ORIGIN, abs=1e-6)
     assert (second.lon, second.lat) == pytest.approx(next_door, abs=1e-6)
-    assert session.scalar(select(func.count()).select_from(Building)) == 1
+
+
+def test_a_pick_under_a_stored_address_leaves_that_building_alone(
+    session: Session, network: FakeNetwork
+) -> None:
+    stored = service.find_or_create(session, HOUSE)
+    footprint_before = list(stored.footprint)
+    overpass_answers(network)
+    network.override(USA_STRUCTURES_HOST, respond(200, NO_FEATURES))
+
+    picked = service.find_or_create(session, stored.address, ORIGIN)
+
+    assert picked.id != stored.id
+    session.refresh(stored)
+    assert stored.footprint == footprint_before
+    assert service.find_or_create(session, HOUSE).id == stored.id
+
+
+def test_a_pick_without_a_street_number_is_refused(session: Session) -> None:
+    with pytest.raises(service.AddressNotFound, match="Enter a street number"):
+        service.find_or_create(session, "College Park, MD", ORIGIN)
+
+    assert session.scalar(select(func.count()).select_from(Building)) == 0
 
 
 def test_place_nominatim_matches_at_a_house_number_is_accepted(
