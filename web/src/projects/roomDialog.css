@@ -1,0 +1,136 @@
+.room-form {
+  display: grid;
+  gap: 18px;
+}
+
+.room-step {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.room-step legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font: 700 21px/1.15 var(--heading-font);
+}
+
+.room-step legend span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 17px;
+}
+
+.room-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.room-floors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.room-kind,
+.room-floor {
+  font-weight: 600;
+}
+
+.room-kind {
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 14px;
+  font-size: 19px;
+}
+
+.room-kind:last-child {
+  grid-column: 1 / -1;
+}
+
+.room-floor {
+  flex: 1 1 auto;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.room-hint,
+.room-size {
+  font-size: 15px;
+  color: var(--soft-ink);
+}
+
+.room-size .link {
+  min-height: 0;
+  vertical-align: baseline;
+}
+
+.room-sizes {
+  display: grid;
+  gap: 8px;
+}
+
+.room-sizes .field-row {
+  align-items: end;
+}
+
+.room-actions {
+  position: sticky;
+  bottom: -20px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 -20px -20px;
+  padding: 12px 20px 20px;
+  background: var(--paper);
+  border-top: 2px solid var(--ink);
+}
+
+@media (min-width: 901px) {
+  .dialog:has(.room-form) {
+    width: min(920px, 100%);
+  }
+
+  .room-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'what where'
+      'how-big where'
+      'actions actions';
+    grid-template-rows: auto 1fr auto;
+    column-gap: 28px;
+    align-items: start;
+  }
+
+  .room-what {
+    grid-area: what;
+  }
+
+  .room-where {
+    grid-area: where;
+  }
+
+  .room-how-big {
+    grid-area: how-big;
+  }
+
+  .room-actions {
+    grid-area: actions;
+  }
+}
+
+@media (max-width: 900px) {
+  .room-kind {
+    gap: 8px;
+    padding: 0 10px;
+    font-size: 17px;
+  }
+}

@@ -23,6 +23,12 @@ export const buildingSchema = z.object({
   sources: z.array(sourceSchema),
 })
 
+const vec3Schema = z.tuple([z.number(), z.number(), z.number()])
+
+export const pinStatusSchema = z.enum(['included', 'excluded', 'done'])
+
+export const placementSchema = z.object({ position: vec3Schema, normal: vec3Schema })
+
 export const nearSchema = z.object({
   lon: z.number(),
   lat: z.number(),
@@ -75,7 +81,7 @@ export type RoomLayout = z.infer<typeof roomLayoutSchema>
 export type RoomSetting = { outsideWalls: readonly RoomWallSide[]; doorWall: RoomWallSide; belowGround: boolean }
 export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; setting: RoomSetting | null; layout: RoomLayout | null }
 export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
-export type PinStatus = 'included' | 'excluded' | 'done'
+export type PinStatus = z.infer<typeof pinStatusSchema>
 export type Pin = {
   id: string
   label: string
@@ -86,4 +92,4 @@ export type Pin = {
   price: string | null
   description: string
 }
-export type Placement = { position: Vec3; normal: Vec3 }
+export type Placement = z.infer<typeof placementSchema>

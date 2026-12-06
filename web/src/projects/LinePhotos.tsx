@@ -37,7 +37,7 @@ export function LinePhotos({ line, canEdit, upload, onOpen, onDismissFailure }: 
         </p>
       )}
       {upload.kind === 'failed' && (
-        <p className="photos-problem" role="alert">
+        <p className="problem photos-problem" role="alert">
           {`That photo was not added. ${upload.reason}`}
           <button type="button" className="link" onClick={onDismissFailure}>
             Dismiss

@@ -1,34 +1,23 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
-import { placeOnBuilding, SpaceViewer, type Pin, type Space } from '../buildings/index.ts'
+import { SpaceViewer, type Space } from '../buildings/index.ts'
 import { displayAddress } from './address.ts'
-import { STATUS_LABELS } from './lineStatus.ts'
+import { STATUS_LABELS, numberLines } from './lineStatus.ts'
 import { formatCents } from './money.ts'
-import { SAMPLE_BUILDING, SAMPLE_JOB_LINES, SAMPLE_JOB_TITLE, type SampleJobLine } from './sampleJob.ts'
+import { countOf } from './openQuestions.ts'
+import { pinsInSpace } from './pins.ts'
+import { SAMPLE_BUILDING, SAMPLE_JOB_LINES, SAMPLE_JOB_TITLE } from './sampleJob.ts'
+import { EXTERIOR, type ScopeLine } from './schemas.ts'
 import { StatusBadge } from './StatusBadge.tsx'
 
 const SPACE: Space = { kind: 'exterior', building: SAMPLE_BUILDING }
-
-function noteOf(line: SampleJobLine): string {
-  return line.priceCents === null ? STATUS_LABELS[line.status] : formatCents(line.priceCents)
-}
-
-const PINS: Pin[] = SAMPLE_JOB_LINES.map((line, index) => {
-  const label = String(index + 1)
-  const spot = placeOnBuilding(SAMPLE_BUILDING, line.place)
-  return {
-    id: line.id,
-    label,
-    status: line.status,
-    position: spot.position,
-    normal: spot.normal,
-    title: line.title,
-    price: line.priceCents === null ? null : formatCents(line.priceCents),
-    description: `Line ${label}, ${STATUS_LABELS[line.status]}: ${line.title}`,
-  }
-})
-
+const NUMBERS = numberLines(SAMPLE_JOB_LINES)
+const PINS = pinsInSpace({ lines: SAMPLE_JOB_LINES, building: SAMPLE_BUILDING }, EXTERIOR, NUMBERS)
 const INCLUDED = SAMPLE_JOB_LINES.filter((line) => line.status === 'included')
-const INCLUDED_TOTAL = formatCents(INCLUDED.reduce((sum, line) => sum + (line.priceCents ?? 0), 0))
+const INCLUDED_TOTAL = formatCents(INCLUDED.reduce((sum, line) => sum + (line.price_cents ?? 0), 0))
+
+function noteOf(line: ScopeLine): string {
+  return line.price_cents === null ? STATUS_LABELS[line.status] : formatCents(line.price_cents)
+}
 
 class PhotoIfNoModel extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -85,22 +74,22 @@ export function StartDemo() {
             <p>{displayAddress(SAMPLE_BUILDING.address)}</p>
           </div>
           <ol className="demo-lines" aria-label="Lines of the sample job">
-            {SAMPLE_JOB_LINES.map((line, index) => {
+            {SAMPLE_JOB_LINES.map((line) => {
               const selected = line.id === selectedId
               return (
                 <li key={line.id}>
                   <button
                     type="button"
-                    className="demo-line"
+                    className="demo-line line-row"
                     aria-pressed={selected}
                     data-hot={line.id === hotId || undefined}
                     onClick={() => setSelectedId(selected ? null : line.id)}
                     onMouseEnter={() => setHotId(line.id)}
                     onMouseLeave={() => setHotId(null)}
                   >
-                    <StatusBadge status={line.status} label={String(index + 1)} />
-                    <span className="demo-line-title">{line.title}</span>
-                    <span className="demo-line-note">{noteOf(line)}</span>
+                    <StatusBadge status={line.status} label={String(NUMBERS.get(line.id))} />
+                    <span className="line-row-title">{line.title}</span>
+                    <span className="line-row-note">{noteOf(line)}</span>
                   </button>
                   {selected && <p className="demo-reason">{line.reason}</p>}
                 </li>
@@ -108,7 +97,7 @@ export function StartDemo() {
             })}
           </ol>
           <p className="demo-total">
-            <span>{`Price for the ${INCLUDED.length} lines in the price`}</span>
+            <span>{`Price for the ${countOf(INCLUDED.length, 'line', 'lines')} in the price`}</span>
             <strong>{INCLUDED_TOTAL}</strong>
           </p>
         </div>

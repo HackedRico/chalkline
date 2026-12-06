@@ -34,7 +34,10 @@ import type { ApplyChange } from './useProject.ts'
 import { isUnfinished, useRowStates, type RowState } from './useRowStates.ts'
 import { tourStops } from './tourStops.ts'
 import { useTour } from './useTour.ts'
-import './projects.css'
+import './workspace.css'
+import './places.css'
+import './roomDialog.css'
+import './print.css'
 
 type Props = { project: Project; editKey: string | null; apply: ApplyChange }
 

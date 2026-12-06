@@ -1,19 +1,6 @@
 import { z } from 'zod'
 
-const validationProblemSchema = z.object({
-  loc: z.array(z.union([z.string(), z.number()])),
-  msg: z.string(),
-})
-
-const failureBodySchema = z.object({
-  detail: z.union([z.string(), z.array(validationProblemSchema)]),
-})
-
-type ValidationProblem = z.infer<typeof validationProblemSchema>
-
-const REQUEST_BODY = 'body'
-const VALUE_ERROR_PREFIX = /^Value error, /
-const SENTENCE_END = /[.!?]$/
+const failureBodySchema = z.object({ detail: z.string() })
 
 export class HttpError extends Error {
   readonly status: number
@@ -27,30 +14,11 @@ export class HttpError extends Error {
   }
 }
 
-function asSentence(text: string): string {
-  return SENTENCE_END.test(text) ? text : `${text}.`
-}
-
-function problemSentence({ loc, msg }: ValidationProblem): string {
-  const field = loc
-    .filter((part) => part !== REQUEST_BODY)
-    .join(' ')
-    .replaceAll('_', ' ')
-  const problem = asSentence(msg.replace(VALUE_ERROR_PREFIX, ''))
-  return field === '' ? problem : `Check ${field}: ${problem}`
-}
-
-function validationMessage(problems: ValidationProblem[]): string {
-  return ['Chalkline did not accept that.', ...problems.map(problemSentence)].join(' ')
-}
-
 function failureMessage(status: number, body: unknown): string {
   const parsed = failureBodySchema.safeParse(body)
-  if (!parsed.success) {
-    return `Chalkline answered with an error (status ${status}). Try again in a moment.`
-  }
-  const { detail } = parsed.data
-  return typeof detail === 'string' ? detail : validationMessage(detail)
+  return parsed.success
+    ? parsed.data.detail
+    : `Chalkline answered with an error (status ${status}). Try again in a moment.`
 }
 
 export async function requestJson(path: string, init?: RequestInit): Promise<unknown> {

@@ -13,7 +13,7 @@ import {
   typeName,
   type House,
 } from './roomDraft.ts'
-import { sampleProject, sampleRoom } from './sampleProject.ts'
+import { sampleProject, sampleRoom } from './testing.tsx'
 
 const { building } = sampleProject()
 const emptyHouse: House = { building, rooms: [] }

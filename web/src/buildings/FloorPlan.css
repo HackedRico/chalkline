@@ -7,8 +7,8 @@
   position: relative;
   width: 100%;
   margin: 0 auto;
-  background: var(--ground, #f3f4f1);
-  border: 2px solid var(--ink, #17201c);
+  background: var(--ground);
+  border: 2px solid var(--ink);
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
@@ -26,26 +26,26 @@
 }
 
 .plan-street {
-  fill: var(--rule, #c9cec8);
+  fill: var(--rule);
 }
 
 .plan-house {
-  fill: var(--paper, #fff);
-  stroke: var(--ink, #17201c);
+  fill: var(--paper);
+  stroke: var(--ink);
   stroke-width: 3;
   vector-effect: non-scaling-stroke;
 }
 
 .plan-room {
-  fill: var(--ground, #f3f4f1);
-  stroke: var(--soft-ink, #55605a);
+  fill: var(--ground);
+  stroke: var(--soft-ink);
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
 
 .plan-marked {
-  fill: var(--tape, #f5c518);
-  stroke: var(--ink, #17201c);
+  fill: var(--tape);
+  stroke: var(--ink);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
   cursor: grab;
@@ -58,7 +58,7 @@
 }
 
 .plan-window {
-  stroke: var(--blue, #1b5fc1);
+  stroke: var(--blue);
   stroke-width: 6;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
@@ -79,19 +79,19 @@
 }
 
 .plan-street-name {
-  color: var(--ink, #17201c);
+  color: var(--ink);
   font-weight: 600;
 }
 
 .plan-room-name {
-  color: var(--soft-ink, #55605a);
+  color: var(--soft-ink);
 }
 
 .plan-marked-name {
   z-index: 1;
   display: grid;
   padding: 1px 3px;
-  background: var(--tape, #f5c518);
+  background: var(--tape);
   font-weight: 700;
 }
 
@@ -111,9 +111,9 @@
 
 .plan-readout {
   font-size: 15px;
-  color: var(--soft-ink, #55605a);
+  color: var(--soft-ink);
 }
 
 .plan-readout strong {
-  color: var(--ink, #17201c);
+  color: var(--ink);
 }

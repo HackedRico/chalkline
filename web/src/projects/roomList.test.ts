@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { roomsByFloor, roomsOnFloor, whatIsInside, whereRoomIs } from './roomList.ts'
-import { sampleProject, sampleRoom } from './sampleProject.ts'
+import { sampleProject, sampleRoom } from './testing.tsx'
 
 const { building } = sampleProject()
 const rooms = [

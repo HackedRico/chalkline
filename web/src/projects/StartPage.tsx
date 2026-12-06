@@ -7,9 +7,10 @@ import { createProject } from './api.ts'
 import { contractorPath } from './links.ts'
 import { PickBuildingDialog, type Miss } from './PickBuildingDialog.tsx'
 import { recentJobs } from './recentJobs.ts'
+import { SAMPLE_JOB_TITLE } from './sampleJob.ts'
 import { StartDemo } from './StartDemo.tsx'
 import { StartStory } from './StartStory.tsx'
-import './projects.css'
+import { Wordmark } from './Wordmark.tsx'
 import './StartPage.css'
 
 const LOOKUP_STEPS = [
@@ -19,7 +20,7 @@ const LOOKUP_STEPS = [
   'In Maryland, the property record gives the floors and the year built.',
 ]
 
-const SAMPLE = { address: '7403 Dartmouth Ave, College Park, MD', title: 'Trim and porch repair' }
+const SAMPLE_ADDRESS = '7403 Dartmouth Ave, College Park, MD'
 
 function whatIsMissing(address: string, title: string): string | null {
   if (address.trim() === '') return 'Type the address of the job.'
@@ -75,21 +76,18 @@ export function StartPage() {
   }
 
   function useSample() {
-    setAddress(SAMPLE.address)
-    setTitle(SAMPLE.title)
+    setAddress(SAMPLE_ADDRESS)
+    setTitle(SAMPLE_JOB_TITLE)
   }
 
   return (
     <main className="start">
       <header className="start-top">
-        <span className="wordmark">
-          <span className="wordmark-tape" aria-hidden="true" />
-          Chalkline
-        </span>
+        <Wordmark />
         <nav aria-label="On this page">
-          <a href="#why">Why</a>
-          <a href="#how">How a job goes</a>
-          <a href="#questions">Questions</a>
+          <a className="tap-target" href="#why">Why</a>
+          <a className="tap-target" href="#how">How a job goes</a>
+          <a className="tap-target" href="#questions">Questions</a>
         </nav>
       </header>
       <section className="start-hero">
@@ -107,7 +105,7 @@ export function StartPage() {
                 ref={addressInput}
                 value={address}
                 onChange={(event) => setAddress(event.target.value)}
-                placeholder="7403 Dartmouth Ave, College Park, MD"
+                placeholder={SAMPLE_ADDRESS}
                 autoComplete="street-address"
                 required
                 autoFocus
@@ -123,7 +121,7 @@ export function StartPage() {
               />
             </label>
             <details className="start-names">
-              <summary>Add your company and the customer's name</summary>
+              <summary className="tap-target">Add your company and the customer's name</summary>
               <div className="field-row">
                 <label className="field">
                   <span>Your company</span>
@@ -141,7 +139,7 @@ export function StartPage() {
                 </label>
               </div>
             </details>
-            {failure !== null && miss === null && <p role="alert">{failure}</p>}
+            {failure !== null && miss === null && <p className="problem" role="alert">{failure}</p>}
             <div className="start-submit">
               <button type="submit" className="button button-primary button-big" disabled={finding}>
                 {finding ? 'Building the model' : 'Build the model'}

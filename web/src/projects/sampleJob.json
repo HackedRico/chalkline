@@ -1,0 +1,83 @@
+{
+  "title": "Trim, siding and door repair",
+  "lines": [
+    {
+      "id": "s_1",
+      "position": 1,
+      "title": "Replace the rotted corner board",
+      "reason": "The bottom two feet are soft and the paint is peeling.",
+      "status": "included",
+      "price_cents": 45000,
+      "space": "exterior",
+      "anchor": null,
+      "place": "front_left_corner",
+      "questions": [],
+      "photos": []
+    },
+    {
+      "id": "s_2",
+      "position": 2,
+      "title": "Patch the siding on the front wall",
+      "reason": "A short splice fixes the hole. The rest of the wall is sound.",
+      "status": "included",
+      "price_cents": 30000,
+      "space": "exterior",
+      "anchor": null,
+      "place": "front_wall",
+      "questions": [],
+      "photos": []
+    },
+    {
+      "id": "s_3",
+      "position": 3,
+      "title": "Repaint the front door",
+      "reason": "Two coats, in the same red.",
+      "status": "included",
+      "price_cents": 18000,
+      "space": "exterior",
+      "anchor": null,
+      "place": "front_door",
+      "questions": [],
+      "photos": []
+    },
+    {
+      "id": "s_4",
+      "position": 4,
+      "title": "Repaint the whole right wall",
+      "reason": "It was in the first quote. Taken out to lower the price.",
+      "status": "excluded",
+      "price_cents": null,
+      "space": "exterior",
+      "anchor": null,
+      "place": "right_wall",
+      "questions": [],
+      "photos": []
+    },
+    {
+      "id": "s_5",
+      "position": 5,
+      "title": "Lifted shingles on the roof",
+      "reason": "A roofer should look at these. This job does not touch the roof.",
+      "status": "excluded",
+      "price_cents": null,
+      "space": "exterior",
+      "anchor": null,
+      "place": "roof",
+      "questions": [],
+      "photos": []
+    },
+    {
+      "id": "s_6",
+      "position": 6,
+      "title": "Corner board on the front right corner",
+      "reason": "Replaced last spring. Nothing is owed for it.",
+      "status": "done",
+      "price_cents": null,
+      "space": "exterior",
+      "anchor": null,
+      "place": "front_right_corner",
+      "questions": [],
+      "photos": []
+    }
+  ]
+}

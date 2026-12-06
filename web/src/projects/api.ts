@@ -1,10 +1,9 @@
-import type { LonLat, Place, Point2, RoomKind, RoomLayout } from '../buildings/index.ts'
+import type { LonLat, Place, Placement, Point2, RoomKind, RoomLayout } from '../buildings/index.ts'
 import { requestJson } from '../shared/http.ts'
 import type { ProjectAccess } from './links.ts'
 import {
   createdProjectSchema,
   projectSchema,
-  type Anchor,
   type CreatedProject,
   type LineStatus,
   type Project,
@@ -24,18 +23,24 @@ export type LineFields = {
   status: LineStatus
   price_cents: number | null
   space: string
-  anchor: Anchor | null
+  anchor: Placement | null
   place: Place | null
 }
 
 export type NewRoom = { name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; level: number; center: Point2 }
 
-type Send = { method: string; path?: string; body?: unknown }
+type Send = { method: string; path?: string } & ({ body?: unknown } | { raw: Blob; contentType: string })
 
 async function sendForProject(access: ProjectAccess, send: Send): Promise<Project> {
-  const init: RequestInit = { method: send.method }
-  if (send.body !== undefined) init.body = JSON.stringify(send.body)
-  if (access.editKey !== null) init.headers = { 'X-Edit-Key': access.editKey }
+  const headers: Record<string, string> = {}
+  if (access.editKey !== null) headers['X-Edit-Key'] = access.editKey
+  const init: RequestInit = { method: send.method, headers }
+  if ('raw' in send) {
+    init.body = send.raw
+    headers['Content-Type'] = send.contentType
+  } else if (send.body !== undefined) {
+    init.body = JSON.stringify(send.body)
+  }
   const path = `/api/projects/${access.projectId}${send.path ?? ''}`
   return projectSchema.parse(await requestJson(path, init))
 }
@@ -81,15 +86,8 @@ export function clearRoomLayout(access: ProjectAccess, roomId: string): Promise<
   return sendForProject(access, { method: 'DELETE', path: `/rooms/${roomId}/layout` })
 }
 
-export async function addPhoto(
-  access: ProjectAccess,
-  lineId: string,
-  jpeg: Blob,
-): Promise<Project> {
-  const headers: Record<string, string> = { 'Content-Type': 'image/jpeg' }
-  if (access.editKey !== null) headers['X-Edit-Key'] = access.editKey
-  const path = `/api/projects/${access.projectId}/lines/${lineId}/photos`
-  return projectSchema.parse(await requestJson(path, { method: 'POST', body: jpeg, headers }))
+export function addPhoto(access: ProjectAccess, lineId: string, jpeg: Blob): Promise<Project> {
+  return sendForProject(access, { method: 'POST', path: `/lines/${lineId}/photos`, raw: jpeg, contentType: 'image/jpeg' })
 }
 
 export function deletePhoto(

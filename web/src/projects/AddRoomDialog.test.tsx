@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { AddRoomDialog } from './AddRoomDialog.tsx'
 import type { NewRoom } from './api.ts'
-import { sampleProject, sampleRoom } from './sampleProject.ts'
+import { sampleProject, sampleRoom } from './testing.tsx'
 import type { ProjectRoom } from './schemas.ts'
 
 afterEach(() => {

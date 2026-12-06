@@ -37,7 +37,7 @@ export function AgreeDialog({ project, onAgree, onClose }: Props) {
               <h3>{STATUS_LABELS[group.status]}</h3>
               <ul>
                 {group.lines.map((line) => (
-                  <li key={line.id}>
+                  <li key={line.id} className="line-row">
                     <StatusBadge status={line.status} label={String(numbers.get(line.id))} />
                     <span>{line.title}</span>
                     {line.price_cents !== null && <strong>{formatCents(line.price_cents)}</strong>}

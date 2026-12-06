@@ -2,8 +2,8 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { PlaceBar } from './PlaceBar.tsx'
-import { sampleProject, sampleRoom } from './sampleProject.ts'
+import { SpaceBar } from './SpaceBar.tsx'
+import { sampleProject, sampleRoom } from './testing.tsx'
 import type { ProjectRoom, Role } from './schemas.ts'
 
 afterEach(cleanup)
@@ -16,7 +16,7 @@ const shed = sampleRoom({ id: 'r_4', name: 'Shed', kind: 'other' })
 function showBar(options: { rooms?: ProjectRoom[]; openRoom?: ProjectRoom | null; role?: Role; arrangement?: ReactNode } = {}) {
   const handlers = { onOpenSpace: vi.fn(), onAddRoom: vi.fn(), onRemoveRoom: vi.fn(), onArrange: vi.fn() }
   render(
-    <PlaceBar
+    <SpaceBar
       building={sampleProject().building}
       rooms={options.rooms ?? [kitchen, bedroom, laundry, shed]}
       openRoom={options.openRoom ?? null}

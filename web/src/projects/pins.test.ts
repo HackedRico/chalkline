@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { placeOnBuilding } from '../buildings/index.ts'
 import { numberLines } from './lineStatus.ts'
 import { pinsInSpace } from './pins.ts'
-import { sampleLine, sampleProject } from './sampleProject.ts'
+import { sampleLine, sampleProject } from './testing.tsx'
 import type { ScopeLine } from './schemas.ts'
 
 function pinsOf(lines: ScopeLine[], spaceId: string) {

@@ -2,12 +2,15 @@
   --ground: #f3f4f1;
   --paper: #ffffff;
   --ink: #17201c;
+  --ink-hover: #2c3833;
   --soft-ink: #55605a;
   --rule: #c9cec8;
   --blue: #1b5fc1;
   --blue-wash: #eaf0fa;
+  --sky: #dbe6ec;
   --tape: #f5c518;
   --alarm: #9a2a1a;
+  --print-soft-ink: #444;
   --text-font: 'Barlow', system-ui, sans-serif;
   --heading-font: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
 

@@ -150,7 +150,7 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
     <div className="room-plan">
       <div className="room-plan-head">
         <h2>Arrange {room.name}</h2>
-        <button type="button" className="room-plan-button" onClick={onDone}>
+        <button type="button" className="button" onClick={onDone}>
           Done
         </button>
       </div>
@@ -218,12 +218,12 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
           </select>
         </label>
         {chosen !== null && (
-          <button type="button" className="room-plan-button" onClick={() => remove(chosen)} disabled={saving !== null}>
+          <button type="button" className="button" onClick={() => remove(chosen)} disabled={saving !== null}>
             Remove the {chosen.label.toLowerCase()}
           </button>
         )}
         {room.layout !== null && (
-          <button type="button" className="room-plan-link" onClick={backToTypical} disabled={saving !== null}>
+          <button type="button" className="link" onClick={backToTypical} disabled={saving !== null}>
             Go back to the typical layout
           </button>
         )}

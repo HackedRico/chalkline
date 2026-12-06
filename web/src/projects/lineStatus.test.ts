@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { groupByStatus, numberLines } from './lineStatus.ts'
-import { sampleLine } from './sampleProject.ts'
+import { sampleLine } from './testing.tsx'
 
 test('groups lines as in the price, not in the price, then already done', () => {
   const done = sampleLine({ id: 'l_1', status: 'done', price_cents: null })

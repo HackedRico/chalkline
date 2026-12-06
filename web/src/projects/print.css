@@ -1,0 +1,78 @@
+.sheet {
+  display: none;
+}
+
+@media print {
+  body {
+    background: var(--paper);
+  }
+
+  .workspace > :not(.sheet),
+  .banner {
+    display: none;
+  }
+
+  .workspace {
+    display: block;
+    height: auto;
+  }
+
+  .sheet {
+    display: block;
+    padding: 24px;
+    font-size: 12pt;
+    line-height: 1.4;
+  }
+
+  .sheet h1 {
+    font: 700 24pt/1.1 var(--heading-font);
+  }
+
+  .sheet h2 {
+    margin-top: 16pt;
+    font-size: 13pt;
+  }
+
+  .sheet ol {
+    padding-left: 24pt;
+  }
+
+  .sheet li {
+    margin-top: 8pt;
+  }
+
+  .sheet-total {
+    margin-top: 10pt;
+    font-size: 14pt;
+  }
+
+  .sheet-said {
+    display: block;
+    color: var(--print-soft-ink);
+  }
+
+  .sheet li {
+    break-inside: avoid;
+  }
+
+  .sheet-photos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6pt;
+    margin-top: 6pt;
+  }
+
+  .sheet-photos img {
+    width: auto;
+    max-width: 100%;
+    height: 1.6in;
+    border: 1pt solid var(--ink);
+    break-inside: avoid;
+  }
+
+  .sheet-foot {
+    margin-top: 20pt;
+    color: var(--print-soft-ink);
+  }
+}

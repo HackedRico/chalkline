@@ -1,4 +1,4 @@
-export { buildingSchema, roomKindSchema, roomLayoutSchema } from './schemas.ts'
+export { buildingSchema, pinStatusSchema, placementSchema, roomKindSchema, roomLayoutSchema } from './schemas.ts'
 export type { Building, FixtureName, LonLat, Near, Pin, Placement, Room, RoomKind, RoomLayout, Space } from './schemas.ts'
 export { PLACES, placeOnBuilding } from './places.ts'
 export type { Place } from './places.ts'

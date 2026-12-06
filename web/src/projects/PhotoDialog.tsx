@@ -66,7 +66,7 @@ export function PhotoDialog({ line, number, photoId, canEdit, onShow, onRemove, 
       )}
       <figure className="photo-view">
         <img src={photo.url} alt={photoAlt(line.title, index, photos.length)} />
-        <figcaption>
+        <figcaption className="line-row">
           <StatusBadge status={line.status} label={String(number)} />
           <span>{line.title}</span>
           <span className="photo-view-place" aria-live="polite">

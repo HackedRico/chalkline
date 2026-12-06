@@ -72,6 +72,8 @@ Routes:
 
 ### Project
 
+A Project is what the UI calls a job. The API, the code and this file say project, and every word a person reads in the app says job.
+
 ```json
 {
   "id": "p_k2m8xq",
@@ -266,6 +268,8 @@ export function SpotPicker(props: { near: Near; picked: LonLat | null; onPick: (
 export const buildingSchema: z.ZodType
 export const roomKindSchema: z.ZodType<RoomKind>
 export const roomLayoutSchema: z.ZodType<RoomLayout>
+export const pinStatusSchema: z.ZodType<'included' | 'excluded' | 'done'>
+export const placementSchema: z.ZodType<Placement>
 ```
 
 - `nearFrom` returns the `near` of a 422 from a lookup, and null for any other error or a 422 without one.
@@ -274,6 +278,7 @@ export const roomLayoutSchema: z.ZodType<RoomLayout>
 - `placeOnBuilding` turns a named place into a spot on the outside surface of the model. The front is the wall the model gives the front door. A wall pin sits at mid height on the longest wall that faces that side, on a stretch clear of doors and windows. A corner pin sits about 1 m up on the footprint corner furthest toward those two sides. The roof pin lies on the roof surface, on the slope that faces the street. The front door pin sits on the door.
 - `SpaceViewer` fills its parent element. The parent sets the size.
 - `buildingSchema` reads a missing `street_direction` or `aerial_url` as null.
+- `pinStatusSchema` and `placementSchema` let `projects` parse a line's `status` and `anchor` with the same shapes the viewer draws.
 - The front wall is the longest wall that faces `street_direction`, or south when it is null. The front door, the walk and the garage go on that wall.
 - The viewer opens on the front wall, turned to a three quarter angle. This is the start view.
 - The viewer has six look-around buttons in a group named "Look around". "Turn left" and "Turn right" turn the model one 30 degree step, the way a drag to that side does. "Zoom out" and "Zoom in" step the distance. The top view looks straight down with the front wall at the bottom. Its button is named "Aerial photo" when the building has an `aerial_url`, and "From above" otherwise and in a room. "Start view" goes back to the start view. Holding a turn or zoom button repeats it. The top view button and the start view button carry `aria-current` while the camera is on that view.
@@ -305,9 +310,19 @@ export const roomLayoutSchema: z.ZodType<RoomLayout>
 - The viewer keeps its own controls in the bottom left corner, or on the left edge when it is narrow. The page puts the job in the top left, the place bar in the top right, the placing prompt in the top center and the legend in the bottom right. On a phone the place bar is a strip under the model.
 - The viewer measures its own controls and what the page lays over it when a space opens and when it changes size. The start view and the top view fit the building into the part left clear, and the middle of that part is where the camera looks.
 
+### What `projects/index.ts` exports
+
+```ts
+export { ProjectsPage } from './ProjectsPage.tsx'
+export { StartPage } from './StartPage.tsx'
+```
+
+- `StartPage` is the page at `/`.
+- `ProjectsPage` is the page at `/p/:projectId`. It reads the edit key from `?key=`.
+
 ### Pages, owned by `projects`
 
-- `/` asks for an address and a job title, creates the project and goes to `/p/{id}`.
+- `/` asks for an address and a job title, creates the project and goes to `/p/{id}`. It also shows the sample job, "Trim, siding and door repair" on 7403 Dartmouth Ave, and the jobs this browser opened before. `web/src/projects/sampleJob.json` holds the sample job's six lines, and `scripts/demo` creates the same job.
 - `/p/{id}?key={edit_key}` is the contractor's workspace. In a room, "Arrange the room" opens the `RoomPlanEditor` in place of the small house plan. The customer's view of a room with a saved layout says the contractor placed its doors, windows and fixtures. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
 - `/p/{id}` is the customer's view of the same project. It can ask and agree, and cannot change the scope.
 

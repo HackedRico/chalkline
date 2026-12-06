@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
+import { ROLE_LABELS } from './parties.ts'
 import type { Question, Role } from './schemas.ts'
-
-const AUTHOR_LABELS: Record<Role, string> = { customer: 'Customer', contractor: 'Contractor' }
 
 const NOTHING_TO_SEND: Record<Role, string> = {
   customer: 'Type your question, then send it.',
@@ -42,7 +41,7 @@ export function Questions({ questions, role, draft, onDraftChange, onAsk }: Prop
           {questions.map((question) => (
             <li key={question.id} className={`said said-${question.author}`}>
               <span className="said-by">
-                {question.author === role ? 'You' : AUTHOR_LABELS[question.author]}
+                {question.author === role ? 'You' : ROLE_LABELS[question.author]}
               </span>
               {question.text}
             </li>
@@ -64,7 +63,7 @@ export function Questions({ questions, role, draft, onDraftChange, onAsk }: Prop
             required
             aria-invalid={problem !== null}
           />
-          {problem && <span role="alert">{problem}</span>}
+          {problem && <span className="problem" role="alert">{problem}</span>}
         </label>
         <button type="submit" className="button" disabled={sending}>
           {sending ? 'Sending' : 'Send'}

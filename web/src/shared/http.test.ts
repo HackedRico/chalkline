@@ -26,35 +26,14 @@ test('a plain detail from the API is the message', async () => {
   expect(failure.status).toBe(404)
 })
 
-test('a list of validation problems becomes a sentence that names each field', async () => {
-  const detail = [
-    {
-      type: 'string_too_short',
-      loc: ['body', 'text'],
-      msg: 'String should have at least 1 character',
-      input: '',
-      ctx: { min_length: 1 },
-    },
-    { type: 'greater_than', loc: ['body', 'width_m'], msg: 'Input should be greater than 0' },
-  ]
+test('a request the API turns down for its fields shows the sentence the API wrote', async () => {
+  const detail = 'Only included lines take a price, set `price_cents` to null.'
   apiAnswers(JSON.stringify({ detail }), 422)
 
   const failure = await failureOf(requestJson(QUESTIONS_PATH, { method: 'POST' }))
 
-  expect(failure.message).toBe(
-    'Chalkline did not accept that. Check text: String should have at least 1 character. Check width m: Input should be greater than 0.',
-  )
-})
-
-test('a validation problem about the whole request reads as its own sentence', async () => {
-  const msg = 'Value error, Only included lines take a price, set `price_cents` to null.'
-  apiAnswers(JSON.stringify({ detail: [{ type: 'value_error', loc: ['body'], msg }] }), 422)
-
-  const failure = await failureOf(requestJson(QUESTIONS_PATH, { method: 'POST' }))
-
-  expect(failure.message).toBe(
-    'Chalkline did not accept that. Only included lines take a price, set `price_cents` to null.',
-  )
+  expect(failure.message).toBe(detail)
+  expect(failure.status).toBe(422)
 })
 
 test('a failure with no readable body never shows the request line', async () => {
