@@ -1,7 +1,7 @@
 import { clamp, type Span } from '../geometry.ts'
 import { roomOpenings, wallFrame, type RoomOpening, type WallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
-import { length, spansOverlap, toRoomBox, toWallBox, type Box, type Fixture, type WallBox } from './parts.ts'
+import { length, spansOverlap, toRoomBox, toWallBox, type Fixture, type RoomBox, type WallBox } from './parts.ts'
 
 export type Profile = { out: Span; up: Span }
 export type Slot = { wall: WallFrame; span: Span }
@@ -31,7 +31,7 @@ export function placedIn(name: FixtureName, { wall, span }: Slot): PlacedFixture
   return { name, side: wall.side, span: [span[0], span[1]] }
 }
 
-export function keepClear(room: Room): Box[] {
+export function keepClear(room: Room): RoomBox[] {
   return roomOpenings(room).map((opening) => toRoomBox(wallFrame(room, opening.side), clearance(opening)))
 }
 
@@ -57,7 +57,7 @@ function windowView(window: RoomOpening): WallBox {
   }
 }
 
-export function freeSpans(wall: WallFrame, profiles: Profile[], taken: Box[], within: Span = [0, wall.length]): Span[] {
+export function freeSpans(wall: WallFrame, profiles: Profile[], taken: RoomBox[], within: Span = [0, wall.length]): Span[] {
   if (profiles.some((profile) => profile.out[1] > wall.reach || profile.up[1] > wall.height)) {
     return []
   }
@@ -82,7 +82,7 @@ export function slotIn(spans: Span[], widths: Span, prefer: number): [number, nu
   return choices.length === 0 ? null : choices[0].slot
 }
 
-export function firstSlot(choices: SlotChoice[], widths: Span, profiles: Profile[], taken: Box[]): Slot | null {
+export function firstSlot(choices: SlotChoice[], widths: Span, profiles: Profile[], taken: RoomBox[]): Slot | null {
   for (const { wall, prefer, within } of choices) {
     const span = slotIn(freeSpans(wall, profiles, taken, within), widths, prefer)
     if (span !== null) {
@@ -92,7 +92,7 @@ export function firstSlot(choices: SlotChoice[], widths: Span, profiles: Profile
   return null
 }
 
-export function claim(slot: Slot, profiles: Profile[]): Box[] {
+export function claim(slot: Slot, profiles: Profile[]): RoomBox[] {
   return profiles.map((profile) => toRoomBox(slot.wall, { along: slot.span, ...profile }))
 }
 

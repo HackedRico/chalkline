@@ -22,14 +22,14 @@ import {
   turnAngle,
   viewPose,
   zoomedDistance,
-  type Bounds,
+  type SceneBounds,
   type CameraPose,
   type ViewName,
 } from './camera.ts'
 import type { Vec3 } from './schemas.ts'
 
-const house: Bounds = { center: [0, 4, 0], size: [13, 9, 9] }
-const metropolitanMuseum: Bounds = { center: [0.67, 2.05, 6.25], size: [288, 4.1, 346] }
+const house: SceneBounds = { center: [0, 4, 0], size: [13, 9, 9] }
+const metropolitanMuseum: SceneBounds = { center: [0.67, 2.05, 6.25], size: [288, 4.1, 346] }
 const SOUTH: [number, number] = [0, 1]
 const WEST: [number, number] = [-1, 0]
 
@@ -147,7 +147,7 @@ test('a selected outside pin is framed from its own side with most of the buildi
 })
 
 test('a selected room pin stands back three quarters of the way that fits the room', () => {
-  const room: Bounds = { center: [0, 1.3, 0], size: [5.5, 2.6, 4.4] }
+  const room: SceneBounds = { center: [0, 1.3, 0], size: [5.5, 2.6, 4.4] }
   const pin: { position: Vec3; normal: Vec3 } = { position: [0, 1.3, -2.2], normal: [0, 0, 1] }
   const pose = poseForPin({ pin, bounds: room, isRoom: true, fovDegrees: 35, aspect: 1.6, fallbackHeading: [0, 1] })
 
@@ -198,7 +198,7 @@ function shareOfFrame(pose: CameraPose, corner: Vec3, fovDegrees: number, aspect
   return { across: Math.abs(dotProduct(toCorner, right) / depth) / (halfHeight * aspect), upward: Math.abs(dotProduct(toCorner, up) / depth) / halfHeight }
 }
 
-function cornersOf(bounds: Bounds): Vec3[] {
+function cornersOf(bounds: SceneBounds): Vec3[] {
   return [-1, 1].flatMap((sx) => [0, 1].flatMap((sy) => [-1, 1].map((sz): Vec3 => [bounds.center[0] + (sx * bounds.size[0]) / 2, sy * bounds.size[1], bounds.center[2] + (sz * bounds.size[2]) / 2])))
 }
 

@@ -1,4 +1,4 @@
-import { inStandardPosition, isSideways, turnPoint, turnSide, typicalOpenings, wallLength, type RoomWallSide, type Turn } from '../room.ts'
+import { inStandardPosition, isSideways, turnPoint, turnSide, typicalOpenings, wallLength, type RoomTurn, type RoomWallSide } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room, RoomKind, RoomLayout } from '../schemas.ts'
 import { BATHROOM_FIXTURES, planBathroom } from './bathroom.ts'
 import { BEDROOM_FIXTURES, planBedroom } from './bedroom.ts'
@@ -46,7 +46,7 @@ function drawn(room: Room, fixtures: PlacedFixture[]): Fixture[] {
   return fixtures.flatMap((placed) => FIXTURES[placed.name].build(room, slotOf(room, placed), fixtures))
 }
 
-function turnPart(part: FixturePart, turn: Turn): FixturePart {
+function turnPart(part: FixturePart, turn: RoomTurn): FixturePart {
   const [x, z] = turnPoint([part.center[0], part.center[2]], turn)
   const [width, height, depth] = part.size
   return { ...part, center: [x, part.center[1], z], size: isSideways(turn) ? [depth, height, width] : part.size }

@@ -1,8 +1,8 @@
-import type { Box } from './layout.ts'
+import type { ScreenBox } from './layout.ts'
 
-export function boxWithin(frame: DOMRect, element: Element): Box | null {
+export function boxWithin(frame: DOMRect, element: Element): ScreenBox | null {
   const rect = element.getBoundingClientRect()
-  const box: Box = {
+  const box: ScreenBox = {
     left: Math.max(rect.left, frame.left) - frame.left,
     top: Math.max(rect.top, frame.top) - frame.top,
     right: Math.min(rect.right, frame.right) - frame.left,
@@ -11,7 +11,7 @@ export function boxWithin(frame: DOMRect, element: Element): Box | null {
   return box.right > box.left && box.bottom > box.top ? box : null
 }
 
-export function pageOverlayBoxes(viewer: Element): Box[] {
+export function pageOverlayBoxes(viewer: Element): ScreenBox[] {
   const frame = viewer.getBoundingClientRect()
   return neighborsUpTheTree(viewer).flatMap((neighbor) => {
     const box = boxWithin(frame, neighbor)
@@ -27,7 +27,7 @@ function neighborsUpTheTree(element: Element): Element[] {
   return [...[...parent.children].filter((child) => child !== element), ...neighborsUpTheTree(parent)]
 }
 
-function liesOnTop(neighbor: Element, frame: DOMRect, box: Box): boolean {
+function liesOnTop(neighbor: Element, frame: DOMRect, box: ScreenBox): boolean {
   if (getComputedStyle(neighbor).position === 'fixed') {
     return false
   }

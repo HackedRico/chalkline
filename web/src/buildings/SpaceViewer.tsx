@@ -21,7 +21,7 @@ import {
   turnAngle,
   viewPose,
   zoomedDistance,
-  type Bounds,
+  type SceneBounds,
   type CameraPose,
   type ClearShare,
   type ViewName,
@@ -32,7 +32,7 @@ import type { Point2 } from './geometry.ts'
 import { lookAroundHint, movedThisSession, rememberMoved } from './hint.ts'
 import { frontHeading, planHouse, SOUTH } from './house.ts'
 import { HouseModel } from './HouseModel.tsx'
-import { clearBox, coveredEdges, type Box, type Insets, type Size } from './layout.ts'
+import { clearBox, coveredEdges, type Insets, type ScreenBox, type Size } from './layout.ts'
 import { boxWithin, pageOverlayBoxes } from './overlays.ts'
 import { PhotorealTiles } from './PhotorealTiles.tsx'
 import { googleMapsKey } from './photorealKey.ts'
@@ -58,7 +58,7 @@ type Controls = CameraControls
 
 type PointerOrigin = { x: number; y: number }
 
-type Frame = { bounds: Bounds; front: Point2 }
+type Frame = { bounds: SceneBounds; front: Point2 }
 
 type Steer = (controls: Controls, animate: boolean) => void
 
@@ -280,7 +280,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
   )
 }
 
-function boxesOver(viewer: HTMLElement | null, ownControls: HTMLElement | null): Box[] {
+function boxesOver(viewer: HTMLElement | null, ownControls: HTMLElement | null): ScreenBox[] {
   if (viewer === null) {
     return []
   }
@@ -418,7 +418,7 @@ function ViewWatcher(props: { controlsRef: RefObject<Controls | null>; front: Po
   return null
 }
 
-function OutdoorLighting({ bounds, front, withGround }: { bounds: Bounds; front: Point2; withGround: boolean }) {
+function OutdoorLighting({ bounds, front, withGround }: { bounds: SceneBounds; front: Point2; withGround: boolean }) {
   const radius = boundingRadius(bounds)
   const reach = radius * 1.6 + 14
   const sunDirection = useMemo(() => SUN_OVER_SOUTH_FRONT.clone().applyAxisAngle(UP, azimuthOf(front)), [front])
@@ -506,7 +506,7 @@ function PinFlight(props: {
   selectedPinId: string | null
   controlsRef: RefObject<Controls | null>
   reducedMotion: boolean
-  bounds: Bounds
+  bounds: SceneBounds
   isRoom: boolean
   onFlight: () => void
 }) {

@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent
 import type { Point2 } from './geometry.ts'
 import { added, alongWall, fixtureDepth, moved, nearestWall, removed, type Addition, type Piece } from './fixtures/arrange.ts'
 import { FIXTURES, roomLayout, typicalLayout } from './fixtures/furnish.ts'
-import { toRoomBox, type Box } from './fixtures/parts.ts'
+import { toRoomBox, type RoomBox } from './fixtures/parts.ts'
 import { ROOM_WALL_M, WALL_WORDS, wallFrame, type RoomWallSide } from './room.ts'
 import { fixtureNameSchema, type FixtureName, type Room, type RoomLayout } from './schemas.ts'
 import './RoomPlanEditor.css'
@@ -17,7 +17,7 @@ type Props = {
 type Drag = { piece: Piece; pointerId: number; side: RoomWallSide; grab: number; start: Point2; travelled: boolean; preview: RoomLayout }
 
 type Look = 'counter' | 'overhead' | 'item' | 'door' | 'window'
-type Drawn = { piece: Piece; label: string; side: RoomWallSide; center: number; box: Box; look: Look }
+type Drawn = { piece: Piece; label: string; side: RoomWallSide; center: number; box: RoomBox; look: Look }
 
 const MARGIN_M = 0.45
 const OPENING_REACH_M = 0.2
@@ -282,7 +282,7 @@ function samePiece(first: Piece, second: Piece | null): boolean {
   return second !== null && first.kind === second.kind && first.index === second.index
 }
 
-function middleOf(viewBox: { x: number; y: number; width: number; height: number }, box: Box): { left: string; top: string } {
+function middleOf(viewBox: { x: number; y: number; width: number; height: number }, box: RoomBox): { left: string; top: string } {
   const x = (box.min[0] + box.max[0]) / 2
   const z = (box.min[2] + box.max[2]) / 2
   return { left: `${((x - viewBox.x) / viewBox.width) * 100}%`, top: `${((z - viewBox.y) / viewBox.height) * 100}%` }

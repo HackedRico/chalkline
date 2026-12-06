@@ -2,7 +2,7 @@ import type { Span } from '../geometry.ts'
 import { OPPOSITE, roomOpenings, wallFrame, type WallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import { cabinet } from './cabinets.ts'
-import { around, inset, length, middle, part, type Box, type Fixture, type FixturePart } from './parts.ts'
+import { around, inset, length, middle, part, type Fixture, type FixturePart, type RoomBox } from './parts.ts'
 import { claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotIn, slotOf, type FixtureKind, type Profile, type Slot } from './placement.ts'
 import { RUG_THICKNESS_M, rug } from './rug.ts'
 
@@ -69,7 +69,7 @@ export const LIVING_ROOM_FIXTURES = {
   },
 } satisfies Partial<Record<FixtureName, FixtureKind>>
 
-function rugInFrontOfSofa({ wall, span }: Slot, taken: Box[]): FixturePart[] {
+function rugInFrontOfSofa({ wall, span }: Slot, taken: RoomBox[]): FixturePart[] {
   const depth = Math.min(RUG_DEPTH[1], wall.reach - RUG_STARTS_UNDER_SOFA_M - CONSOLE_DEPTH_M - WALKWAY_M)
   if (depth < RUG_DEPTH[0]) {
     return []
@@ -102,7 +102,7 @@ function sofa({ wall, span }: Slot): FixturePart[] {
   ]
 }
 
-function coffeeTable({ wall, span }: Slot, taken: Box[]): FixturePart[] {
+function coffeeTable({ wall, span }: Slot, taken: RoomBox[]): FixturePart[] {
   const out: Span = [SOFA_DEPTH_M + TABLE_FROM_SOFA_M, SOFA_DEPTH_M + TABLE_FROM_SOFA_M + TABLE_DEPTH_M]
   const clear = freeSpans(wall, [{ out, up: [0, TABLE_TOP_M] }], taken, span)
   const along = slotIn(clear, exactly(Math.min(1.1, length(span) * 0.55)), middle(span))
@@ -122,7 +122,7 @@ function coffeeTable({ wall, span }: Slot, taken: Box[]): FixturePart[] {
   ]
 }
 
-function mediaWall(room: Room, sofaSlot: Slot, taken: Box[]): Slot | null {
+function mediaWall(room: Room, sofaSlot: Slot, taken: RoomBox[]): Slot | null {
   const wall = wallFrame(room, OPPOSITE[sofaSlot.wall.side])
   if (wall.reach < SOFA_DEPTH_M + WALKWAY_M + CONSOLE_DEPTH_M) {
     return null
@@ -132,7 +132,7 @@ function mediaWall(room: Room, sofaSlot: Slot, taken: Box[]): Slot | null {
   return firstSlot([{ wall, prefer: facingTheSofa }], width, [CONSOLE], taken)
 }
 
-function mediaConsoleWithScreen(consoleSlot: Slot, taken: Box[]): Fixture[] {
+function mediaConsoleWithScreen(consoleSlot: Slot, taken: RoomBox[]): Fixture[] {
   const { wall } = consoleSlot
   const screenWidth = Math.min(1.3, length(consoleSlot.span) - 0.2)
   const screen: Profile = { out: [0.12, 0.3], up: [CONSOLE_TOP_M, CONSOLE_TOP_M + 0.06 + screenWidth * 0.56] }

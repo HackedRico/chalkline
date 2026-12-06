@@ -72,11 +72,11 @@ export function wallFrame(room: Room, side: RoomWallSide): WallFrame {
   }
 }
 
-export type Turn = { quarterTurns: number; mirrored: boolean }
+export type RoomTurn = { quarterTurns: number; mirrored: boolean }
 
 const DOOR_WALL_WHEN_STANDARD: RoomWallSide = 'north'
 
-function turnOf(setting: RoomSetting | null): Turn {
+function turnOf(setting: RoomSetting | null): RoomTurn {
   if (setting === null) {
     return { quarterTurns: 0, mirrored: false }
   }
@@ -93,16 +93,16 @@ function mirrored(side: RoomWallSide): RoomWallSide {
   return WALL_SIDES[(WALL_SIDES.length - WALL_SIDES.indexOf(side)) % WALL_SIDES.length]
 }
 
-export function turnSide(side: RoomWallSide, turn: Turn): RoomWallSide {
+export function turnSide(side: RoomWallSide, turn: RoomTurn): RoomWallSide {
   return turnedBy(turn.mirrored ? mirrored(side) : side, turn.quarterTurns)
 }
 
-function standardSide(side: RoomWallSide, turn: Turn): RoomWallSide {
+function standardSide(side: RoomWallSide, turn: RoomTurn): RoomWallSide {
   const unturned = turnedBy(side, -turn.quarterTurns)
   return turn.mirrored ? mirrored(unturned) : unturned
 }
 
-export function turnPoint([x, z]: Point2, turn: Turn): Point2 {
+export function turnPoint([x, z]: Point2, turn: RoomTurn): Point2 {
   let turned: Point2 = [turn.mirrored ? -x : x, z]
   for (let quarter = 0; quarter < turn.quarterTurns; quarter += 1) {
     turned = [-turned[1], turned[0]]
@@ -110,11 +110,11 @@ export function turnPoint([x, z]: Point2, turn: Turn): Point2 {
   return turned
 }
 
-export function isSideways(turn: Turn): boolean {
+export function isSideways(turn: RoomTurn): boolean {
   return turn.quarterTurns % 2 === 1
 }
 
-export function inStandardPosition(room: Room): { room: Room; turn: Turn } {
+export function inStandardPosition(room: Room): { room: Room; turn: RoomTurn } {
   const turn = turnOf(room.setting)
   if (room.setting === null) {
     return { room, turn }

@@ -23,7 +23,7 @@ export type RoomPlace = RoomSpot & {
 }
 
 type Third = 0 | 1 | 2
-type Bounds = { left: number; right: number; back: number; front: number }
+type HouseBounds = { left: number; right: number; back: number; front: number }
 type Line = { point: Point2; direction: Point2 }
 
 export type HouseFrame = {
@@ -31,7 +31,7 @@ export type HouseFrame = {
   front: Point2
   outline: Point2[]
   walls: WallSegment[]
-  bounds: Bounds
+  bounds: HouseBounds
   middle: Point2
 }
 
@@ -157,7 +157,7 @@ function halfOf(size: RoomSize): Point2 {
   return [size.width_m / 2, size.depth_m / 2]
 }
 
-function cornerOf(bounds: Bounds, half: Point2, spot: HouseSpot): Point2 {
+function cornerOf(bounds: HouseBounds, half: Point2, spot: HouseSpot): Point2 {
   const fromBack = SPOTS_FROM_BACK_LEFT.findIndex((row) => row.includes(spot))
   const fromLeft = SPOTS_FROM_BACK_LEFT[fromBack].indexOf(spot)
   const partWay = (from: number, to: number, thirds: number) => from + ((to - from) * thirds) / 2

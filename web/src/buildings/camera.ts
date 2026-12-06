@@ -6,7 +6,7 @@ export type ViewName = 'front' | 'back' | 'left' | 'right' | 'top'
 
 export type CameraPose = { position: Vec3; target: Vec3 }
 
-export type Bounds = { center: Vec3; size: Vec3 }
+export type SceneBounds = { center: Vec3; size: Vec3 }
 
 export type ClearShare = { width: number; height: number }
 
@@ -59,23 +59,23 @@ export function looksStraightDown(lookDirection: Vec3): boolean {
   return -lookDirection[1] >= Math.sin(PLAN_VIEW_MIN_ELEVATION) * Math.hypot(...lookDirection)
 }
 
-export function boundingRadius(bounds: Bounds): number {
+export function boundingRadius(bounds: SceneBounds): number {
   const [x, y, z] = bounds.size
   return Math.hypot(x, y, z) / 2
 }
 
-export function fitDistance(bounds: Bounds, fovDegrees: number, aspect: number): number {
+export function fitDistance(bounds: SceneBounds, fovDegrees: number, aspect: number): number {
   const halfVertical = (fovDegrees * DEGREE) / 2
   const halfHorizontal = Math.atan(Math.tan(halfVertical) * aspect)
   const limitingHalfAngle = Math.min(halfVertical, halfHorizontal)
   return (boundingRadius(bounds) / Math.sin(limitingHalfAngle)) * FIT_MARGIN
 }
 
-export function furthestDistance(bounds: Bounds, fovDegrees: number, aspect: number): number {
+export function furthestDistance(bounds: SceneBounds, fovDegrees: number, aspect: number): number {
   return fitDistance(bounds, fovDegrees, aspect) * FURTHEST_FIT_SHARE
 }
 
-export function targetFence(bounds: Bounds, isRoom: boolean): Fence {
+export function targetFence(bounds: SceneBounds, isRoom: boolean): Fence {
   const margin = isRoom ? ROOM_FENCE_M : EXTERIOR_FENCE_M
   const [halfX, halfZ] = [bounds.size[0] / 2 + margin, bounds.size[2] / 2 + margin]
   return {
@@ -84,12 +84,12 @@ export function targetFence(bounds: Bounds, isRoom: boolean): Fence {
   }
 }
 
-export function fogRange(bounds: Bounds): Fog {
+export function fogRange(bounds: SceneBounds): Fog {
   const radius = boundingRadius(bounds)
   return { near: Math.max(FOG_NEAR_M, radius * FOG_NEAR_RADII), far: Math.max(FOG_FAR_M, radius * FOG_FAR_RADII) }
 }
 
-export function groundHalfSide(bounds: Bounds, fovDegrees: number, aspect: number): number {
+export function groundHalfSide(bounds: SceneBounds, fovDegrees: number, aspect: number): number {
   const fence = targetFence(bounds, false)
   const furthestTarget = Math.max(...[fence.min[0], fence.max[0], fence.min[2], fence.max[2]].map(Math.abs))
   const cornerTangent = Math.tan((fovDegrees * DEGREE) / 2) * Math.hypot(1, aspect)
@@ -97,7 +97,7 @@ export function groundHalfSide(bounds: Bounds, fovDegrees: number, aspect: numbe
   return furthestTarget + furthestDistance(bounds, fovDegrees, aspect) + fadedOutAlongCorner
 }
 
-export function farPlane(bounds: Bounds): number {
+export function farPlane(bounds: SceneBounds): number {
   return Math.max(SKY_FAR_M, fogRange(bounds).far)
 }
 
@@ -115,7 +115,7 @@ export function clearCenterShift(covered: Insets): Point2 {
   return [(covered.left - covered.right) / 2, (covered.top - covered.bottom) / 2]
 }
 
-export function viewPose(input: { view: ViewName; bounds: Bounds; front: Point2; fovDegrees: number; aspect: number; clear?: ClearShare }): CameraPose {
+export function viewPose(input: { view: ViewName; bounds: SceneBounds; front: Point2; fovDegrees: number; aspect: number; clear?: ClearShare }): CameraPose {
   const { view, bounds, front, fovDegrees, aspect, clear = WHOLE_VIEW } = input
   const target: Vec3 = [bounds.center[0], bounds.size[1] * 0.4, bounds.center[2]]
   const elevation = view === 'top' ? TOP_VIEW_ELEVATION : SIDE_VIEW_ELEVATION
@@ -124,7 +124,7 @@ export function viewPose(input: { view: ViewName; bounds: Bounds; front: Point2;
   return { position: orbitPoint(target, azimuth, elevation, view === 'top' ? closest * TOP_VIEW_STAND_BACK : closest), target }
 }
 
-function closestStandOff(input: { bounds: Bounds; target: Vec3; azimuth: number; elevation: number; fovDegrees: number; aspect: number; clear: ClearShare }): number {
+function closestStandOff(input: { bounds: SceneBounds; target: Vec3; azimuth: number; elevation: number; fovDegrees: number; aspect: number; clear: ClearShare }): number {
   const { bounds, target, azimuth, elevation, fovDegrees, aspect, clear } = input
   const halfHeight = Math.tan((fovDegrees * DEGREE) / 2) * clear.height * VIEW_FILL
   const halfWidth = Math.tan((fovDegrees * DEGREE) / 2) * aspect * clear.width * VIEW_FILL
@@ -139,7 +139,7 @@ function closestStandOff(input: { bounds: Bounds; target: Vec3; azimuth: number;
   return Math.max(...standOffs)
 }
 
-function groundedCorners(bounds: Bounds): Vec3[] {
+function groundedCorners(bounds: SceneBounds): Vec3[] {
   const [halfX, halfZ] = [bounds.size[0] / 2, bounds.size[2] / 2]
   return [-1, 1].flatMap((sideX) => [0, bounds.size[1]].flatMap((y) => [-1, 1].map((sideZ): Vec3 => [bounds.center[0] + sideX * halfX, y, bounds.center[2] + sideZ * halfZ])))
 }
@@ -181,7 +181,7 @@ export function poseFacingPin(input: {
 
 export function poseForPin(input: {
   pin: { position: Vec3; normal: Vec3 }
-  bounds: Bounds
+  bounds: SceneBounds
   isRoom: boolean
   fovDegrees: number
   aspect: number
@@ -198,7 +198,7 @@ export function poseForPin(input: {
   return poseFacingPin({ position: aim, normal: pin.normal, distance, fallbackHeading })
 }
 
-export type Turn = 'left' | 'right'
+export type TurnDirection = 'left' | 'right'
 
 export type Zoom = 'in' | 'out'
 
@@ -215,7 +215,7 @@ const QUARTER_TURN = 90 * DEGREE
 const WALL_HALF_SPAN = 30 * DEGREE
 const SAME_VIEW_SHARE = 0.02
 
-export function turnAngle(turn: Turn): number {
+export function turnAngle(turn: TurnDirection): number {
   return turn === 'left' ? TURN_STEP : -TURN_STEP
 }
 

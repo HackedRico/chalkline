@@ -2,7 +2,7 @@ import type { Span } from '../geometry.ts'
 import { roomOpenings, wallFrame, type WallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import { cabinet } from './cabinets.ts'
-import { around, inset, length, middle, part, type Box, type Fixture, type FixturePart } from './parts.ts'
+import { around, inset, length, middle, part, type Fixture, type FixturePart, type RoomBox } from './parts.ts'
 import { claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotIn, slotOf, type FixtureKind, type Profile, type Slot } from './placement.ts'
 import { RUG_THICKNESS_M, rug } from './rug.ts'
 
@@ -81,7 +81,7 @@ function arrangementFor(width: number): Arrangement {
   return exact ?? fitting ?? ARRANGEMENTS[ARRANGEMENTS.length - 1]
 }
 
-function sleepingArea(room: Room, taken: Box[]): Sleeping | null {
+function sleepingArea(room: Room, taken: RoomBox[]): Sleeping | null {
   const door = roomOpenings(room).find((opening) => opening.kind === 'door')
   const north = wallFrame(room, 'north')
   const east = wallFrame(room, 'east')
@@ -163,7 +163,7 @@ function nightstand(wall: WallFrame, along: Span): FixturePart[] {
   ]
 }
 
-function rugUnderBed(sleeping: Sleeping, taken: Box[]): FixturePart[] {
+function rugUnderBed(sleeping: Sleeping, taken: RoomBox[]): FixturePart[] {
   const { wall } = sleeping.slot
   const span = bedSpan(sleeping)
   const out: Span = [0.9, Math.min(sleeping.arrangement.bed.length + RUG_PAST_THE_BED_M, wall.reach - 0.1)]
@@ -180,7 +180,7 @@ function closetProfile(room: Room): Profile {
   return { out: [0, CLEAR_IN_FRONT_OF_CLOSET_M], up: [0, closetDoorHeight(room) + CLOSET_CASING_M] }
 }
 
-function closetOnAWall(room: Room, taken: Box[]): Slot | null {
+function closetOnAWall(room: Room, taken: RoomBox[]): Slot | null {
   const west = wallFrame(room, 'west')
   const east = wallFrame(room, 'east')
   const south = wallFrame(room, 'south')

@@ -2,7 +2,7 @@ import { clamp, dot, subtract, type Point2 } from '../geometry.ts'
 import { newOpening, WALL_SIDES, wallFrame, type RoomWallSide } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room, RoomLayout, RoomOpening } from '../schemas.ts'
 import { FIXTURES } from './furnish.ts'
-import { length, middle, type Box } from './parts.ts'
+import { length, middle, type RoomBox } from './parts.ts'
 import { claim, clearance, exactly, freeSpans, keepClear, slotIn, slotOf, type Profile } from './placement.ts'
 
 export type Piece = { kind: 'fixture'; index: number } | { kind: 'opening'; index: number }
@@ -89,7 +89,7 @@ function openingCenterNear(arranged: Room, opening: RoomOpening, spot: WallSpot)
   return slot === null ? null : middle(slot)
 }
 
-function claims(room: Room, fixtures: readonly PlacedFixture[]): Box[] {
+function claims(room: Room, fixtures: readonly PlacedFixture[]): RoomBox[] {
   return fixtures.flatMap((placed) => claim(slotOf(room, placed), FIXTURES[placed.name].profiles(room, placed.span)))
 }
 
