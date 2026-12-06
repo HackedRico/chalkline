@@ -8,7 +8,7 @@ type PageBox = { x: number; y: number; width: number; height: number }
 
 async function recordedProject(request: APIRequestContext): Promise<{ id: string; editKey: string }> {
   const created = await request.post('/api/projects', {
-    data: { address: RECORDED_ADDRESS, title: 'Trim and porch repair', contractor_name: 'Harlan & Sons', customer_name: 'Sam Rivera' },
+    data: { address: RECORDED_ADDRESS, title: 'Trim, siding and door repair', contractor_name: 'Harlan & Sons', customer_name: 'Sam Rivera' },
   })
   const project = await created.json()
   return { id: project.id, editKey: project.edit_key }
@@ -29,7 +29,7 @@ function overlap(a: PageBox, b: PageBox): boolean {
 test('a contractor scopes a job on the model and the customer agrees to it', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Address of the job').fill(RECORDED_ADDRESS)
-  await page.getByLabel('What is the job?').fill('Trim and porch repair')
+  await page.getByLabel('What is the job?').fill('Trim, siding and door repair')
   await page.getByRole('button', { name: 'Build the model' }).click()
 
   await expect(page).toHaveURL(/\/p\/p_\w+\?key=k_/)
@@ -79,11 +79,9 @@ test('a contractor places an address the geocoders miss by clicking the building
   await expect(page.getByText("Contractor's pick on the aerial photo")).toBeVisible()
 })
 
-test('a contractor pins a line by naming the place, and the customer sees the pin', async ({ page }) => {
-  await page.goto('/')
-  await page.getByLabel('Address of the job').fill(RECORDED_ADDRESS)
-  await page.getByLabel('What is the job?').fill('Trim and porch repair')
-  await page.getByRole('button', { name: 'Build the model' }).click()
+test('a contractor pins a line by naming the place, and the customer sees the pin', async ({ page, request }) => {
+  const { id, editKey } = await recordedProject(request)
+  await page.goto(`/p/${id}?key=${editKey}`)
   await expect(page.locator('canvas')).toBeVisible()
 
   await page.getByRole('button', { name: 'Add a line' }).click()
@@ -128,11 +126,9 @@ async function phonePhoto(page: Page, size: { width: number; height: number }) {
   }
 }
 
-test('a photo the contractor adds reaches the customer smaller and without what the phone wrote into it', async ({ page }) => {
-  await page.goto('/')
-  await page.getByLabel('Address of the job').fill(RECORDED_ADDRESS)
-  await page.getByLabel('What is the job?').fill('Trim and porch repair')
-  await page.getByRole('button', { name: 'Build the model' }).click()
+test('a photo the contractor adds reaches the customer smaller and without what the phone wrote into it', async ({ page, request }) => {
+  const { id, editKey } = await recordedProject(request)
+  await page.goto(`/p/${id}?key=${editKey}`)
   await expect(page.locator('canvas')).toBeVisible()
   await page.getByRole('button', { name: 'Add a line' }).click()
   await page.getByLabel('What is the work?').fill('Replace the corner board')
@@ -168,11 +164,9 @@ test('a photo the contractor adds reaches the customer smaller and without what 
   expect(keptBytes.includes('Exif')).toBe(false)
 })
 
-test('a contractor puts a kitchen in a corner of the house, and the customer finds it on its floor', async ({ page }) => {
-  await page.goto('/')
-  await page.getByLabel('Address of the job').fill(RECORDED_ADDRESS)
-  await page.getByLabel('What is the job?').fill('Kitchen refit')
-  await page.getByRole('button', { name: 'Build the model' }).click()
+test('a contractor puts a kitchen in a corner of the house, and the customer finds it on its floor', async ({ page, request }) => {
+  const { id, editKey } = await recordedProject(request)
+  await page.goto(`/p/${id}?key=${editKey}`)
   await expect(page.locator('canvas')).toBeVisible()
 
   const bar = page.getByRole('navigation', { name: 'Where you are in the building' })
