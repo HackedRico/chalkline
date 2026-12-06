@@ -104,6 +104,7 @@ scripts/e2e
 - `plugin/` is the Codex plugin.
 - [docs/contract.md](docs/contract.md) has the API shapes and what the viewer exports.
 - [docs/research/](docs/research/) has the research on data sources, 3D realism and scope disputes.
+- [docs/adr/](docs/adr/) records the decisions that are hard to reverse: the link as the only credential, public data only, and no migrations.
 - [CLAUDE.md](CLAUDE.md) has the rules for where new code goes.
 
 ## Limits

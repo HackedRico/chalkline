@@ -2,6 +2,8 @@
 
 Research date: 5 Dec 2026. This builds on [realistic-3d.md](realistic-3d.md), [building-data.md](building-data.md) and [scope-and-trust.md](scope-and-trust.md) and does not repeat them. Today a room is a rectangle from its size and kind. `roomOpenings` in `web/src/buildings/room.ts` places one door and the windows by rule, and `furnish` in `web/src/buildings/furnishings/` places typical fixtures in typical spots.
 
+**Status after #21.** Step 1 of the recommendation shipped. The contractor drags a room's doors, windows and fixtures on a flat plan in `RoomPlanEditor`, and the 3D view draws the room from that layout. The stored layout follows the room `layout` in [docs/contract.md](../contract.md), which has no `source` field and uses the fixture names the builders already had. The record shape and fixture names proposed below are the research as written, not the shipped API.
+
 Evidence labels: **[read]** read on the linked page during this research, **[search]** seen only in a search result summary, **[tested]** run or inspected in this repo, **[memory]** from prior knowledge and not checked today, **[inferred]** my judgement from the facts around it. No accounts were created and no terms were accepted.
 
 ## Recommendation
