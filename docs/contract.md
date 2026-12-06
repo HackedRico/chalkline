@@ -49,6 +49,7 @@ JSON in and out. Field names are snake_case. Ids are strings. Money is integer c
 
 - `footprint` is one closed ring without the repeated last point, counterclockwise seen from above, as `[x, z]` pairs in the building's coordinates.
 - `roof_shape` is `gable`, `hip` or `flat`.
+- For a lookup from a picked point, `address` is the address as typed and `lat` and `lon` come from the building at that point. The rules below then measure from the picked point instead of the matched point, and reach 15 m instead of 60 m, so the building is the one under the click or next to it. `sources` starts with `{"name": "Contractor's pick on the aerial photo", "url": null, "license": null, "used_for": "location and building, because no address service knows this street number"}` in place of the geocoder.
 - `footprint` comes from OpenStreetMap. When OpenStreetMap has no building at the address, it comes from USA Structures: the structure whose own address matches, and otherwise the nearest structure within 60 m that carries no other street number. With neither it is a 12 m by 9 m rectangle at the matched point. When no source names the address on the building, so that it was picked only because it is the nearest one to the matched point, `sources` says so in a `Chalkline estimate` entry.
 - `levels` comes from OpenStreetMap or Maryland. Otherwise it is an estimate, and the estimate uses the height USA Structures measured when there is one.
 - `year_built` and `living_area_sqft` are null when no source gives them.
@@ -62,11 +63,12 @@ The lookup does not fetch the photo. The first request for `aerial_url` does.
 
 Routes:
 
-- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. An address that matches only a street or an area, because it has no street number or one no source knows, returns 422 with a detail that names what matched and says to add or check the street number. When the address services do not answer, so that nobody can tell whether the address exists, the route returns 503 with a detail that says to try again in a minute.
+- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. An address that matches only a street or an area, because it has no street number or one no source knows, returns 422 with a detail that names what matched and says to add or check the street number. Both 422 bodies carry `near`, the rough point to show the contractor: `{"detail": "...", "near": {"lon": -76.9297668, "lat": 38.9819712, "pinpoints": "street"}}`. `pinpoints` is `street` when Nominatim matched the street and `area` when it matched a town or ZIP code. When nothing matched, `near` is the point Nominatim gives for the address without its first comma-separated part, and it is null when that matches nothing either.
+- `POST /api/buildings` with `{"address": "...", "picked": {"lon": -76.93, "lat": 38.98}}` asks no geocoder and builds the Building from the picked point, rounded to 6 decimals. `lon` outside -180 to 180 or `lat` outside -90 to 90 returns 422. A Building already stored under the same typed address is surveyed again from the new point and keeps its `id`, so a second pick corrects a wrong first one. When the address services do not answer, so that nobody can tell whether the address exists, the route returns 503 with a detail that says to try again in a minute.
 - `GET /api/buildings/{id}` returns the Building.
 - `GET /api/buildings/{id}/aerial.jpg` returns the photo as `image/jpeg`. The first request fetches it from USGS and stores it, and adds its entry to `sources`. The response has a one year cache header, or `no-cache` while the Building still waits for a source, because its center may move. When USGS does not answer, the route returns 503, stores nothing and tries again on the next request. An unknown building returns 404.
 
-`app.buildings.service` exposes `find_or_create(session, address) -> Building`, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. `find_or_create` raises `AddressNotFound` for an address no source can match, and `SourcesUnavailable` when the address services did not answer. `aerial_jpeg` returns None for an unknown building and raises `SourcesUnavailable` when the photo service did not answer.
+`app.buildings.service` exposes `find_or_create(session, address, picked=None) -> Building`, where `picked` is a `(lon, lat)` tuple, `get(session, building_id) -> Building | None` and `aerial_jpeg(session, building_id) -> bytes | None`. `find_or_create` raises `AddressNotFound` for an address no source can match, with the rough point in its `near` attribute, a `Near(lon, lat, pinpoints)` or None, and `SourcesUnavailable` when the address services did not answer. `aerial_jpeg` returns None for an unknown building and raises `SourcesUnavailable` when the photo service did not answer.
 
 ### Project
 
@@ -128,7 +130,7 @@ Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns
 
 Routes:
 
-- `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 and an outage of the address services returns 503, both as above.
+- `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name", "picked"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. `picked` may be left out or null, and otherwise builds the Building from that point as above. An unmatched address returns 422 with `near` and an outage of the address services returns 503, both as above.
 - `GET /api/projects/{id}`
 - `POST /api/projects/{id}/rooms` with `{"name", "kind", "width_m", "depth_m", "height_m", "level", "center"}` returns 201 and the Project. `kind` defaults to `"other"`. A kind outside the list returns 422. `level` and `center` default to null. Each of these returns 422 with a detail that names the fix: one of the two without the other, a `level` that is not -1 and not a floor from 0 to `building.levels - 1`, and a `center` outside `building.footprint`. The API checks the center point only. The web app keeps the whole room inside the outline before it sends it.
 - `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor and a null place, and keep their questions and photos.
@@ -221,10 +223,18 @@ export function SpaceViewer(props: {
   onPlace: (placement: Placement) => void
 }): JSX.Element
 
+export type LonLat = { lon: number; lat: number }
+export type Near = { lon: number; lat: number; pinpoints: 'street' | 'area' }
+export function nearFrom(error: unknown): Near | null
+export function SpotPicker(props: { near: Near; picked: LonLat | null; onPick: (spot: LonLat) => void }): JSX.Element
+
 export const buildingSchema: z.ZodType
 export const roomKindSchema: z.ZodType<RoomKind>
 export const PIN_COLORS: Record<PinStatus, string>
 ```
+
+- `nearFrom` returns the `near` of a 422 from a lookup, and null for any other error or a 422 without one.
+- `SpotPicker` shows the USGS Imagery Only photo around `near`, 600 m across for a street and 2400 m for an area, north up. Dragging or the arrow keys move it, Closer and Wider step from 300 m to 2400 m, and a click or Enter at the center cross calls `onPick` with the spot rounded to 6 decimals. It marks `picked` on the photo.
 
 - `placeOnBuilding` turns a named place into a spot on the outside surface of the model. The front is the wall the model gives the front door. A wall pin sits at mid height on the longest wall that faces that side, on a stretch clear of doors and windows. A corner pin sits about 1 m up on the footprint corner furthest toward those two sides. The roof pin lies on the roof surface, on the slope that faces the street. The front door pin sits on the door.
 - `SpaceViewer` fills its parent element. The parent sets the size.
