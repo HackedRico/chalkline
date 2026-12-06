@@ -35,7 +35,7 @@ export function SourcesDialog({ building, onClose }: Props) {
         </div>
       </dl>
       <details className="sources-fold">
-        <summary>The public records behind it</summary>
+        <summary className="tap-target">The public records behind it</summary>
         <ul className="sources">
           {building.sources.map((source) => (
             <li key={`${source.name}:${source.used_for}`}>

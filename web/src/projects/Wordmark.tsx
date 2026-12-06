@@ -8,7 +8,7 @@ export function Wordmark({ href }: { href?: string }) {
   return href === undefined ? (
     <span className="wordmark">{mark}</span>
   ) : (
-    <a className="wordmark" href={href}>
+    <a className="wordmark tap-target" href={href}>
       {mark}
     </a>
   )

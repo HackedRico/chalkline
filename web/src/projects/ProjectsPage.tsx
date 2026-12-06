@@ -4,12 +4,11 @@ import type { ProjectAccess } from './links.ts'
 import { rememberJob } from './recentJobs.ts'
 import { useProject, type Notice } from './useProject.ts'
 import { Workspace } from './Workspace.tsx'
-import './projects.css'
 
 function NoticeBanner({ notice, onDismiss }: { notice: Notice; onDismiss: () => void }) {
   if (notice.kind === 'none') return null
   return (
-    <p className="failure" role="alert">
+    <p className="banner" role="alert">
       {notice.kind === 'not-saved' ? `That did not save. ${notice.reason}` : notice.message}
       <button type="button" className="link" onClick={onDismiss}>
         Dismiss
@@ -48,12 +47,12 @@ function LoadedProject({ projectId, editKey }: ProjectAccess) {
     <>
       <NoticeBanner notice={view.notice} onDismiss={dismissNotice} />
       {quiet && view.offline && (
-        <p className="failure" role="status">
+        <p className="banner" role="status">
           No connection to Chalkline right now. What you see may be out of date.
         </p>
       )}
       {quiet && !view.offline && editKey !== null && !canEdit && (
-        <p className="failure" role="status">
+        <p className="banner" role="status">
           This edit link is not complete, so you can view the scope but not change it. Copy the
           whole link again.
         </p>

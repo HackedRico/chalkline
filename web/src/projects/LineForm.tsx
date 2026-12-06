@@ -59,7 +59,7 @@ export function LineForm({ values, outside, submitLabel, onChange, onSubmit, onC
           autoFocus
           aria-invalid={titleProblem !== null}
         />
-        {titleProblem && <span role="alert">{titleProblem}</span>}
+        {titleProblem && <span className="problem" role="alert">{titleProblem}</span>}
       </label>
       {outside && (
         <label className="field">
@@ -85,7 +85,7 @@ export function LineForm({ values, outside, submitLabel, onChange, onSubmit, onC
       <fieldset className="choice">
         <legend>Is it in the price?</legend>
         {STATUS_ORDER.map((option) => (
-          <label key={option} className={option === status ? 'choice-on' : undefined}>
+          <label key={option} className="option">
             <input
               type="radio"
               name="status"
@@ -110,7 +110,7 @@ export function LineForm({ values, outside, submitLabel, onChange, onSubmit, onC
             inputMode="decimal"
             aria-invalid={priceProblem !== null}
           />
-          {priceProblem && <span role="alert">{priceProblem}</span>}
+          {priceProblem && <span className="problem" role="alert">{priceProblem}</span>}
         </label>
       )}
       <label className="field">

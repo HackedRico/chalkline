@@ -59,7 +59,7 @@ export function LineRow(props: Props) {
     <li ref={rowRef} className={rowClass(selected, props.hot)}>
       <button
         type="button"
-        className="line-head"
+        className="line-head line-row"
         aria-expanded={selected}
         onClick={onSelect}
         onMouseEnter={() => onHover(true)}
@@ -68,7 +68,7 @@ export function LineRow(props: Props) {
         onBlur={() => onHover(false)}
       >
         <StatusBadge status={line.status} label={String(number)} />
-        <span className="line-title">
+        <span className="line-row-title line-title">
           {line.title}
           <span className="line-tags">
             {props.showSpace && pinned && <span>{props.spaceName}</span>}
@@ -81,7 +81,7 @@ export function LineRow(props: Props) {
           </span>
         </span>
         {line.price_cents !== null && (
-          <span className="line-price">{formatCents(line.price_cents)}</span>
+          <span className="line-row-note">{formatCents(line.price_cents)}</span>
         )}
       </button>
       {selected && mode.kind === 'reading' && (

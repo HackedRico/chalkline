@@ -80,7 +80,7 @@ export function StartDemo() {
                 <li key={line.id}>
                   <button
                     type="button"
-                    className="demo-line"
+                    className="demo-line line-row"
                     aria-pressed={selected}
                     data-hot={line.id === hotId || undefined}
                     onClick={() => setSelectedId(selected ? null : line.id)}
@@ -88,8 +88,8 @@ export function StartDemo() {
                     onMouseLeave={() => setHotId(null)}
                   >
                     <StatusBadge status={line.status} label={String(NUMBERS.get(line.id))} />
-                    <span className="demo-line-title">{line.title}</span>
-                    <span className="demo-line-note">{noteOf(line)}</span>
+                    <span className="line-row-title">{line.title}</span>
+                    <span className="line-row-note">{noteOf(line)}</span>
                   </button>
                   {selected && <p className="demo-reason">{line.reason}</p>}
                 </li>

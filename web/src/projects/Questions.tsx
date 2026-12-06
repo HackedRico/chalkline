@@ -63,7 +63,7 @@ export function Questions({ questions, role, draft, onDraftChange, onAsk }: Prop
             required
             aria-invalid={problem !== null}
           />
-          {problem && <span role="alert">{problem}</span>}
+          {problem && <span className="problem" role="alert">{problem}</span>}
         </label>
         <button type="submit" className="button" disabled={sending}>
           {sending ? 'Sending' : 'Send'}

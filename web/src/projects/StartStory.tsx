@@ -47,10 +47,10 @@ const STEPS = [
 function SampleLineRow({ line, namesStatus }: { line: SampleLine; namesStatus: boolean }) {
   const statusNote = namesStatus ? STATUS_LABELS[line.status] : ''
   return (
-    <li className="start-line">
+    <li className="start-line line-row">
       <StatusBadge status={line.status} label={String(line.number)} />
-      <span className="start-line-title">{line.title}</span>
-      <span className="start-line-note">{line.price_cents === null ? statusNote : formatCents(line.price_cents)}</span>
+      <span className="line-row-title">{line.title}</span>
+      <span className="line-row-note">{line.price_cents === null ? statusNote : formatCents(line.price_cents)}</span>
     </li>
   )
 }

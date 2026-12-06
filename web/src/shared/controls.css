@@ -1,0 +1,263 @@
+.wordmark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font: 700 20px/1 var(--heading-font);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.wordmark-tape {
+  width: 10px;
+  height: 22px;
+  background: var(--tape);
+  border: 2px solid var(--ink);
+}
+
+.button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--ground);
+}
+
+.button-primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.button-primary:hover {
+  background: var(--ink-hover);
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.button-big {
+  min-height: 56px;
+  font-size: 19px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-size: 15px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field > span {
+  font-size: 15px;
+  color: var(--soft-ink);
+}
+
+.field input,
+.field textarea,
+.field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  resize: vertical;
+}
+
+.problem {
+  color: var(--alarm);
+  font-weight: 600;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--rule);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.option:hover {
+  border-color: var(--soft-ink);
+}
+
+.option:has(:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 6px 0 0 var(--tape);
+}
+
+.option:has(:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.option input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.option input:focus-visible {
+  outline: none;
+}
+
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.badge:empty {
+  width: 16px;
+  height: 16px;
+}
+
+.badge-included {
+  background: var(--blue);
+  color: var(--paper);
+}
+
+.badge-excluded {
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px dashed var(--ink);
+}
+
+.badge-done {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.line-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.line-row-title {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.line-row-note {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.line-row:has(.badge-excluded, .badge-done) .line-row-note {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--soft-ink);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+.dialog {
+  display: grid;
+  gap: 14px;
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  overflow-y: auto;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dialog-head h2 {
+  font: 700 26px/1.1 var(--heading-font);
+}
+
+.dialog-lede {
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+.dialog-note {
+  color: var(--soft-ink);
+}
+
+.dialog-warning {
+  padding: 8px 12px;
+  background: var(--tape);
+  border: 2px solid var(--ink);
+  font-weight: 600;
+}
+
+@media (pointer: coarse) {
+  .link,
+  .tap-target {
+    position: relative;
+  }
+
+  .link::after,
+  .tap-target::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+}

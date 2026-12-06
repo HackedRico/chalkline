@@ -1,10 +1,4 @@
 .sv {
-  --sv-ground: #f3f4f1;
-  --sv-ink: #17201c;
-  --sv-soft-ink: #55605a;
-  --sv-rule: #c9cec8;
-  --sv-blue: #1b5fc1;
-  --sv-tape: #f5c518;
   --sv-covered-top: 0px;
   --sv-covered-right: 0px;
   --sv-covered-bottom: 0px;
@@ -14,9 +8,9 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--sv-ground);
-  font-family: Barlow, system-ui, sans-serif;
-  color: var(--sv-ink);
+  background: var(--ground);
+  font-family: var(--text-font);
+  color: var(--ink);
   touch-action: none;
   container: sv / size;
 }
@@ -35,8 +29,8 @@
   position: absolute;
   inset: 0;
   z-index: 2999;
-  border: 3px solid var(--sv-ink);
-  outline: 3px solid var(--sv-tape);
+  border: 3px solid var(--ink);
+  outline: 3px solid var(--tape);
   outline-offset: -6px;
   pointer-events: none;
 }
@@ -50,8 +44,8 @@
   left: 16px;
   bottom: 16px;
   z-index: 3000;
-  background: #ffffff;
-  border: 2px solid var(--sv-ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
   user-select: none;
   -webkit-touch-callout: none;
 }
@@ -63,13 +57,13 @@
   gap: 16px;
   margin: 0;
   padding: 4px 10px 5px;
-  border-bottom: 2px solid var(--sv-ink);
-  background: var(--sv-ground);
+  border-bottom: 2px solid var(--ink);
+  background: var(--ground);
   font: 600 15px/1.3 'Barlow Semi Condensed', Barlow, system-ui, sans-serif;
 }
 
 .sv-look-now {
-  color: var(--sv-soft-ink);
+  color: var(--soft-ink);
   font: 500 14px/1.3 Barlow, system-ui, sans-serif;
 }
 
@@ -90,10 +84,10 @@
   margin: 0;
   padding: 6px 10px;
   border: 0;
-  border-left: 2px solid var(--sv-rule);
+  border-left: 2px solid var(--rule);
   border-radius: 0;
-  background: #ffffff;
-  color: var(--sv-ink);
+  background: var(--paper);
+  color: var(--ink);
   font: 600 14px/1.1 'Barlow Semi Condensed', Barlow, system-ui, sans-serif;
   white-space: nowrap;
   cursor: pointer;
@@ -101,7 +95,7 @@
 }
 
 .sv-look-button:nth-child(odd) {
-  border-left-color: var(--sv-ink);
+  border-left-color: var(--ink);
 }
 
 .sv-look-button:first-child {
@@ -110,14 +104,14 @@
 
 @media (hover: hover) {
   .sv-look-button:hover {
-    background: var(--sv-ground);
+    background: var(--ground);
   }
 }
 
 .sv-look-button:active,
 .sv-look-button[aria-current] {
-  background: var(--sv-ink);
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .sv-look-button[aria-current]::after {
@@ -125,16 +119,16 @@
   position: absolute;
   inset: 0 0 auto;
   height: 4px;
-  background: var(--sv-tape);
+  background: var(--tape);
 }
 
 .sv-look-button:focus-visible {
-  outline: 3px solid var(--sv-blue);
+  outline: 3px solid var(--blue);
   outline-offset: -5px;
 }
 
 .sv-look-button[aria-current]:focus-visible {
-  outline-color: var(--sv-tape);
+  outline-color: var(--tape);
 }
 
 .sv-icon {
@@ -151,9 +145,9 @@
   max-width: calc(100% - var(--sv-covered-left) - var(--sv-covered-right) - 24px);
   margin: 0;
   padding: 8px 14px;
-  background: #ffffff;
-  border: 2px solid var(--sv-ink);
-  color: var(--sv-ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  color: var(--ink);
   font: 600 15px/1.3 Barlow, system-ui, sans-serif;
   text-align: center;
   pointer-events: none;
@@ -169,7 +163,7 @@
 }
 
 .sv[data-placing] .sv-hint {
-  background: var(--sv-tape);
+  background: var(--tape);
 }
 
 .sv-pins {
@@ -200,13 +194,13 @@
   width: 30px;
   height: 30px;
   padding: 0;
-  border: 2px solid #ffffff;
+  border: 2px solid var(--paper);
   border-radius: 50%;
-  background: var(--sv-blue);
-  color: #ffffff;
+  background: var(--blue);
+  color: var(--paper);
   font: 700 14px/1 'Barlow Semi Condensed', Barlow, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 1px 2px rgb(23 32 28 / 0.35), 0 4px 10px rgb(23 32 28 / 0.25);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 35%, transparent), 0 4px 10px color-mix(in srgb, var(--ink) 25%, transparent);
   cursor: pointer;
   transition: width 160ms ease, height 160ms ease, font-size 160ms ease, opacity 200ms ease, box-shadow 160ms ease;
   user-select: none;
@@ -224,13 +218,13 @@
 }
 
 .sv-pin[data-status='done'] {
-  background: var(--sv-ink);
+  background: var(--ink);
 }
 
 .sv-pin[data-status='excluded'] {
-  background: #ffffff;
-  border: 2px dashed var(--sv-ink);
-  color: var(--sv-ink);
+  background: var(--paper);
+  border: 2px dashed var(--ink);
+  color: var(--ink);
 }
 
 .sv-marker[data-facing='away'] .sv-pin {
@@ -245,7 +239,7 @@
   height: 38px;
   font-size: 17px;
   opacity: 1;
-  box-shadow: 0 0 0 3px var(--sv-tape), 0 6px 16px rgb(23 32 28 / 0.35);
+  box-shadow: 0 0 0 3px var(--tape), 0 6px 16px color-mix(in srgb, var(--ink) 35%, transparent);
 }
 
 .sv-marker[data-selected] .sv-pin {
@@ -253,11 +247,11 @@
   height: 44px;
   font-size: 19px;
   opacity: 1;
-  box-shadow: 0 0 0 3px var(--sv-tape), 0 6px 16px rgb(23 32 28 / 0.35);
+  box-shadow: 0 0 0 3px var(--tape), 0 6px 16px color-mix(in srgb, var(--ink) 35%, transparent);
 }
 
 .sv-pin:focus-visible {
-  outline: 3px solid var(--sv-tape);
+  outline: 3px solid var(--tape);
   outline-offset: 3px;
 }
 
@@ -272,12 +266,12 @@
   width: max-content;
   max-width: min(260px, 100cqw - var(--sv-covered-left) - var(--sv-covered-right) - 16px);
   padding: 7px 10px;
-  background: #ffffff;
-  border: 2px solid var(--sv-ink);
-  color: var(--sv-ink);
-  font-family: Barlow, system-ui, sans-serif;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  font-family: var(--text-font);
   pointer-events: none;
-  box-shadow: 0 4px 12px rgb(23 32 28 / 0.2);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--ink) 20%, transparent);
 }
 
 .sv-callout-title {
@@ -306,7 +300,7 @@
 
 .sv-pin--ghost {
   pointer-events: none;
-  background: rgb(27 95 193 / 0.85);
+  background: color-mix(in srgb, var(--blue) 85%, transparent);
   border-style: dashed;
   font-size: 20px;
   cursor: crosshair;
@@ -314,7 +308,7 @@
 
 .sv-attribution {
   font: 500 11px/1.3 Barlow, system-ui, sans-serif !important;
-  color: var(--sv-soft-ink) !important;
+  color: var(--soft-ink) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -352,12 +346,12 @@
     min-height: 44px;
     padding: 3px 4px;
     border-left: 0;
-    border-top: 2px solid var(--sv-rule);
+    border-top: 2px solid var(--rule);
     font-size: 12px;
   }
 
   .sv-look-button:nth-child(odd) {
-    border-top-color: var(--sv-ink);
+    border-top-color: var(--ink);
   }
 
   .sv-look-button:first-child {

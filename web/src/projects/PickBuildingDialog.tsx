@@ -22,7 +22,7 @@ export function PickBuildingDialog({ miss, finding, failure, onBuild, onClose }:
         found. Drag it to the building, then click its roof. The job keeps the address you typed.
       </p>
       <SpotPicker near={miss.near} picked={picked} onPick={setPicked} />
-      {failure !== null && <p role="alert">{failure}</p>}
+      {failure !== null && <p className="problem" role="alert">{failure}</p>}
       <button
         type="button"
         className="button button-primary"

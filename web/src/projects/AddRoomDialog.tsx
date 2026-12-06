@@ -92,7 +92,7 @@ export function AddRoomDialog({ building, rooms, onAdd, onClose }: Props) {
           </legend>
           <div className="room-kinds">
             {ROOM_KINDS_IN_ORDER.map((kind) => (
-              <label key={kind} className={kind === draft.kind ? 'room-kind room-choice-on' : 'room-kind'}>
+              <label key={kind} className="option room-kind">
                 <input type="radio" name="room-kind" checked={kind === draft.kind} onChange={() => setDraft(chooseKind(draft, kind, house))} />
                 {ROOM_KIND_CHOICES[kind].label}
               </label>
@@ -110,7 +110,7 @@ export function AddRoomDialog({ building, rooms, onAdd, onClose }: Props) {
             />
           </label>
           {shownProblems.name !== null && (
-            <p id={nameProblemId} className="room-problem" role="alert">
+            <p id={nameProblemId} className="problem" role="alert">
               {shownProblems.name}
             </p>
           )}
@@ -122,7 +122,7 @@ export function AddRoomDialog({ building, rooms, onAdd, onClose }: Props) {
           </legend>
           <div className="room-floors">
             {floorsOf(building).map((level) => (
-              <label key={level} className={level === draft.level ? 'room-floor room-choice-on' : 'room-floor'}>
+              <label key={level} className="option room-floor">
                 <input type="radio" name="room-floor" checked={level === draft.level} onChange={() => setDraft(chooseFloor(draft, level, house))} />
                 {floorName(level)}
               </label>
@@ -159,7 +159,7 @@ export function AddRoomDialog({ building, rooms, onAdd, onClose }: Props) {
             </div>
           )}
           {shownProblems.size !== null && (
-            <p id={sizeProblemId} className="room-problem" role="alert">
+            <p id={sizeProblemId} className="problem" role="alert">
               {shownProblems.size}
             </p>
           )}
