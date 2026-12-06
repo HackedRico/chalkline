@@ -10,7 +10,13 @@ export type Bounds = { center: Vec3; size: Vec3 }
 
 export type ClearShare = { width: number; height: number }
 
+export type Fog = { near: number; far: number }
+
+export type Fence = { min: Vec3; max: Vec3 }
+
 export const VIEW_NAMES: readonly ViewName[] = ['front', 'back', 'left', 'right', 'top']
+
+export const FIELD_OF_VIEW = 32
 
 const DEGREE = Math.PI / 180
 const SIDE_VIEW_ELEVATION = 16 * DEGREE
@@ -28,6 +34,14 @@ const MIN_EXTERIOR_PIN_DISTANCE_M = 18
 const EXTERIOR_PIN_FIT_SHARE = 0.85
 const ROOM_PIN_FIT_SHARE = 0.75
 const PIN_AIM_PULL = 0.4
+const FURTHEST_FIT_SHARE = 2.4
+const EXTERIOR_FENCE_M = 12
+const ROOM_FENCE_M = 2
+const FOG_NEAR_M = 70
+const FOG_FAR_M = 190
+const FOG_NEAR_RADII = 6
+const FOG_FAR_RADII = 14
+const SKY_FAR_M = 3000
 
 const TURN_FROM_FRONT: Record<ViewName, number> = {
   front: 0,
@@ -55,6 +69,36 @@ export function fitDistance(bounds: Bounds, fovDegrees: number, aspect: number):
   const halfHorizontal = Math.atan(Math.tan(halfVertical) * aspect)
   const limitingHalfAngle = Math.min(halfVertical, halfHorizontal)
   return (boundingRadius(bounds) / Math.sin(limitingHalfAngle)) * FIT_MARGIN
+}
+
+export function furthestDistance(bounds: Bounds, fovDegrees: number, aspect: number): number {
+  return fitDistance(bounds, fovDegrees, aspect) * FURTHEST_FIT_SHARE
+}
+
+export function targetFence(bounds: Bounds, isRoom: boolean): Fence {
+  const margin = isRoom ? ROOM_FENCE_M : EXTERIOR_FENCE_M
+  const [halfX, halfZ] = [bounds.size[0] / 2 + margin, bounds.size[2] / 2 + margin]
+  return {
+    min: [bounds.center[0] - halfX, 0, bounds.center[2] - halfZ],
+    max: [bounds.center[0] + halfX, bounds.size[1] + margin, bounds.center[2] + halfZ],
+  }
+}
+
+export function fogRange(bounds: Bounds): Fog {
+  const radius = boundingRadius(bounds)
+  return { near: Math.max(FOG_NEAR_M, radius * FOG_NEAR_RADII), far: Math.max(FOG_FAR_M, radius * FOG_FAR_RADII) }
+}
+
+export function groundHalfSide(bounds: Bounds, fovDegrees: number, aspect: number): number {
+  const fence = targetFence(bounds, false)
+  const furthestTarget = Math.max(...[fence.min[0], fence.max[0], fence.min[2], fence.max[2]].map(Math.abs))
+  const cornerTangent = Math.tan((fovDegrees * DEGREE) / 2) * Math.hypot(1, aspect)
+  const fadedOutAlongCorner = fogRange(bounds).far * Math.hypot(1, cornerTangent)
+  return furthestTarget + furthestDistance(bounds, fovDegrees, aspect) + fadedOutAlongCorner
+}
+
+export function farPlane(bounds: Bounds): number {
+  return Math.max(SKY_FAR_M, fogRange(bounds).far)
 }
 
 export function clearShare(area: Size, covered: Insets): ClearShare {

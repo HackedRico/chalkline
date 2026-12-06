@@ -1,9 +1,9 @@
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { memo, useMemo, useState } from 'react'
 import { Vector3, type Material } from 'three'
 import type { AerialPhoto } from './aerial.ts'
 import { AerialGround } from './AerialGround.tsx'
-import { looksStraightDown } from './camera.ts'
+import { FIELD_OF_VIEW, groundHalfSide, looksStraightDown } from './camera.ts'
 import { useDisposal } from './disposal.ts'
 import { offsetRing, ringCentroid, type Point2 } from './footprint.ts'
 import { FOUNDATION_TOP_M, PARAPET_M, planHouse, sitePatches, type HousePlan } from './house.ts'
@@ -332,10 +332,12 @@ function FlatRoof({ plan, materials }: { plan: HousePlan; materials: HouseMateri
 
 function Site({ plan, materials, aerial }: { plan: HousePlan; materials: HouseMaterials; aerial: AerialPhoto }) {
   const fromAbove = useLooksStraightDown()
+  const aspect = useThree((state) => state.size.width / Math.max(state.size.height, 1))
+  const halfSide = groundHalfSide(plan.bounds, FIELD_OF_VIEW, aspect)
   if (aerial.status === 'ready' && fromAbove) {
-    return <AerialGround photo={aerial.texture} />
+    return <AerialGround photo={aerial.texture} halfSide={halfSide} />
   }
-  return <InventedSite plan={plan} materials={materials} />
+  return <InventedSite plan={plan} materials={materials} halfSide={halfSide} />
 }
 
 function useLooksStraightDown(): boolean {
@@ -348,11 +350,11 @@ function useLooksStraightDown(): boolean {
   return fromAbove
 }
 
-function InventedSite({ plan, materials }: { plan: HousePlan; materials: HouseMaterials }) {
-  const patches = useMemo(() => sitePatches(plan), [plan])
+function InventedSite({ plan, materials, halfSide }: { plan: HousePlan; materials: HouseMaterials; halfSide: number }) {
+  const patches = useMemo(() => sitePatches(plan, halfSide), [plan, halfSide])
   return (
     <group>
-      <Lawn material={materials.lawn} />
+      <Lawn material={materials.lawn} halfSide={halfSide} />
       {patches.map((patch, index) => (
         <FlatPatch key={index} polygon={patch.polygon} height={patch.height} material={patch.surface === 'asphalt' ? materials.asphalt : materials.flatwork} />
       ))}
