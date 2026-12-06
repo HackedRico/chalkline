@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+api_url=${API_URL:-http://localhost:8000}
+web_url=${WEB_URL:-http://localhost:5173}
+customer_link=$(scripts/demo --api-url "$api_url" --web-url "$web_url" | sed -n 's/^Customer: *//p')
+node scripts/sample_shot.mjs "$customer_link" web/public/sample-job.jpg
