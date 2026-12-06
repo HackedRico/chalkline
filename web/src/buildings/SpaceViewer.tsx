@@ -7,12 +7,16 @@ import {
   boundingRadius,
   clearCenterShift,
   clearShare,
-  fitDistance,
+  farPlane,
+  FIELD_OF_VIEW,
+  fogRange,
+  furthestDistance,
   headingFrom,
   isSameView,
   outlookFrom,
   poseForPin,
   seesFromAbove,
+  targetFence,
   tiltAngle,
   turnAngle,
   viewPose,
@@ -58,7 +62,6 @@ type Frame = { bounds: Bounds; front: Point2 }
 
 type Steer = (controls: Controls, animate: boolean) => void
 
-const FIELD_OF_VIEW = 32
 const CLICK_TOLERANCE_PX = 5
 const DEGREE = Math.PI / 180
 const SUN_OVER_SOUTH_FRONT = new Vector3(-0.42, 0.74, 0.7).normalize()
@@ -347,18 +350,11 @@ function SceneSetup(props: {
   const { space, frame, clear, controlsRef, photoreal, onOpen, onClearAreaChange, onUserMove } = props
   const { bounds, front } = frame
   const aspect = useThree((state) => state.size.width / Math.max(state.size.height, 1))
-  const fit = fitDistance(bounds, FIELD_OF_VIEW, aspect)
   const isRoom = space.kind === 'room'
-  const radius = boundingRadius(bounds)
 
   const openFencedIn = useEffectEvent(() => {
-    const margin = isRoom ? 2 : 12
-    controlsRef.current?.setBoundary(
-      new Box3(
-        new Vector3(bounds.center[0] - bounds.size[0] / 2 - margin, 0, bounds.center[2] - bounds.size[2] / 2 - margin),
-        new Vector3(bounds.center[0] + bounds.size[0] / 2 + margin, bounds.size[1] + margin, bounds.center[2] + bounds.size[2] / 2 + margin),
-      ),
-    )
+    const fence = targetFence(bounds, isRoom)
+    controlsRef.current?.setBoundary(new Box3(new Vector3(...fence.min), new Vector3(...fence.max)))
     onOpen()
   })
   const reportClearArea = useEffectEvent(onClearAreaChange)
@@ -373,12 +369,12 @@ function SceneSetup(props: {
         smoothTime={0.32}
         draggingSmoothTime={0.1}
         minDistance={isRoom ? 0.8 : 3}
-        maxDistance={fit * 2.4}
+        maxDistance={furthestDistance(bounds, FIELD_OF_VIEW, aspect)}
         maxPolarAngle={(isRoom ? 84 : 86) * DEGREE}
         dollyToCursor
         onStart={onUserMove}
       />
-      {isRoom ? <RoomLighting /> : <OutdoorLighting radius={radius} front={front} withGround={!photoreal} />}
+      {isRoom ? <RoomLighting /> : <OutdoorLighting bounds={bounds} front={front} withGround={!photoreal} />}
     </>
   )
 }
@@ -422,17 +418,17 @@ function ViewWatcher(props: { controlsRef: RefObject<Controls | null>; front: Po
   return null
 }
 
-const FOG_NEAR_M = 70
-const FOG_FAR_M = 190
-
-function OutdoorLighting({ radius, front, withGround }: { radius: number; front: Point2; withGround: boolean }) {
+function OutdoorLighting({ bounds, front, withGround }: { bounds: Bounds; front: Point2; withGround: boolean }) {
+  const radius = boundingRadius(bounds)
   const reach = radius * 1.6 + 14
   const sunDirection = useMemo(() => SUN_OVER_SOUTH_FRONT.clone().applyAxisAngle(UP, azimuthOf(front)), [front])
   const sun = sunDirection.clone().multiplyScalar(reach * 2)
+  const fog = fogRange(bounds)
+  useFarPlane(farPlane(bounds))
   return (
     <>
       <Sky distance={2500} sunPosition={sunDirection.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
-      <fog attach="fog" args={[HORIZON, Math.max(FOG_NEAR_M, radius * 6), Math.max(FOG_FAR_M, radius * 14)]} />
+      <fog attach="fog" args={[HORIZON, fog.near, fog.far]} />
       <Environment resolution={128} environmentIntensity={0.45}>
         <Sky distance={500} sunPosition={sunDirection.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
         <mesh position={[0, -40, 0]} rotation-x={-Math.PI / 2}>
@@ -460,6 +456,20 @@ function OutdoorLighting({ radius, front, withGround }: { radius: number; front:
       {withGround && <ContactShadows position={[0, 0.004, 0]} scale={radius * 3} resolution={1024} blur={2.6} opacity={0.55} far={5} frames={1} />}
     </>
   )
+}
+
+function useFarPlane(far: number) {
+  const readState = useThree((state) => state.get)
+  useLayoutEffect(() => {
+    const { camera } = readState()
+    const previous = camera.far
+    camera.far = far
+    camera.updateProjectionMatrix()
+    return () => {
+      camera.far = previous
+      camera.updateProjectionMatrix()
+    }
+  }, [readState, far])
 }
 
 function RoomLighting() {

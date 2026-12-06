@@ -3,19 +3,18 @@ import type { Texture } from 'three'
 import { AERIAL_SIDE_M } from './aerial.ts'
 import { aerialMaterial } from './aerialMaterial.ts'
 import { useDisposal } from './disposal.ts'
-import { SITE_SIZE_M } from './house.ts'
 
 const FLAT = -Math.PI / 2
 const SURROUNDINGS = '#5b6650'
 const SHADOW_OPACITY = 0.38
 
-export function AerialGround({ photo }: { photo: Texture }) {
+export function AerialGround({ photo, halfSide }: { photo: Texture; halfSide: number }) {
   const material = useMemo(() => aerialMaterial(photo), [photo])
   useDisposal(material)
   return (
     <group>
       <mesh rotation-x={FLAT} position-y={-0.05}>
-        <planeGeometry args={[SITE_SIZE_M, SITE_SIZE_M]} />
+        <planeGeometry args={[halfSide * 2, halfSide * 2]} />
         <meshBasicMaterial color={SURROUNDINGS} toneMapped={false} />
       </mesh>
       <mesh rotation-x={FLAT} renderOrder={-2} material={material}>
