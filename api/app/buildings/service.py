@@ -284,6 +284,8 @@ def _survey(
         _answered(replies.assessment),
         geocoder=CENSUS if census else NOMINATIM,
         structure=structure,
+        picked_by_nearness=addressed is None
+        and _is_nearest_guess(osm, structure, census, replies.nominatim),
     )
     spot = (building.lon, building.lat)
     osm_roads = _roads_near(client, building, match, replies.nearby)
@@ -365,6 +367,18 @@ def _osm_building(
             "OpenStreetMap has no building where USA Structures puts this address"
         )
     return nearest
+
+
+def _is_nearest_guess(
+    osm: sources.OsmBuilding | MissingBuilding,
+    structure: sources.Structure | None,
+    census: sources.CensusMatch | None,
+    nominatim: sources.NominatimMatch | None,
+) -> bool:
+    if isinstance(osm, MissingBuilding):
+        return structure is not None
+    matched_by_nominatim = nominatim is not None and osm is nominatim.building
+    return not matched_by_nominatim and not _has_address(osm, census)
 
 
 def addressed_structure(

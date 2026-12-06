@@ -144,12 +144,13 @@ def describe(
     assessment: sources.Assessment | None,
     geocoder: Source,
     structure: sources.Structure | None = None,
+    picked_by_nearness: bool = False,
 ) -> Building:
     osm_url = osm.url if isinstance(osm, sources.OsmBuilding) else None
     credits = Credits(osm=Source("OpenStreetMap", osm_url, OSM_LICENSE))
     credits.add(geocoder, "address match and coordinates")
     tags = osm.tags if isinstance(osm, sources.OsmBuilding) else {}
-    footprint = _footprint(match, osm, structure, credits)
+    footprint = _footprint(match, osm, structure, credits, picked_by_nearness)
     house = _looks_like_house(
         tags.get("building"), assessment, footprint.area_m2, structure, credits
     )
@@ -202,6 +203,7 @@ def _footprint(
     osm: sources.OsmBuilding | MissingBuilding,
     structure: sources.Structure | None,
     credits: Credits,
+    picked_by_nearness: bool,
 ) -> LocalFootprint:
     reason = osm.reason if isinstance(osm, MissingBuilding) else ""
     if isinstance(osm, sources.OsmBuilding):
@@ -212,6 +214,7 @@ def _footprint(
             reason = "the OpenStreetMap footprint has no area"
         else:
             credits.add_osm("footprint")
+            _credit_the_pick(credits, picked_by_nearness)
             return footprint
     if structure is not None:
         try:
@@ -221,6 +224,7 @@ def _footprint(
             reason = f"{reason} and the USA Structures footprint has no area"
         else:
             credits.add(USA_STRUCTURES, "footprint")
+            _credit_the_pick(credits, picked_by_nearness)
             return footprint
     credits.add(
         ESTIMATE,
@@ -233,6 +237,15 @@ def _footprint(
         ring=rectangle(FALLBACK_WIDTH_M, FALLBACK_DEPTH_M),
         area_m2=FALLBACK_WIDTH_M * FALLBACK_DEPTH_M,
     )
+
+
+def _credit_the_pick(credits: Credits, picked_by_nearness: bool) -> None:
+    if picked_by_nearness:
+        credits.add(
+            ESTIMATE,
+            "building as the one nearest the address point "
+            "because no source names this address on a building",
+        )
 
 
 def _levels(

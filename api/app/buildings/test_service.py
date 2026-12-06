@@ -31,6 +31,10 @@ USA_STRUCTURES_CREDIT = "FEMA and ORNL USA Structures"
 CENSUS_ROADS_HOST = "tigerweb.geo.census.gov"
 CENSUS_ROADS_CREDIT = "US Census TIGERweb roads"
 NOTHING_MAPPED = '{"elements": []}'
+PICKED_BY_NEARNESS = (
+    "building as the one nearest the address point "
+    "because no source names this address on a building"
+)
 NO_FEATURES = '{"type": "FeatureCollection", "features": []}'
 OSM_CENTER_OF_THE_HOUSE = (-76.930314, 38.9796805)
 NAIP_CREDIT = "USGS, USDA, The National Map: Orthoimagery"
@@ -334,6 +338,7 @@ def test_without_a_nominatim_polygon_overpass_finds_the_nearest_building(
     assert used_for(building, "OpenStreetMap") == ["footprint, height and roof shape"]
     assert building.sources[1]["url"] == "https://www.openstreetmap.org/way/613050344"
     assert building.height_m == 9.71
+    assert used_for(building, "Dry Fit estimate")[0] == PICKED_BY_NEARNESS
 
 
 def test_overpass_mirror_answers_when_the_main_instance_is_busy(
@@ -545,7 +550,8 @@ def test_house_osm_has_no_outline_for_gets_it_from_usa_structures(
     }
     assert used_for(building, USA_STRUCTURES_CREDIT)[0].startswith("footprint")
     assert not any(
-        use.startswith("footprint") for use in used_for(building, "Dry Fit estimate")
+        use.startswith(("footprint", "building"))
+        for use in used_for(building, "Dry Fit estimate")
     )
 
 
@@ -602,6 +608,7 @@ def test_unaddressed_structure_at_the_address_point_gives_the_outline(
     building = service.find_or_create(session, HOUSE)
 
     assert building.footprint == [[-4, 4], [4, 4], [4, -4], [-4, -4]]
+    assert used_for(building, "Dry Fit estimate")[0] == PICKED_BY_NEARNESS
 
 
 def test_outline_missed_in_a_usa_structures_outage_arrives_on_the_next_lookup(
