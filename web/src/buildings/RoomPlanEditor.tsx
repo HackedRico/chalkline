@@ -4,7 +4,7 @@ import { added, alongWall, fixtureDepth, moved, nearestWall, removed, type Addit
 import { FIXTURES, roomLayout } from './furnishings/furnish.ts'
 import { toRoomBox, type Box } from './furnishings/parts.ts'
 import { wallFrame, type RoomWallSide } from './room.ts'
-import { fixtureNameSchema, type Room, type RoomLayout } from './schemas.ts'
+import { fixtureNameSchema, type FixtureName, type Room, type RoomLayout } from './schemas.ts'
 import './RoomPlanEditor.css'
 
 type Props = {
@@ -16,7 +16,8 @@ type Props = {
 
 type Drag = { piece: Piece; pointerId: number; side: RoomWallSide; grab: number; start: Point2; travelled: boolean; preview: RoomLayout }
 
-type Drawn = { piece: Piece; label: string; side: RoomWallSide; center: number; box: Box; kind: 'fixture' | 'door' | 'window' }
+type Look = 'counter' | 'overhead' | 'item' | 'door' | 'window'
+type Drawn = { piece: Piece; label: string; side: RoomWallSide; center: number; box: Box; look: Look }
 
 const MARGIN_M = 0.45
 const WALL_M = 0.14
@@ -25,6 +26,8 @@ const STEP_M = 0.1
 const BIG_STEP_M = 0.5
 const DRAG_START_M = 0.05
 const TALLEST_PLAN_PX = 320
+const DRAWING_ORDER: readonly Look[] = ['counter', 'overhead', 'item', 'door', 'window']
+const LOOKS: Partial<Record<FixtureName, Look>> = { counter: 'counter', upper_cabinets: 'overhead' }
 const WALL_WORDS: Record<RoomWallSide, string> = { north: 'back', east: 'right', south: 'front', west: 'left' }
 const ARROWS: Record<string, Point2> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
 type Choice = { value: string; label: string; addition: Addition }
@@ -159,7 +162,7 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
           {drawn.map((piece) => (
             <rect
               key={`${piece.piece.kind}-${piece.piece.index}`}
-              className={`room-plan-piece room-plan-${piece.kind}`}
+              className={`room-plan-piece room-plan-${piece.look}`}
               data-selected={samePiece(piece.piece, selected) || undefined}
               data-dragging={samePiece(piece.piece, drag?.piece ?? null) || undefined}
               x={piece.box.min[0]}
@@ -181,13 +184,22 @@ export function RoomPlanEditor({ room, onSave, onUseTypical, onDone }: Props) {
           ))}
         </svg>
         {drawn
-          .filter((piece) => piece.kind === 'fixture')
+          .filter((piece) => piece.look === 'item')
           .map((piece) => (
-            <span key={piece.piece.index} className="room-plan-label" style={middleOf(viewBox, piece.box)} aria-hidden="true">
+            <span
+              key={piece.piece.index}
+              className="room-plan-label"
+              data-turned={piece.side === 'east' || piece.side === 'west' || undefined}
+              style={middleOf(viewBox, piece.box)}
+              aria-hidden="true"
+            >
               {piece.label}
             </span>
           ))}
       </div>
+      {drawn.some((piece) => piece.look === 'counter' || piece.look === 'overhead') && (
+        <p className="room-plan-help">Gray bars are counters. Dashed outlines are upper cabinets, over what stands below them.</p>
+      )}
       <div className="room-plan-tools">
         <label className="room-plan-add">
           <span>Add</span>
@@ -227,13 +239,14 @@ function piecesOnPlan(room: Room, layout: RoomLayout): Drawn[] {
       out: [-WALL_M, OPENING_REACH_M],
       up: [0, 0],
     })
-    return { piece: { kind: 'opening', index }, label: opening.kind === 'door' ? 'Door' : 'Window', side: opening.side, center: opening.center, box, kind: opening.kind }
+    return { piece: { kind: 'opening', index }, label: opening.kind === 'door' ? 'Door' : 'Window', side: opening.side, center: opening.center, box, look: opening.kind }
   })
   const fixtures = layout.fixtures.map((placed, index): Drawn => {
     const box = toRoomBox(wallFrame(room, placed.side), { along: placed.span, out: [0, fixtureDepth(room, placed)], up: [0, 0] })
-    return { piece: { kind: 'fixture', index }, label: FIXTURES[placed.name].label, side: placed.side, center: (placed.span[0] + placed.span[1]) / 2, box, kind: 'fixture' }
+    const look = LOOKS[placed.name] ?? 'item'
+    return { piece: { kind: 'fixture', index }, label: FIXTURES[placed.name].label, side: placed.side, center: (placed.span[0] + placed.span[1]) / 2, box, look }
   })
-  return [...fixtures, ...openings]
+  return [...fixtures, ...openings].sort((first, second) => DRAWING_ORDER.indexOf(first.look) - DRAWING_ORDER.indexOf(second.look))
 }
 
 function labelOf(layout: RoomLayout, piece: Piece): string {

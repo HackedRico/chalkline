@@ -77,13 +77,29 @@
   cursor: grabbing;
 }
 
-.room-plan-fixture {
+.room-plan-item {
   fill: var(--paper, #fff);
 }
 
-.room-plan-fixture[data-selected],
-.room-plan-fixture[data-dragging] {
+.room-plan-counter {
+  fill: var(--rule, #c9cec8);
+}
+
+.room-plan-overhead {
+  fill: transparent;
+  stroke-dasharray: 5 3;
+}
+
+.room-plan-item[data-selected],
+.room-plan-item[data-dragging],
+.room-plan-counter[data-selected],
+.room-plan-counter[data-dragging] {
   fill: var(--tape, #f5c518);
+}
+
+.room-plan-overhead[data-selected],
+.room-plan-overhead[data-dragging] {
+  fill: rgb(245 197 24 / 45%);
 }
 
 .room-plan-door {
@@ -110,6 +126,10 @@
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.room-plan-label[data-turned] {
+  transform: translate(-50%, -50%) rotate(-90deg);
 }
 
 .room-plan-tools {
