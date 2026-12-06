@@ -6,6 +6,7 @@ Dry Fit puts a contractor's scope of work on a 3D model of the customer's buildi
 
 - `scripts/setup`: install everything and turn on the commit hook. Run it once after cloning.
 - `scripts/dev`: start the API on port 8000 and the web app on port 5173.
+- `scripts/demo`: create a sample job on the running app and print its two links.
 - `scripts/check`: import rules, API lint and format, web lint and types. It runs on every commit and in CI.
 - `scripts/test`: API and web tests.
 - `scripts/e2e`: browser tests. It starts both servers itself.
