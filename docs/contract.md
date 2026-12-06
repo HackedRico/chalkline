@@ -19,7 +19,7 @@ The Codex plugin lives in `plugin/` at the repo root and talks to the API over H
 
 ## Coordinates
 
-All geometry is in meters. Y is up. For a building, the origin is the footprint centroid at ground level, X points east and Z points south. For a room, the origin is the center of the floor, X runs along the width and Z along the depth.
+All geometry is in meters. Y is up. For a building, the origin is the footprint centroid at ground level, X points east and Z points south. For a room, the origin is the center of the floor, X runs along the width and Z along the depth. A room with a place in the house has its width along the building's front wall: +X is the right of the house as a person standing in the street sees it and +Z is toward the street, so the room's south wall faces the front, north the back, west the left and east the right.
 
 ## API
 
@@ -77,7 +77,7 @@ Routes:
   "revision": 3,
   "building": { "...": "a Building" },
   "rooms": [
-    {"id": "r_1", "name": "Living room", "kind": "living_room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6}
+    {"id": "r_1", "name": "Living room", "kind": "living_room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6, "level": 0, "center": [-3.5, 1.9]}
   ],
   "lines": [
     {
@@ -106,6 +106,7 @@ Routes:
 - `status` is `included`, `excluded` or `done`.
 - `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
 - A room's `kind` is `kitchen`, `bathroom`, `bedroom`, `living_room` or `other`. The viewer furnishes the first four with typical fixtures. `other` is an empty room.
+- A room's `level` is the floor it is on: 0 is the ground floor, 1 the floor above it and -1 the basement. Its `center` is the middle of the room as `[x, z]` in the building's coordinates. Both are null for a room with no place in the house, and one is never null without the other. The API stores no floor plan. The web app works out which of the room's walls are outside walls from `center`, the room's size and `footprint`.
 - `space` is `"exterior"` or a room id of this project.
 - `anchor` is the spot the contractor clicked on the model. It is null until they click one.
 - `place` is where the contractor said the work is, in words. It is null or one of `front_wall`, `back_wall`, `left_wall`, `right_wall`, `front_left_corner`, `front_right_corner`, `back_left_corner`, `back_right_corner`, `roof`, `front_door`. Front is the side with the front door. Left and right are as a person sees them standing in the street, facing the front. A place is only for a line in `"exterior"`.
@@ -125,7 +126,7 @@ Routes:
 
 - `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 as above.
 - `GET /api/projects/{id}`
-- `POST /api/projects/{id}/rooms` with `{"name", "kind", "width_m", "depth_m", "height_m"}` returns 201 and the Project. `kind` defaults to `"other"`. A kind outside the list returns 422.
+- `POST /api/projects/{id}/rooms` with `{"name", "kind", "width_m", "depth_m", "height_m", "level", "center"}` returns 201 and the Project. `kind` defaults to `"other"`. A kind outside the list returns 422. `level` and `center` default to null. Each of these returns 422 with a detail that names the fix: one of the two without the other, a `level` that is not -1 and not a floor from 0 to `building.levels - 1`, and a `center` outside `building.footprint`. The API checks the center point only. The web app keeps the whole room inside the outline before it sends it.
 - `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor and a null place, and keep their questions and photos.
 - `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor", "place"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` and `place` may be null. A `place` on a line in a room returns 422 with a detail that says to set `space` to `"exterior"` or `place` to null.
 - `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project. A PATCH that sets an `anchor` clears the `place`, because the contractor picked the exact spot by hand, unless the same PATCH sets a `place` too. A PATCH that moves the line to another `space` clears both. A `place` on a line that ends up in a room returns 422 as above.
@@ -146,7 +147,12 @@ Every route that adds, changes or removes a line, a room or a photo sets `agreed
 export type Vec3 = [number, number, number]
 export type Building = z.infer<typeof buildingSchema>
 export type RoomKind = 'kitchen' | 'bathroom' | 'bedroom' | 'living_room' | 'other'
-export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number }
+export type RoomSetting = {
+  outsideWalls: readonly ('north' | 'east' | 'south' | 'west')[]
+  doorWall: 'north' | 'east' | 'south' | 'west'
+  belowGround: boolean
+}
+export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; setting: RoomSetting | null }
 export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
 export type PinStatus = 'included' | 'excluded' | 'done'
 export type Pin = {
@@ -167,6 +173,38 @@ export type Place =
 
 export const PLACES: readonly Place[]
 export function placeOnBuilding(building: Building, place: Place): Placement
+
+export type Point2 = [number, number]
+export type RoomSize = { width_m: number; depth_m: number }
+export type RoomRecord = Omit<Room, 'setting'> & { level: number | null; center: Point2 | null }
+export type HouseSpot = 'front_left' | 'front' | 'front_right' | 'left' | 'middle' | 'right' | 'back_left' | 'back' | 'back_right'
+export type RoomPlace = {
+  level: number
+  center: Point2
+  fits: boolean
+  outsideWalls: ('north' | 'east' | 'south' | 'west')[]
+  doorWall: 'north' | 'east' | 'south' | 'west'
+  where: HouseSpot
+  description: string
+}
+
+export const BASEMENT_LEVEL = -1
+export function floorName(level: number): string
+export function floorsOf(building: Building): number[]
+export function houseSize(building: Building): RoomSize
+export function placeRoom(building: Building, size: RoomSize, wanted: { level: number; center: Point2 }): RoomPlace
+export function roomInHouse(building: Building, room: RoomRecord): Room
+export function startingSpot(building: Building, size: RoomSize, preferences: readonly HouseSpot[], taken: readonly (RoomSize & { center: Point2 })[]): Point2
+
+export type FloorPlanRoom = RoomSize & { center: Point2; id: string; name: string }
+export type MarkedRoom = RoomSize & { center: Point2; name: string; caption?: string }
+export function FloorPlan(props: {
+  building: Building
+  level: number
+  rooms: readonly FloorPlanRoom[]
+  marked: MarkedRoom | null
+  onMove?: (center: Point2) => void
+}): JSX.Element
 
 export function SpaceViewer(props: {
   space: Space
@@ -197,10 +235,17 @@ export const PIN_COLORS: Record<PinStatus, string>
 - `hotPinId` is the pin whose line the pointer is over in the list. The viewer enlarges it. `onHoverPin` reports the pin under the pointer, or null.
 - While `placing` is true, the cursor shows where a pin would land on the surface, and a click calls `onPlace` with the surface point and its normal. A click does not select pins while placing.
 - A room of a kind other than `other` is drawn with typical fixtures for that kind, sized and placed from the room's measurements. They are a sketch of where such fixtures usually go, not a survey of the real room. A fixture is a surface like a wall: a pin can land on a counter or a tub. A tall fixture, such as a fridge or upper cabinets, is cut away together with the wall it stands against.
-- A furnished room has its door by the east end of the north wall and its window on the west wall. An `other` room keeps the door at 72 percent along the north wall.
+- A room whose `setting` is null has its door by the east end of the north wall and, when it is furnished, its window on the west wall. An `other` room keeps the door at 72 percent along the north wall, or by the corner when the wall is too short for that.
+- A room with a `setting` gets a window on each wall in `outsideWalls` except `doorWall`, and its door on `doorWall`. A room with no outside wall has no window. When `belowGround` is true the windows are small and sit just under the ceiling. The fixtures follow: the layouts are the same ones, turned so the door and the first window are where the room has them.
+- `floorName` gives the name people use for a floor: "First floor" for level 0, "Second floor" for level 1, "Basement" for any level below 0. `floorsOf` lists the levels a room can be on, the basement first.
+- `houseSize` is the size of the box around the footprint, with the width along the front wall.
+- `placeRoom` takes the spot a caller wants and answers with the nearest spot where a room of that size lies inside the footprint. A room within 0.25 m of an outside wall moves flush against it. `fits` is false when the room is too big for the footprint at any spot. `outsideWalls` lists the room's walls that lie on the footprint, `doorWall` is the inside wall that faces the middle of the house most, and `description` is words such as "First floor, front left corner of the house", with front, back, left and right as in `Place`.
+- `roomInHouse` turns a room as the API stores it into the viewer's `Room`, with a null `setting` when the room has no place.
+- `startingSpot` picks a first spot for a new room: the first of `preferences` that shares the least floor with the rooms in `taken`.
+- `FloorPlan` draws the footprint from above with the street at the bottom, labelled "Street", the `rooms` by name and the `marked` room in tape yellow with a mark on each wall that gets a window. Without `onMove` it is a picture with a text alternative. With `onMove` a click or a tap on the plan asks to put the marked room there, a drag moves it, the arrow keys move it one foot and five feet with Shift, and a line of text under the plan says where the room is. The caller holds the center and passes it back in `marked`.
 - `PIN_COLORS` is `{ included: '#1B5FC1', excluded: '#8A938D', done: '#17201C' }`. An included pin is blue with white text, a done pin is ink with white text, and an excluded pin is white with ink text and a dashed ink ring. The lists draw the same three badges.
 - Tape yellow `#F5C518` marks the selected or hot line, on the model and in the list.
-- The viewer keeps its own controls in the bottom left corner. The page puts the job in the top left, the spaces in the top right, the placing prompt in the top center and the legend in the bottom right.
+- The viewer keeps its own controls in the bottom left corner. The page puts the job in the top left, the place bar in the top right, the placing prompt in the top center and the legend in the bottom right. On a phone the place bar is a strip under the model.
 
 ### Pages, owned by `projects`
 
@@ -211,6 +256,10 @@ export const PIN_COLORS: Record<PinStatus, string>
 The page shows the contractor's workspace when the API answers `can_edit: true`, so a link with a wrong key opens the customer's view.
 
 On an open line the contractor adds a photo from the phone's camera or from a file. Before the upload the browser scales the photo down to at most 1600 pixels on its long side and encodes it again as a JPEG through a canvas. That keeps the upload under the API's limit, and the new file carries none of the location or device data a phone writes into a photo. Both pages show a line's photos as thumbnails on the open line and a count on the closed line, open a photo large with previous and next, and include the photos in the printed copy. Every image has alt text that names its line, such as "Photo 1 of 2 for Replace the rotted corner board".
+
+The place bar says what the model shows, "Outside" or a room with its place in the house, and opens a list of every place, with the rooms grouped by floor. "Add a room" is a button beside it, on the contractor's page only. In a room the bar also shows a small plan of that floor.
+
+"Add a room" asks three questions in one dialog: what room it is, where it is and how big it is. Each kind of room comes with a name, a typical size in feet that fits this house and a usual spot, so the contractor can add it without typing. The contractor places the room on the plan of the chosen floor. The dialog sends sizes in meters.
 
 The 3D model is the main thing on both pages. It fills the window, and the scope list, the totals and the line details sit around it without covering the building.
 
