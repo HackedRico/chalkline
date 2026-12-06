@@ -3,10 +3,12 @@ import type { LonLat, Near } from './schemas.ts'
 export type PickerView = { center: LonLat; sideM: number }
 export type Box = { west: number; south: number; east: number; north: number }
 export type Fraction = { x: number; y: number }
+export type Photo = { box: Box; widthPx: number; heightPx: number }
 
 const METERS_PER_DEGREE = (6_371_008.8 * Math.PI) / 180
 const PICK_DECIMALS = 6
 const BOX_DECIMALS = 7
+const PHOTO_WIDTH_PX = 1024
 export const PICKER_SIDES_M = [300, 600, 1200, 2400] as const
 const STARTING_SIDE_M: Record<Near['pinpoints'], number> = { street: 600, area: 2400 }
 
@@ -15,23 +17,29 @@ export function startingView(near: Near): PickerView {
 }
 
 function spanOf({ center, sideM }: PickerView): { lon: number; lat: number } {
-  const lat = sideM / METERS_PER_DEGREE
-  return { lon: lat / Math.cos((center.lat * Math.PI) / 180), lat }
+  const lon = sideM / METERS_PER_DEGREE / Math.cos((center.lat * Math.PI) / 180)
+  return { lon, lat: (lon * heightPxOf(center)) / PHOTO_WIDTH_PX }
+}
+
+function heightPxOf(center: LonLat): number {
+  return Math.round(PHOTO_WIDTH_PX * Math.cos((center.lat * Math.PI) / 180))
 }
 
 function rounded(degrees: number, decimals: number): number {
   return Number(degrees.toFixed(decimals))
 }
 
-export function boxOf(view: PickerView): Box {
+/** Return the photo to ask for: the box keeps the pixel shape, so the server returns that box and not a widened one. */
+export function photoOf(view: PickerView): Photo {
   const span = spanOf(view)
   const { lon, lat } = view.center
-  return {
+  const box = {
     west: rounded(lon - span.lon / 2, BOX_DECIMALS),
     south: rounded(lat - span.lat / 2, BOX_DECIMALS),
     east: rounded(lon + span.lon / 2, BOX_DECIMALS),
     north: rounded(lat + span.lat / 2, BOX_DECIMALS),
   }
+  return { box, widthPx: PHOTO_WIDTH_PX, heightPx: heightPxOf(view.center) }
 }
 
 /** Return the spot at a fraction of the photo, measured from its top left corner. */

@@ -68,6 +68,8 @@ test('the photo is the USGS imagery of the box around the point, north up in deg
 
   expect(url.hostname).toBe('basemap.nationalmap.gov')
   expect(url.searchParams.get('imageSR')).toBe('4326')
+  const [widthPx, heightPx] = (url.searchParams.get('size') ?? '').split(',').map(Number)
+  expect((east - west) / widthPx / ((north - south) / heightPx)).toBeCloseTo(1, 4)
   expect(west).toBeLessThan(NEAR.lon)
   expect(east).toBeGreaterThan(NEAR.lon)
   expect(south).toBeLessThan(NEAR.lat)

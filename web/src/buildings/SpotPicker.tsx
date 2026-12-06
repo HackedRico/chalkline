@@ -1,9 +1,9 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react'
 import {
-  boxOf,
   fractionOf,
   isOnPhoto,
   panned,
+  photoOf,
   spotAt,
   startingView,
   zoomed,
@@ -17,7 +17,6 @@ type Props = { near: Near; picked: LonLat | null; onPick: (spot: LonLat) => void
 type Drag = { startX: number; startY: number; moved: Fraction }
 
 const USGS_IMAGERY_URL = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export'
-const PHOTO_SIZE_PX = '1024,1024'
 const CLICK_SLOP_PX = 5
 const KEY_STEP = 1 / 8
 const NO_MOVE: Fraction = { x: 0, y: 0 }
@@ -29,12 +28,12 @@ const KEY_MOVES: Record<string, Fraction> = {
 }
 
 function aerialUrl(view: PickerView): string {
-  const { west, south, east, north } = boxOf(view)
+  const { box, widthPx, heightPx } = photoOf(view)
   const query = new URLSearchParams({
-    bbox: [west, south, east, north].join(','),
+    bbox: [box.west, box.south, box.east, box.north].join(','),
     bboxSR: '4326',
     imageSR: '4326',
-    size: PHOTO_SIZE_PX,
+    size: `${widthPx},${heightPx}`,
     format: 'jpg',
     f: 'image',
   })
