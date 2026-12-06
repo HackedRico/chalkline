@@ -1,5 +1,5 @@
 import { BackSide, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, type Material } from 'three'
-import type { FixtureMaterial } from './furnishings/parts.ts'
+import type { FixtureMaterial } from './fixtures/parts.ts'
 import {
   asphalt,
   asphaltShingles,

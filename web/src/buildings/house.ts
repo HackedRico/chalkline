@@ -1,5 +1,6 @@
-import type { Bounds } from './camera.ts'
-import { dot, normalizedRing, rectangleAlong, subtract, wallSegments, type Point2, type WallSegment } from './footprint.ts'
+import type { SceneBounds } from './camera.ts'
+import { normalizedRing, rectangleAlong, wallSegments, type WallSegment } from './footprint.ts'
+import { dot, subtract, type Point2 } from './geometry.ts'
 import { frontWallIndex, planOpenings, type Opening } from './openings.ts'
 import { planRoof, profileAlong, type ProfilePoint, type Roof } from './roof.ts'
 import type { Building } from './schemas.ts'
@@ -14,7 +15,7 @@ export type HousePlan = {
   frontSetback: number
   wallBase: number
   eaveHeight: number
-  bounds: Bounds
+  bounds: SceneBounds
 }
 
 export const FOUNDATION_TOP_M = 0.35
@@ -81,7 +82,7 @@ export function sitePatches(plan: HousePlan, groundHalfSide: number): SitePatch[
   return [...street, ...walk, ...driveway]
 }
 
-function houseBounds(roof: Roof, top: number): Bounds {
+function houseBounds(roof: Roof, top: number): SceneBounds {
   const xs = roof.outline.map(([x]) => x)
   const zs = roof.outline.map(([, z]) => z)
   const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]

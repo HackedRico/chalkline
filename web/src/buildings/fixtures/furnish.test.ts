@@ -3,7 +3,7 @@ import type { Room, RoomKind, RoomSetting } from '../schemas.ts'
 import { COUNTER_TOP_M } from './cabinets.ts'
 import { inStandardPosition } from '../room.ts'
 import { fixturesInView, furnish, typicalLayout } from './furnish.ts'
-import { overlaps, partBox, type Box, type Fixture } from './parts.ts'
+import { overlaps, partBox, type Fixture, type RoomBox } from './parts.ts'
 import { keepClear } from './placement.ts'
 
 const FOOT_M = 0.3048
@@ -41,7 +41,7 @@ function label(room: Room): string {
   return `${room.kind} ${feet(room.width_m)} by ${feet(room.depth_m)} by ${feet(room.height_m)} ft ${place}`
 }
 
-function boxesOf(fixture: Fixture): Box[] {
+function boxesOf(fixture: Fixture): RoomBox[] {
   return fixture.parts.map(partBox)
 }
 

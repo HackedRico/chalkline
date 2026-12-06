@@ -1,5 +1,6 @@
+import type { Span } from '../geometry.ts'
 import type { WallFrame } from '../room.ts'
-import { inset, part, type FixturePart, type Span } from './parts.ts'
+import { inset, part, type FixturePart } from './parts.ts'
 
 export const RUG_THICKNESS_M = 0.012
 

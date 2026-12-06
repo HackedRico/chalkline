@@ -1,9 +1,9 @@
 import type { LonLat, Near } from './schemas.ts'
 
 export type PickerView = { center: LonLat; sideM: number }
-export type Box = { west: number; south: number; east: number; north: number }
+export type GeoBox = { west: number; south: number; east: number; north: number }
 export type Fraction = { x: number; y: number }
-export type Photo = { box: Box; widthPx: number; heightPx: number }
+export type Photo = { box: GeoBox; widthPx: number; heightPx: number }
 
 const METERS_PER_DEGREE = (6_371_008.8 * Math.PI) / 180
 const PICK_DECIMALS = 6

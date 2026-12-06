@@ -37,7 +37,7 @@ export const nearSchema = z.object({
 
 export const roomKindSchema = z.enum(['kitchen', 'bathroom', 'bedroom', 'living_room', 'other'])
 
-const wallSideSchema = z.enum(['north', 'east', 'south', 'west'])
+export const wallSideSchema = z.enum(['north', 'east', 'south', 'west'])
 
 export const fixtureNameSchema = z.enum([
   'tub',

@@ -1,44 +1,48 @@
-import { CameraControls, ContactShadows, Environment, Lightformer, Sky } from '@react-three/drei'
+import { CameraControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Box3, Matrix3, PerspectiveCamera, Spherical, Vector3 } from 'three'
+import { useAerialPhoto } from './aerial.ts'
+import { useElementSize, useMediaQuery } from './browserHooks.ts'
 import {
-  azimuthOf,
   boundingRadius,
   clearCenterShift,
   clearShare,
-  farPlane,
+  EXTERIOR_CAMERA,
   FIELD_OF_VIEW,
-  fogRange,
   furthestDistance,
   headingFrom,
   isSameView,
   outlookFrom,
   poseForPin,
+  ROOM_CAMERA,
   seesFromAbove,
   targetFence,
   tiltAngle,
   turnAngle,
   viewPose,
   zoomedDistance,
-  type Bounds,
   type CameraPose,
   type ClearShare,
+  type PinReach,
+  type SceneBounds,
+  type SpaceCamera,
   type ViewName,
   type Zoom,
 } from './camera.ts'
-import { useAerialPhoto } from './aerial.ts'
-import type { Point2 } from './footprint.ts'
-import { lookAroundHint, movedThisSession, rememberMoved } from './hint.ts'
+import type { Point2 } from './geometry.ts'
+import { KEYS_HELP, lookAroundHint, movedThisSession, rememberMoved } from './hint.ts'
 import { frontHeading, planHouse, SOUTH } from './house.ts'
 import { HouseModel } from './HouseModel.tsx'
-import { clearBox, coveredEdges, type Box, type Insets, type Size } from './layout.ts'
+import { isClick, type Pointer } from './input.ts'
+import { clearBox, coveredEdges, type Insets, type ScreenBox } from './layout.ts'
 import { boxWithin, pageOverlayBoxes } from './overlays.ts'
 import { PhotorealTiles } from './PhotorealTiles.tsx'
 import { googleMapsKey } from './photorealKey.ts'
 import { PinBadges, PinProjector, SelectedSpot, type BadgeRegistry, type LabelRoom } from './PinMarkers.tsx'
 import { placementFromHit } from './pins.ts'
 import { RoomModel } from './RoomModel.tsx'
+import { OutdoorLighting, RoomLighting, type LightingProps } from './SceneLighting.tsx'
 import type { Pin, Placement, Space } from './schemas.ts'
 import { ViewControls, type ViewState } from './ViewControls.tsx'
 import './SpaceViewer.css'
@@ -56,23 +60,20 @@ type SpaceViewerProps = {
 
 type Controls = CameraControls
 
-type PointerOrigin = { x: number; y: number }
+type SpaceSetup = { camera: SpaceCamera; Lighting: ComponentType<LightingProps> }
 
-type Frame = { bounds: Bounds; front: Point2 }
+type Frame = { key: string; label: string; bounds: SceneBounds; front: Point2 }
 
 type Steer = (controls: Controls, animate: boolean) => void
 
-const CLICK_TOLERANCE_PX = 5
-const DEGREE = Math.PI / 180
-const SUN_OVER_SOUTH_FRONT = new Vector3(-0.42, 0.74, 0.7).normalize()
-const UP = new Vector3(0, 1, 0)
-const HORIZON = '#dfe7ec'
-const ROOM_BACKDROP = '#E7E9E4'
-const NOT_MEASURED: Size = { width: 0, height: 0 }
 const NOTHING_COVERED: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
 const EDGES = ['top', 'right', 'bottom', 'left'] as const
 const OPENING_VIEW: ViewState = { outlook: 'front', fromAbove: false, atStart: true }
-const KEYS_HELP = 'Arrow keys turn the model. Plus and minus zoom. Home goes back to the start view.'
+
+const SPACE_SETUP: Record<Space['kind'], SpaceSetup> = {
+  room: { camera: ROOM_CAMERA, Lighting: RoomLighting },
+  exterior: { camera: EXTERIOR_CAMERA, Lighting: OutdoorLighting },
+}
 
 export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId, onHoverPin, placing, onPlace }: SpaceViewerProps) {
   const viewerRef = useRef<HTMLDivElement | null>(null)
@@ -82,7 +83,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
   const labelRoomRef = useRef<LabelRoom | null>(null)
   const followsStartRef = useRef(true)
   const ghostRef = useRef<Placement | null>(null)
-  const pointerOriginRef = useRef<PointerOrigin | null>(null)
+  const pointerOriginRef = useRef<Pointer | null>(null)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const coarsePointer = useMediaQuery('(pointer: coarse)')
   const area = useElementSize(viewerRef)
@@ -93,11 +94,12 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
   const [view, setView] = useState<ViewState>(OPENING_VIEW)
   const apiKey = googleMapsKey()
   const [failedTilesFor, setFailedTilesFor] = useState<string | null>(null)
-  const spaceKey = space.kind === 'exterior' ? `building:${space.building.id}` : `room:${space.room.id}:${space.room.width_m}:${space.room.depth_m}:${space.room.height_m}`
-  const photorealKey = space.kind === 'exterior' && apiKey !== null && failedTilesFor !== spaceKey ? apiKey : null
-  const aerial = useAerialPhoto(space.kind === 'exterior' && photorealKey === null ? (space.building.aerial_url ?? null) : null)
   const frame = useMemo(() => spaceFrame(space), [space])
-  const { bounds, front } = frame
+  const { key: spaceKey, bounds, front } = frame
+  const setup = SPACE_SETUP[space.kind]
+  const building = space.kind === 'exterior' ? space.building : null
+  const photorealKey = building !== null && apiKey !== null && failedTilesFor !== spaceKey ? apiKey : null
+  const aerial = useAerialPhoto(building !== null && photorealKey === null ? (building.aerial_url ?? null) : null)
   const clear = useMemo(() => clearShare(area, covered), [area, covered])
   const hint = lookAroundHint({ placing, touch: coarsePointer, keyboard: modelHasKeyboard, hasMoved, pinSelected: selectedPinId !== null })
 
@@ -180,7 +182,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
       data-placing={placing || undefined}
       data-space={space.kind}
       onPointerDownCapture={(event) => {
-        pointerOriginRef.current = { x: event.clientX, y: event.clientY }
+        pointerOriginRef.current = { clientX: event.clientX, clientY: event.clientY }
       }}
     >
       <Canvas
@@ -191,7 +193,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
         gl={{ antialias: true }}
         tabIndex={0}
         role="application"
-        aria-label={space.kind === 'room' ? `3D model of the room ${space.room.name}` : '3D model of the building from outside'}
+        aria-label={frame.label}
         aria-description={KEYS_HELP}
         onKeyDown={steerWithKeyboard}
         onFocus={(event) => setModelHasKeyboard(event.target === event.currentTarget && event.currentTarget.matches(':focus-visible'))}
@@ -204,7 +206,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
       >
         <SceneSetup
           key={spaceKey}
-          space={space}
+          setup={setup}
           frame={frame}
           clear={clear}
           controlsRef={controlsRef}
@@ -231,7 +233,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
             followsStartRef.current = false
           }}
           bounds={bounds}
-          isRoom={space.kind === 'room'}
+          reach={setup.camera.pinReach}
         />
         <Surfaces placing={placing} ghostRef={ghostRef} pointerOriginRef={pointerOriginRef} onPlace={onPlace} onDeselect={() => onSelectPin(null)}>
           {space.kind === 'room' ? (
@@ -266,9 +268,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
       <ViewControls
         ref={lookRef}
         setting={
-          space.kind === 'room'
-            ? { kind: 'room' }
-            : { kind: 'exterior', frontFacesStreet: space.building.street_direction != null, aerialPhoto: aerial.status === 'ready' }
+          building === null ? { kind: 'room' } : { kind: 'exterior', frontFacesStreet: building.street_direction != null, aerialPhoto: aerial.status === 'ready' }
         }
         view={view}
         onTurn={(turn) => steer(turnBy(turnAngle(turn), 0))}
@@ -280,7 +280,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
   )
 }
 
-function boxesOver(viewer: HTMLElement | null, ownControls: HTMLElement | null): Box[] {
+function boxesOver(viewer: HTMLElement | null, ownControls: HTMLElement | null): ScreenBox[] {
   if (viewer === null) {
     return []
   }
@@ -290,11 +290,16 @@ function boxesOver(viewer: HTMLElement | null, ownControls: HTMLElement | null):
 
 function spaceFrame(space: Space): Frame {
   if (space.kind === 'room') {
-    const { width_m, depth_m, height_m } = space.room
-    return { bounds: { center: [0, height_m / 2, 0], size: [width_m + 0.3, height_m, depth_m + 0.3] }, front: SOUTH }
+    const { id, name, width_m, depth_m, height_m } = space.room
+    return {
+      key: `room:${id}:${width_m}:${depth_m}:${height_m}`,
+      label: `3D model of the room ${name}`,
+      bounds: { center: [0, height_m / 2, 0], size: [width_m + 0.3, height_m, depth_m + 0.3] },
+      front: SOUTH,
+    }
   }
   const plan = planHouse(space.building)
-  return { bounds: plan.bounds, front: frontHeading(plan) }
+  return { key: `building:${space.building.id}`, label: '3D model of the building from outside', bounds: plan.bounds, front: frontHeading(plan) }
 }
 
 function aspectOf(controlsRef: Controls): number {
@@ -307,38 +312,8 @@ function moveCamera(controlsRef: Controls, pose: CameraPose, animate: boolean) {
   controlsRef.normalizeRotations()
 }
 
-function useMediaQuery(media: string): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const query = window.matchMedia(media)
-      query.addEventListener('change', notify)
-      return () => query.removeEventListener('change', notify)
-    },
-    () => window.matchMedia(media).matches,
-  )
-}
-
-function useElementSize(elementRef: RefObject<HTMLElement | null>): Size {
-  const [size, setSize] = useState<Size>(NOT_MEASURED)
-  useLayoutEffect(() => {
-    const element = elementRef.current
-    if (element === null) {
-      return
-    }
-    const measure = () => {
-      const { width, height } = element.getBoundingClientRect()
-      setSize((last) => (last.width === width && last.height === height ? last : { width, height }))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [elementRef])
-  return size
-}
-
 function SceneSetup(props: {
-  space: Space
+  setup: SpaceSetup
   frame: Frame
   clear: ClearShare
   controlsRef: RefObject<Controls | null>
@@ -347,13 +322,13 @@ function SceneSetup(props: {
   onClearAreaChange: () => void
   onUserMove: () => void
 }) {
-  const { space, frame, clear, controlsRef, photoreal, onOpen, onClearAreaChange, onUserMove } = props
+  const { setup, frame, clear, controlsRef, photoreal, onOpen, onClearAreaChange, onUserMove } = props
+  const { camera, Lighting } = setup
   const { bounds, front } = frame
   const aspect = useThree((state) => state.size.width / Math.max(state.size.height, 1))
-  const isRoom = space.kind === 'room'
 
   const openFencedIn = useEffectEvent(() => {
-    const fence = targetFence(bounds, isRoom)
+    const fence = targetFence(bounds, camera.fenceM)
     controlsRef.current?.setBoundary(new Box3(new Vector3(...fence.min), new Vector3(...fence.max)))
     onOpen()
   })
@@ -368,13 +343,13 @@ function SceneSetup(props: {
         makeDefault
         smoothTime={0.32}
         draggingSmoothTime={0.1}
-        minDistance={isRoom ? 0.8 : 3}
+        minDistance={camera.nearestM}
         maxDistance={furthestDistance(bounds, FIELD_OF_VIEW, aspect)}
-        maxPolarAngle={(isRoom ? 84 : 86) * DEGREE}
+        maxPolarAngle={camera.maxPolarAngle}
         dollyToCursor
         onStart={onUserMove}
       />
-      {isRoom ? <RoomLighting /> : <OutdoorLighting bounds={bounds} front={front} withGround={!photoreal} />}
+      <Lighting bounds={bounds} front={front} withGround={!photoreal} />
     </>
   )
 }
@@ -418,96 +393,13 @@ function ViewWatcher(props: { controlsRef: RefObject<Controls | null>; front: Po
   return null
 }
 
-function OutdoorLighting({ bounds, front, withGround }: { bounds: Bounds; front: Point2; withGround: boolean }) {
-  const radius = boundingRadius(bounds)
-  const reach = radius * 1.6 + 14
-  const sunDirection = useMemo(() => SUN_OVER_SOUTH_FRONT.clone().applyAxisAngle(UP, azimuthOf(front)), [front])
-  const sun = sunDirection.clone().multiplyScalar(reach * 2)
-  const fog = fogRange(bounds)
-  useFarPlane(farPlane(bounds))
-  return (
-    <>
-      <Sky distance={2500} sunPosition={sunDirection.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
-      <fog attach="fog" args={[HORIZON, fog.near, fog.far]} />
-      <Environment resolution={128} environmentIntensity={0.45}>
-        <Sky distance={500} sunPosition={sunDirection.toArray()} turbidity={5} rayleigh={0.9} mieCoefficient={0.004} mieDirectionalG={0.82} />
-        <mesh position={[0, -40, 0]} rotation-x={-Math.PI / 2}>
-          <planeGeometry args={[1000, 1000]} />
-          <meshBasicMaterial color="#5f6b4c" />
-        </mesh>
-      </Environment>
-      <hemisphereLight args={['#dfe9f4', '#7a8462', 0.45]} />
-      <directionalLight
-        position={sun.toArray()}
-        intensity={3.1}
-        color="#fff4e2"
-        castShadow
-        shadow-mapSize={[4096, 4096]}
-        shadow-camera-left={-reach}
-        shadow-camera-right={reach}
-        shadow-camera-top={reach}
-        shadow-camera-bottom={-reach}
-        shadow-camera-near={1}
-        shadow-camera-far={reach * 4}
-        shadow-bias={-0.0002}
-        shadow-normalBias={0.025}
-        shadow-radius={3}
-      />
-      {withGround && <ContactShadows position={[0, 0.004, 0]} scale={radius * 3} resolution={1024} blur={2.6} opacity={0.55} far={5} frames={1} />}
-    </>
-  )
-}
-
-function useFarPlane(far: number) {
-  const readState = useThree((state) => state.get)
-  useLayoutEffect(() => {
-    const { camera } = readState()
-    const previous = camera.far
-    camera.far = far
-    camera.updateProjectionMatrix()
-    return () => {
-      camera.far = previous
-      camera.updateProjectionMatrix()
-    }
-  }, [readState, far])
-}
-
-function RoomLighting() {
-  return (
-    <>
-      <color attach="background" args={[ROOM_BACKDROP]} />
-      <Environment resolution={128} environmentIntensity={0.6}>
-        <Lightformer form="rect" intensity={2.2} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
-        <Lightformer form="rect" intensity={1.1} position={[-8, 3, 4]} rotation-y={Math.PI / 2} scale={[10, 4, 1]} />
-        <Lightformer form="rect" intensity={0.8} position={[8, 3, 4]} rotation-y={-Math.PI / 2} scale={[10, 4, 1]} />
-      </Environment>
-      <hemisphereLight args={['#ffffff', '#d8d2c4', 0.9]} />
-      <directionalLight
-        position={[-4, 9, 6]}
-        intensity={1.9}
-        color="#fff6ea"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-10}
-        shadow-camera-right={10}
-        shadow-camera-top={10}
-        shadow-camera-bottom={-10}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.02}
-        shadow-radius={4}
-      />
-      <ContactShadows position={[0, -0.19, 0]} scale={30} resolution={1024} blur={2.8} opacity={0.35} far={3} frames={1} />
-    </>
-  )
-}
-
 function PinFlight(props: {
   pins: Pin[]
   selectedPinId: string | null
   controlsRef: RefObject<Controls | null>
   reducedMotion: boolean
-  bounds: Bounds
-  isRoom: boolean
+  bounds: SceneBounds
+  reach: PinReach
   onFlight: () => void
 }) {
   const { selectedPinId, controlsRef } = props
@@ -521,7 +413,7 @@ function PinFlight(props: {
     const pose = poseForPin({
       pin,
       bounds: props.bounds,
-      isRoom: props.isRoom,
+      reach: props.reach,
       fovDegrees: FIELD_OF_VIEW,
       aspect: aspectOf(current),
       fallbackHeading: headingFrom([camera.x, camera.y, camera.z], pin.position),
@@ -541,7 +433,7 @@ function Surfaces(props: {
   children: ReactNode
   placing: boolean
   ghostRef: RefObject<Placement | null>
-  pointerOriginRef: RefObject<PointerOrigin | null>
+  pointerOriginRef: RefObject<Pointer | null>
   onPlace: (placement: Placement) => void
   onDeselect: () => void
 }) {
@@ -579,7 +471,7 @@ function Surfaces(props: {
         event.stopPropagation()
         const origin = pointerOriginRef.current
         pointerOriginRef.current = null
-        if (origin === null || Math.hypot(event.nativeEvent.clientX - origin.x, event.nativeEvent.clientY - origin.y) > CLICK_TOLERANCE_PX) {
+        if (origin === null || !isClick(origin, event.nativeEvent)) {
           return
         }
         if (!placing) {

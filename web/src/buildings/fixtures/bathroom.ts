@@ -1,13 +1,14 @@
+import type { Span } from '../geometry.ts'
 import { wallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import { TOE_KICK_M, basin, bodyDepth, carcass, faucet, fronts, toeKick } from './cabinets.ts'
 import { around, inset, length, middle, part, ring, type FixturePart, type Footprint } from './parts.ts'
-import { FITS_M, claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotOf, type FixtureKind, type Profile, type Slot, type Width } from './placement.ts'
+import { FITS_M, claim, exactly, firstSlot, freeSpans, keepClear, placedIn, slotOf, type FixtureKind, type Profile, type Slot } from './placement.ts'
 
 const TUB_WIDTH_M = 0.78
 const TUB_HEIGHT_M = 0.54
 const TUB: Profile = { out: [0, TUB_WIDTH_M], up: [0, 0.66] }
-const TUB_LENGTH: Width = { min: 1.2, max: 1.7 }
+const TUB_LENGTH: Span = [1.2, 1.7]
 const WIDE_ENOUGH_FOR_A_TUB_ON_THE_SIDE_M = 2.3
 const TOILET: Profile = { out: [0, 0.72], up: [0, 0.84] }
 const VANITY_TOP_M = 0.86
@@ -22,12 +23,12 @@ const NARROWEST_FULL_DEPTH_VANITY_M = 0.6
 const FULL_VANITY_DEPTH_M = 0.53
 const SHALLOW_VANITY_DEPTH_M = 0.45
 
-type Fit = { toiletWidth: number; vanityWidth: Width; vanityDepth: number }
+type Fit = { toiletWidth: number; vanityWidth: Span; vanityDepth: number }
 
 const FITS: Fit[] = [
-  { toiletWidth: 0.75, vanityWidth: { min: NARROWEST_FULL_DEPTH_VANITY_M, max: 1.2 }, vanityDepth: FULL_VANITY_DEPTH_M },
-  { toiletWidth: 0.75, vanityWidth: { min: 0.5, max: 0.9 }, vanityDepth: SHALLOW_VANITY_DEPTH_M },
-  { toiletWidth: 0.5, vanityWidth: { min: 0.45, max: 0.9 }, vanityDepth: SHALLOW_VANITY_DEPTH_M },
+  { toiletWidth: 0.75, vanityWidth: [NARROWEST_FULL_DEPTH_VANITY_M, 1.2], vanityDepth: FULL_VANITY_DEPTH_M },
+  { toiletWidth: 0.75, vanityWidth: [0.5, 0.9], vanityDepth: SHALLOW_VANITY_DEPTH_M },
+  { toiletWidth: 0.5, vanityWidth: [0.45, 0.9], vanityDepth: SHALLOW_VANITY_DEPTH_M },
 ]
 
 export function planBathroom(room: Room): PlacedFixture[] {
@@ -105,7 +106,7 @@ function planWith(room: Room, fit: Fit): PlacedFixture[] {
 export const BATHROOM_FIXTURES = {
   tub: {
     label: 'Tub',
-    widths: [1.5, TUB_LENGTH.min],
+    widths: [1.5, TUB_LENGTH[0]],
     profiles: () => [TUB],
     build: (_room, slot) => [{ name: 'tub', hidesWith: null, parts: tub(slot) }],
   },

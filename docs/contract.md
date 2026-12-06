@@ -169,14 +169,8 @@ Every route that adds, changes or removes a line, a room, a room's layout or a p
 ### What `buildings/index.ts` exports
 
 ```ts
-export type Vec3 = [number, number, number]
 export type Building = z.infer<typeof buildingSchema>
 export type RoomKind = 'kitchen' | 'bathroom' | 'bedroom' | 'living_room' | 'other'
-export type RoomSetting = {
-  outsideWalls: readonly ('north' | 'east' | 'south' | 'west')[]
-  doorWall: 'north' | 'east' | 'south' | 'west'
-  belowGround: boolean
-}
 export type FixtureName =
   | 'tub' | 'toilet' | 'vanity' | 'fridge' | 'counter' | 'sink' | 'range' | 'dishwasher'
   | 'upper_cabinets' | 'bed' | 'closet' | 'sofa' | 'media_console'
@@ -184,20 +178,32 @@ export type RoomLayout = {
   openings: { side: 'north' | 'east' | 'south' | 'west'; kind: 'door' | 'window'; center: number; bottom: number; width: number; height: number }[]
   fixtures: { name: FixtureName; side: 'north' | 'east' | 'south' | 'west'; span: [number, number] }[]
 }
-export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number; setting: RoomSetting | null; layout: RoomLayout | null }
+export type Room = {
+  id: string
+  name: string
+  kind: RoomKind
+  width_m: number
+  depth_m: number
+  height_m: number
+  setting: {
+    outsideWalls: readonly ('north' | 'east' | 'south' | 'west')[]
+    doorWall: 'north' | 'east' | 'south' | 'west'
+    belowGround: boolean
+  } | null
+  layout: RoomLayout | null
+}
 export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
-export type PinStatus = 'included' | 'excluded' | 'done'
 export type Pin = {
   id: string
   label: string
-  status: PinStatus
-  position: Vec3
-  normal: Vec3
+  status: 'included' | 'excluded' | 'done'
+  position: [number, number, number]
+  normal: [number, number, number]
   title: string
   price: string | null
   description: string
 }
-export type Placement = { position: Vec3; normal: Vec3 }
+export type Placement = { position: [number, number, number]; normal: [number, number, number] }
 export type Place =
   | 'front_wall' | 'back_wall' | 'left_wall' | 'right_wall'
   | 'front_left_corner' | 'front_right_corner' | 'back_left_corner' | 'back_right_corner'
@@ -206,9 +212,8 @@ export type Place =
 export const PLACES: readonly Place[]
 export function placeOnBuilding(building: Building, place: Place): Placement
 
-export type Point2 = [number, number]
+export type Point2 = readonly [number, number]
 export type RoomSize = { width_m: number; depth_m: number }
-export type RoomRecord = Omit<Room, 'setting'> & { level: number | null; center: Point2 | null }
 export type HouseSpot = 'front_left' | 'front' | 'front_right' | 'left' | 'middle' | 'right' | 'back_left' | 'back' | 'back_right'
 export type RoomPlace = {
   level: number
@@ -225,16 +230,15 @@ export function floorName(level: number): string
 export function floorsOf(building: Building): number[]
 export function houseSize(building: Building): RoomSize
 export function placeRoom(building: Building, size: RoomSize, wanted: { level: number; center: Point2 }): RoomPlace
-export function roomInHouse(building: Building, room: RoomRecord): Room
+export function roomInHouse(building: Building, room: Omit<Room, 'setting'> & { level: number | null; center: Point2 | null }): Room
 export function startingSpot(building: Building, size: RoomSize, preferences: readonly HouseSpot[], taken: readonly (RoomSize & { center: Point2 })[]): Point2
 
 export type FloorPlanRoom = RoomSize & { center: Point2; id: string; name: string }
-export type MarkedRoom = RoomSize & { center: Point2; name: string; caption?: string }
 export function FloorPlan(props: {
   building: Building
   level: number
   rooms: readonly FloorPlanRoom[]
-  marked: MarkedRoom | null
+  marked: (RoomSize & { center: Point2; name: string; caption?: string }) | null
   onMove?: (center: Point2) => void
 }): JSX.Element
 
@@ -264,13 +268,12 @@ export function SpotPicker(props: { near: Near; picked: LonLat | null; onPick: (
 export const buildingSchema: z.ZodType
 export const roomKindSchema: z.ZodType<RoomKind>
 export const roomLayoutSchema: z.ZodType<RoomLayout>
-export const pinStatusSchema: z.ZodType<PinStatus>
+export const pinStatusSchema: z.ZodType<'included' | 'excluded' | 'done'>
 export const placementSchema: z.ZodType<Placement>
-export const PIN_COLORS: Record<PinStatus, string>
 ```
 
 - `nearFrom` returns the `near` of a 422 from a lookup, and null for any other error or a 422 without one.
-- `SpotPicker` shows the USGS Imagery Only photo around `near`, 600 m across for a street and 2400 m for an area, north up. Dragging or the arrow keys move it, Closer and Wider step from 300 m to 2400 m, and a click or Enter at the center cross calls `onPick` with the spot rounded to 6 decimals. It marks `picked` on the photo.
+- `SpotPicker` shows the USGS Imagery Only photo around `near`, 600 m across for a street and 2400 m for an area, north up. Dragging or the arrow keys move it, Zoom in and Zoom out step from 300 m to 2400 m, and a click or Enter at the center cross calls `onPick` with the spot rounded to 6 decimals. It marks `picked` on the photo.
 
 - `placeOnBuilding` turns a named place into a spot on the outside surface of the model. The front is the wall the model gives the front door. A wall pin sits at mid height on the longest wall that faces that side, on a stretch clear of doors and windows. A corner pin sits about 1 m up on the footprint corner furthest toward those two sides. The roof pin lies on the roof surface, on the slope that faces the street. The front door pin sits on the door.
 - `SpaceViewer` fills its parent element. The parent sets the size.
@@ -295,14 +298,14 @@ export const PIN_COLORS: Record<PinStatus, string>
 - A room whose `setting` is null has its door by the east end of the north wall and, when it is furnished, its window on the west wall. An `other` room keeps the door at 72 percent along the north wall, or by the corner when the wall is too short for that.
 - A room with a `setting` gets a window on each wall in `outsideWalls` except `doorWall`, and its door on `doorWall`. A room with no outside wall has no window. When `belowGround` is true the windows are small and sit just under the ceiling. The fixtures follow: the layouts are the same ones, turned so the door and the first window are where the room has them.
 - A room whose `layout` is not null is drawn from it: its doors and windows, and each fixture on its wall and span. A room with a null `layout` is planned with its door on the back wall, then turned to put its door and windows where the room has them, and mirrored when that takes it. Saving its typical layout draws the same room, except that a mirrored room's fixtures keep their own handedness, so a tub's spout may move to its other end.
-- `RoomPlanEditor` draws the room from above with the front wall at the bottom, and starts from the room's `layout` or, when that is null, the typical one. Each door, window and fixture is a button named for its wall, such as "Toilet on the front wall". Dragging one along a wall or onto another wall moves it to the nearest stretch of that wall clear of the doors' swing, the space in front of the windows and the other fixtures, and saves on drop. A sink, a range or a dishwasher may sit inside a counter. A piece with no room on the wall it is dropped on stays where it was. With a piece focused, the arrow keys along its wall slide it 0.1 m, 0.5 m with Shift, and Delete removes it. "Add" puts a new door, window or fixture on the first wall with room for it. Every change calls `onSave` with the whole layout, one change at a time: while one saves, the pieces, "Add", "Remove" and "Go back to the typical layout" wait. A drop that leaves the layout as it was saves nothing. "Go back to the typical layout" shows only when the room has a saved `layout`, and calls `onUseTypical`.
+- `RoomPlanEditor` draws the room from above with the front wall at the bottom, and starts from the room's `layout` or, when that is null, the typical one. Each door, window and fixture is an item, a button named for its wall, such as "Toilet on the front wall". Dragging one along a wall or onto another wall moves it to the nearest stretch of that wall clear of the doors' swing, the space in front of the windows and the other fixtures, and saves on drop. A sink, a range or a dishwasher may sit inside a counter. An item with no room on the wall it is dropped on stays where it was. A drag starts once the pointer moves more than 5 px. With an item focused, the arrow keys along its wall slide it one foot, five feet with Shift, and Delete removes it. "Add" puts a new door, window or fixture on the first wall with room for it. Every change calls `onSave` with the whole layout, one change at a time: while one saves, the items, "Add", "Remove" and "Go back to the typical layout" wait. A drop that leaves the layout as it was saves nothing. "Go back to the typical layout" shows only when the room has a saved `layout`, and calls `onUseTypical`.
 - `floorName` gives the name people use for a floor: "First floor" for level 0, "Second floor" for level 1, "Basement" for any level below 0. `floorsOf` lists the levels a room can be on, the basement first.
 - `houseSize` is the size of the box around the footprint, with the width along the front wall.
 - `placeRoom` takes the spot a caller wants and answers with the nearest spot where a room of that size lies inside the footprint. A room within 0.25 m of an outside wall moves flush against it. `fits` is false when the room is too big for the footprint at any spot. `outsideWalls` lists the room's walls that lie on the footprint, `doorWall` is the inside wall that faces the middle of the house most, and `description` is words such as "First floor, front left corner of the house", with front, back, left and right as in `Place`.
 - `roomInHouse` turns a room as the API stores it into the viewer's `Room`, with a null `setting` when the room has no place.
 - `startingSpot` picks a first spot for a new room: the first of `preferences` that shares the least floor with the rooms in `taken`.
 - `FloorPlan` draws the footprint from above with the street at the bottom, labelled "Street", the `rooms` by name and the `marked` room in tape yellow with a mark on each wall that gets a window. Without `onMove` it is a picture with a text alternative. With `onMove` a click or a tap on the plan asks to put the marked room there, a drag moves it, the arrow keys move it one foot and five feet with Shift, and a line of text under the plan says where the room is. The caller holds the center and passes it back in `marked`.
-- `PIN_COLORS` is `{ included: '#1B5FC1', excluded: '#8A938D', done: '#17201C' }`. An included pin is blue with white text, a done pin is ink with white text, and an excluded pin is white with ink text and a dashed ink ring. The lists draw the same three badges.
+- An included pin is blue with white text, a done pin is ink with white text, and an excluded pin is white with ink text and a dashed ink ring. The lists draw the same three badges.
 - Tape yellow `#F5C518` marks the selected or hot line, on the model and in the list.
 - The viewer keeps its own controls in the bottom left corner, or on the left edge when it is narrow. The page puts the job in the top left, the place bar in the top right, the placing prompt in the top center and the legend in the bottom right. On a phone the place bar is a strip under the model.
 - The viewer measures its own controls and what the page lays over it when a space opens and when it changes size. The start view and the top view fit the building into the part left clear, and the middle of that part is where the camera looks.

@@ -1,4 +1,5 @@
-import { roomOpenings, turnSide, wallFrame, wallLength, type RoomWallSide, type Turn, type WallFrame } from '../room.ts'
+import type { Span } from '../geometry.ts'
+import { roomOpenings, turnSide, wallFrame, wallLength, type RoomTurn, type RoomWallSide, type WallFrame } from '../room.ts'
 import type { FixtureName, PlacedFixture, Room } from '../schemas.ts'
 import {
   BASE_DEPTH_M,
@@ -17,7 +18,7 @@ import {
   fronts,
   toeKick,
 } from './cabinets.ts'
-import { around, inset, length, middle, part, ring, type Box, type Fixture, type FixturePart, type Footprint, type Span } from './parts.ts'
+import { around, inset, length, middle, part, ring, type Fixture, type FixturePart, type Footprint, type RoomBox } from './parts.ts'
 import { claim, exactly, firstSlot, freeSpans, keepClear, FITS_M, placedIn, slotIn, slotOf, without, type FixtureKind, type Profile, type Slot } from './placement.ts'
 
 const BASE_RUN: Profile = { out: [0, COUNTER_DEPTH_M], up: [0, 1.1] }
@@ -40,8 +41,8 @@ const COUNTER_SLAB: Span = [BASE_TOP_M, COUNTER_TOP_M]
 type Run = { wall: WallFrame; span: Span; open: Span[] }
 
 const STANDS_ON_THE_FLOOR: ReadonlySet<FixtureName> = new Set(['fridge', 'sink', 'range', 'dishwasher'])
-const NEXT_WALL: Turn = { quarterTurns: 1, mirrored: false }
-const PREVIOUS_WALL: Turn = { quarterTurns: 3, mirrored: false }
+const NEXT_WALL: RoomTurn = { quarterTurns: 1, mirrored: false }
+const PREVIOUS_WALL: RoomTurn = { quarterTurns: 3, mirrored: false }
 const AT_THE_CORNER_M = 0.01
 
 export function planKitchen(room: Room): PlacedFixture[] {
@@ -160,7 +161,7 @@ function upperProfile(room: Room): Profile {
   return { out: [0, UPPER_DEPTH_M], up: [UPPER_BOTTOM_M, upperTop(room)] }
 }
 
-function longestRun(wall: WallFrame, taken: Box[]): Run | null {
+function longestRun(wall: WallFrame, taken: RoomBox[]): Run | null {
   const spans = freeSpans(wall, [BASE_RUN], taken)
     .filter((span) => length(span) >= SHORTEST_RUN_M)
     .sort((first, second) => length(second) - length(first))
@@ -321,7 +322,7 @@ function dishwasher({ wall, span }: Slot): FixturePart[] {
   ]
 }
 
-function wallCabinets({ wall, span }: Slot, uppers: Profile, ranges: Span[], taken: Box[]): Fixture[] {
+function wallCabinets({ wall, span }: Slot, uppers: Profile, ranges: Span[], taken: RoomBox[]): Fixture[] {
   const clear = freeSpans(wall, [uppers], taken, span)
   const pieces = clear.flatMap((piece) => without(piece, ranges)).filter((piece) => length(piece) >= NARROWEST_CABINET_M * 2)
   const cabinets = pieces.flatMap((along) => cabinet(wall, { along, depth: UPPER_DEPTH_M, up: uppers.up, material: 'cabinet', fronts: 'doors', pulls: 'bottom' }))

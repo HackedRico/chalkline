@@ -1,7 +1,7 @@
 import type { Building } from '../buildings/index.ts'
+import { formatFeet } from '../shared/units.ts'
 import { displayAddress } from './address.ts'
 import { Dialog } from './Dialog.tsx'
-import { formatFeet } from './units.ts'
 
 type Props = { building: Building; onClose: () => void }
 
