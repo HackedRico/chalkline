@@ -1,4 +1,4 @@
-import type { Place } from '../buildings/index.ts'
+import type { Place, RoomKind } from '../buildings/index.ts'
 import { requestJson } from '../shared/http.ts'
 import type { ProjectAccess } from './links.ts'
 import {
@@ -27,7 +27,7 @@ export type LineFields = {
   place: Place | null
 }
 
-export type NewRoom = { name: string; width_m: number; depth_m: number; height_m: number }
+export type NewRoom = { name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number }
 
 type Send = { method: string; path?: string; body?: unknown }
 

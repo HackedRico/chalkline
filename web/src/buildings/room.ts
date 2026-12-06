@@ -1,5 +1,5 @@
 import type { Point2 } from './footprint.ts'
-import type { Room, Vec3 } from './schemas.ts'
+import type { Room, RoomKind, Vec3 } from './schemas.ts'
 
 export type RoomWallSide = 'north' | 'east' | 'south' | 'west'
 
@@ -40,12 +40,62 @@ export function hiddenSurfaces(room: Room, camera: Vec3): { walls: Set<RoomWallS
   return { walls: new Set(walls.map((wall) => wall.side)), ceiling: camera[1] > room.height_m }
 }
 
+export type WallFrame = {
+  side: RoomWallSide
+  start: Point2
+  along: Point2
+  inward: Point2
+  length: number
+  reach: number
+  height: number
+}
+
+export function wallFrame(room: Room, side: RoomWallSide): WallFrame {
+  const outward = OUTWARD[side]
+  const along: Point2 = [-outward[1], outward[0]]
+  const runsAlongWidth = outward[0] === 0
+  const length = runsAlongWidth ? room.width_m : room.depth_m
+  return {
+    side,
+    along,
+    inward: [-outward[0], -outward[1]],
+    start: [(outward[0] * room.width_m - along[0] * length) / 2, (outward[1] * room.depth_m - along[1] * length) / 2],
+    length,
+    reach: runsAlongWidth ? room.depth_m : room.width_m,
+    height: room.height_m,
+  }
+}
+
+type WindowRule = { sill: number; maxWidth: number; maxHeight: number; center: (depth: number, width: number) => number }
+
+const MIDDLE_OF_THE_WALL = (depth: number) => depth / 2
+const PLAIN_WINDOW: WindowRule = { sill: 0.9, maxWidth: 1.4, maxHeight: 1.3, center: MIDDLE_OF_THE_WALL }
+const HEAD_ROOM_ABOVE_WINDOW_M = 0.3
+const CORNER_TO_DOOR_M = 0.15
+
+const WINDOWS: Record<RoomKind, WindowRule> = {
+  other: PLAIN_WINDOW,
+  living_room: PLAIN_WINDOW,
+  kitchen: { sill: 1.2, maxWidth: 1.2, maxHeight: 1, center: MIDDLE_OF_THE_WALL },
+  bathroom: { sill: 1.35, maxWidth: 0.6, maxHeight: 0.7, center: (depth) => depth * 0.4 },
+  bedroom: { sill: 0.9, maxWidth: 1.2, maxHeight: 1.3, center: (depth, width) => Math.max(depth / 2, depth - 0.75 - width / 2) },
+}
+
+const DOOR_WIDTHS: Record<RoomKind, number> = { other: 0.9, living_room: 0.9, kitchen: 0.9, bedroom: 0.9, bathroom: 0.76 }
+
 export function roomOpenings(room: Room): RoomOpening[] {
-  const doorWidth = Math.min(0.9, room.width_m - 0.4)
-  const windowWidth = Math.min(1.4, room.depth_m - 0.8)
-  const windowHeight = Math.min(1.3, room.height_m - 1.2)
-  return [
-    { side: 'north', kind: 'door', center: room.width_m * 0.72, bottom: 0, width: doorWidth, height: Math.min(2.05, room.height_m - 0.2) },
-    { side: 'west', kind: 'window', center: room.depth_m / 2, bottom: 0.9, width: windowWidth, height: windowHeight },
-  ]
+  return [roomDoor(room), roomWindow(room)]
+}
+
+function roomDoor(room: Room): RoomOpening {
+  const width = Math.min(DOOR_WIDTHS[room.kind], room.width_m - 0.4)
+  const center = room.kind === 'other' ? room.width_m * 0.72 : room.width_m - CORNER_TO_DOOR_M - width / 2
+  return { side: 'north', kind: 'door', center, bottom: 0, width, height: Math.min(2.05, room.height_m - 0.2) }
+}
+
+function roomWindow(room: Room): RoomOpening {
+  const rule = WINDOWS[room.kind]
+  const width = Math.min(rule.maxWidth, room.depth_m - 0.8)
+  const height = Math.min(rule.maxHeight, room.height_m - rule.sill - HEAD_ROOM_ABOVE_WINDOW_M)
+  return { side: 'west', kind: 'window', center: rule.center(room.depth_m, width), bottom: rule.sill, width, height }
 }

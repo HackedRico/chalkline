@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PLACES, buildingSchema } from '../buildings/index.ts'
+import { PLACES, buildingSchema, roomKindSchema } from '../buildings/index.ts'
 
 const vec3Schema = z.tuple([z.number(), z.number(), z.number()])
 
@@ -17,6 +17,7 @@ const questionSchema = z.object({
 const roomSchema = z.object({
   id: z.string(),
   name: z.string(),
+  kind: roomKindSchema,
   width_m: z.number(),
   depth_m: z.number(),
   height_m: z.number(),

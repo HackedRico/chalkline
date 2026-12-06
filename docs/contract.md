@@ -4,7 +4,7 @@ The API, the web app and the Codex plugin are built separately against this file
 
 ## Product in one paragraph
 
-A contractor types an address. Dry Fit finds the building in public data and shows it as a 3D model. The contractor adds scope lines, such as "replace the corner trim", marks each one as in the price, not in the price or already done, and pins each one to a spot on the model, by clicking the spot or by naming a place such as the front left corner. The customer opens the same project, sees every line on the model with its reason and price, asks questions on a line, and agrees to the scope. Changing the scope after an agreement clears the agreement. Rooms inside the building are boxes with real dimensions, and lines pin to them the same way.
+A contractor types an address. Dry Fit finds the building in public data and shows it as a 3D model. The contractor adds scope lines, such as "replace the corner trim", marks each one as in the price, not in the price or already done, and pins each one to a spot on the model, by clicking the spot or by naming a place such as the front left corner. The customer opens the same project, sees every line on the model with its reason and price, asks questions on a line, and agrees to the scope. Changing the scope after an agreement clears the agreement. Rooms inside the building are drawn from their real dimensions and their kind, so a kitchen shows cabinets, a counter, a sink, a range and a fridge. Lines pin to a room and its fixtures the same way.
 
 ## Features and folders
 
@@ -76,7 +76,7 @@ Routes:
   "agreed_at": null,
   "building": { "...": "a Building" },
   "rooms": [
-    {"id": "r_1", "name": "Living room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6}
+    {"id": "r_1", "name": "Living room", "kind": "living_room", "width_m": 5.2, "depth_m": 4.1, "height_m": 2.6}
   ],
   "lines": [
     {
@@ -101,6 +101,7 @@ Routes:
 
 - `status` is `included`, `excluded` or `done`.
 - `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
+- A room's `kind` is `kitchen`, `bathroom`, `bedroom`, `living_room` or `other`. The viewer furnishes the first four with typical fixtures. `other` is an empty room.
 - `space` is `"exterior"` or a room id of this project.
 - `anchor` is the spot the contractor clicked on the model. It is null until they click one.
 - `place` is where the contractor said the work is, in words. It is null or one of `front_wall`, `back_wall`, `left_wall`, `right_wall`, `front_left_corner`, `front_right_corner`, `back_left_corner`, `back_right_corner`, `roof`, `front_door`. Front is the side with the front door. Left and right are as a person sees them standing in the street, facing the front. A place is only for a line in `"exterior"`.
@@ -118,7 +119,7 @@ Routes:
 
 - `POST /api/projects` with `{"address", "title", "contractor_name", "customer_name"}` returns 201 and the Project with one more field, `edit_key`. `contractor_name` and `customer_name` may be empty strings. An unmatched address returns 422 as above.
 - `GET /api/projects/{id}`
-- `POST /api/projects/{id}/rooms` with `{"name", "width_m", "depth_m", "height_m"}` returns 201 and the Project.
+- `POST /api/projects/{id}/rooms` with `{"name", "kind", "width_m", "depth_m", "height_m"}` returns 201 and the Project. `kind` defaults to `"other"`. A kind outside the list returns 422.
 - `DELETE /api/projects/{id}/rooms/{room_id}` returns the Project. Lines in that room move to `"exterior"` with a null anchor and a null place.
 - `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor", "place"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` and `place` may be null. A `place` on a line in a room returns 422 with a detail that says to set `space` to `"exterior"` or `place` to null.
 - `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project. A PATCH that sets an `anchor` clears the `place`, because the contractor picked the exact spot by hand, unless the same PATCH sets a `place` too. A PATCH that moves the line to another `space` clears both. A `place` on a line that ends up in a room returns 422 as above.
@@ -135,7 +136,8 @@ Every route that adds, changes or removes a line or a room sets `agreed_at` back
 ```ts
 export type Vec3 = [number, number, number]
 export type Building = z.infer<typeof buildingSchema>
-export type Room = { id: string; name: string; width_m: number; depth_m: number; height_m: number }
+export type RoomKind = 'kitchen' | 'bathroom' | 'bedroom' | 'living_room' | 'other'
+export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number }
 export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
 export type PinStatus = 'included' | 'excluded' | 'done'
 export type Pin = {
@@ -169,6 +171,7 @@ export function SpaceViewer(props: {
 }): JSX.Element
 
 export const buildingSchema: z.ZodType
+export const roomKindSchema: z.ZodType<RoomKind>
 export const PIN_COLORS: Record<PinStatus, string>
 ```
 
@@ -184,6 +187,8 @@ export const PIN_COLORS: Record<PinStatus, string>
 - Selecting a pin moves the camera to face it and keeps most of the building in view. Clicking empty space calls `onSelectPin(null)`.
 - `hotPinId` is the pin whose line the pointer is over in the list. The viewer enlarges it. `onHoverPin` reports the pin under the pointer, or null.
 - While `placing` is true, the cursor shows where a pin would land on the surface, and a click calls `onPlace` with the surface point and its normal. A click does not select pins while placing.
+- A room of a kind other than `other` is drawn with typical fixtures for that kind, sized and placed from the room's measurements. They are a sketch of where such fixtures usually go, not a survey of the real room. A fixture is a surface like a wall: a pin can land on a counter or a tub. A tall fixture, such as a fridge or upper cabinets, is cut away together with the wall it stands against.
+- A furnished room has its door by the east end of the north wall and its window on the west wall. An `other` room keeps the door at 72 percent along the north wall.
 - `PIN_COLORS` is `{ included: '#1B5FC1', excluded: '#8A938D', done: '#17201C' }`. An included pin is blue with white text, a done pin is ink with white text, and an excluded pin is white with ink text and a dashed ink ring. The lists draw the same three badges.
 - Tape yellow `#F5C518` marks the selected or hot line, on the model and in the list.
 - The viewer keeps its own controls in the bottom left corner. The page puts the job in the top left, the spaces in the top right, the placing prompt in the top center and the legend in the bottom right.

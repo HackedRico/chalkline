@@ -23,9 +23,12 @@ export const buildingSchema = z.object({
   sources: z.array(sourceSchema),
 })
 
+export const roomKindSchema = z.enum(['kitchen', 'bathroom', 'bedroom', 'living_room', 'other'])
+
 export type Vec3 = [number, number, number]
 export type Building = z.infer<typeof buildingSchema>
-export type Room = { id: string; name: string; width_m: number; depth_m: number; height_m: number }
+export type RoomKind = z.infer<typeof roomKindSchema>
+export type Room = { id: string; name: string; kind: RoomKind; width_m: number; depth_m: number; height_m: number }
 export type Space = { kind: 'exterior'; building: Building } | { kind: 'room'; room: Room }
 export type PinStatus = 'included' | 'excluded' | 'done'
 export type Pin = {

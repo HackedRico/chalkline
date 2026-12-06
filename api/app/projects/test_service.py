@@ -99,6 +99,19 @@ def test_a_question_keeps_the_agreement(session: Session, project: Project) -> N
     assert asked.lines[0].questions[0].text == "Is paint included?"
 
 
+def test_a_room_keeps_its_kind_and_is_other_when_none_is_given(
+    session: Session, project: Project
+) -> None:
+    kitchen = RoomCreate(
+        name="Kitchen", kind="kitchen", width_m=3.7, depth_m=3.7, height_m=2.4
+    )
+
+    service.add_room(session, project.id, LIVING_ROOM)
+    service.add_room(session, project.id, kitchen)
+
+    assert [room.kind for room in project.rooms] == ["other", "kitchen"]
+
+
 def test_deleting_a_room_moves_its_lines_outside_unpinned(
     session: Session, project: Project
 ) -> None:
