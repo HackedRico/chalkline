@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -77,19 +77,6 @@ STREET_KINDS = frozenset(
 AERIAL_SIDE_M = 200.0
 AERIAL_SIZE_PX = 1536
 OVERPASS = "Overpass"
-SURVEYED_FIELDS = (
-    "lat",
-    "lon",
-    "footprint",
-    "levels",
-    "height_m",
-    "roof_shape",
-    "year_built",
-    "living_area_sqft",
-    "street_direction",
-    "sources",
-    "unanswered",
-)
 
 
 class AddressNotFound(LookupError):
@@ -162,7 +149,12 @@ def _answered[T](reply: T | sources.NoAnswer) -> T | None:
 
 
 def _find(session: Session, matched_address: str) -> Building | None:
-    return session.scalar(select(Building).where(Building.address == matched_address))
+    return session.scalar(
+        select(Building)
+        .where(Building.address == matched_address)
+        .order_by(func.json_array_length(Building.unanswered))
+        .limit(1)
+    )
 
 
 def _saved(session: Session, building: Building) -> Building:
@@ -181,17 +173,7 @@ def _saved(session: Session, building: Building) -> Building:
 def _improved(session: Session, known: Building, fresh: Building) -> Building:
     if len(fresh.unanswered) >= len(known.unanswered):
         return known
-    if known.has_aerial and (fresh.lat, fresh.lon) == (known.lat, known.lon):
-        credit_aerial(fresh)
-    else:
-        known.has_aerial = False
-        session.execute(
-            delete(BuildingAerial).where(BuildingAerial.building_id == known.id)
-        )
-    for field in SURVEYED_FIELDS:
-        setattr(known, field, getattr(fresh, field))
-    session.commit()
-    return known
+    return _saved(session, fresh)
 
 
 def _nominatim_match(

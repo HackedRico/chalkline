@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, ForeignKey
+from sqlalchemy import JSON, ForeignKey, Index, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.db import Base
@@ -9,7 +9,7 @@ class Building(Base):
     __tablename__ = "buildings"
 
     id: Mapped[str] = mapped_column(primary_key=True, default=lambda: new_id("b"))
-    address: Mapped[str] = mapped_column(unique=True)
+    address: Mapped[str]
     lat: Mapped[float]
     lon: Mapped[float]
     footprint: Mapped[list[list[float]]] = mapped_column(JSON)
@@ -30,6 +30,14 @@ class Building(Base):
     @property
     def is_final(self) -> bool:
         return not self.unanswered
+
+
+Index(
+    "one_survey_per_address_and_unanswered_count",
+    Building.address,
+    func.json_array_length(Building.unanswered),
+    unique=True,
+)
 
 
 class BuildingAerial(Base):

@@ -485,7 +485,7 @@ def test_maryland_outage_leaves_year_and_area_null(
     assert len(building.footprint) == 12
 
 
-def test_rectangle_from_an_overpass_outage_is_replaced_on_the_next_lookup(
+def test_next_lookup_after_an_overpass_outage_saves_a_new_building_and_keeps_the_rectangle(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(MAIN_OVERPASS, unreachable)
@@ -495,11 +495,25 @@ def test_rectangle_from_an_overpass_outage_is_replaced_on_the_next_lookup(
 
     afterward = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
-    assert afterward.id == during_outage.id
+    assert afterward.id != during_outage.id
+    assert session.get(Building, during_outage.id).footprint == rectangle
     assert len(rectangle) == 4
     assert len(afterward.footprint) > 4
     assert used_for(afterward, "OpenStreetMap") == ["footprint, height and roof shape"]
-    assert session.scalar(select(func.count()).select_from(Building)) == 1
+    assert session.scalar(select(func.count()).select_from(Building)) == 2
+
+
+def test_lookup_after_an_improvement_returns_the_better_building(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(MAIN_OVERPASS, unreachable)
+    service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+    network.override(MAIN_OVERPASS, recorded)
+    improved = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+
+    again = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+
+    assert again.id == improved.id
 
 
 def test_lookup_during_the_same_outage_keeps_the_building(
@@ -538,7 +552,7 @@ def test_year_and_area_missed_in_a_maryland_outage_arrive_on_the_next_lookup(
 
     afterward = service.find_or_create(session, HOUSE)
 
-    assert afterward.id == during_outage.id
+    assert afterward.id != during_outage.id
     assert year_during_outage is None
     assert (afterward.year_built, afterward.living_area_sqft) == (1918, 1712)
 
@@ -653,7 +667,7 @@ def test_outline_missed_in_a_usa_structures_outage_arrives_on_the_next_lookup(
         "OpenStreetMap has no building within 60 m "
         "and USA Structures did not answer"
     )
-    assert afterward.id == during_outage.id
+    assert afterward.id != during_outage.id
     assert used_for(afterward, USA_STRUCTURES_CREDIT)[0].startswith("footprint")
 
 

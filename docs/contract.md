@@ -56,7 +56,7 @@ JSON in and out. Field names are snake_case. Ids are strings. Money is integer c
 - `aerial_url` is the path of the building's aerial photo. The photo is a USGS NAIP image of the 200 m square centered on `lat` and `lon`, north up, 1536 pixels on a side. On the ground plane it covers X from -100 to 100 and Z from -100 to 100, with its top edge at Z = -100.
 - `sources` lists every source that contributed a field. A guessed field names its rule, for example `{"name": "Chalkline estimate", "used_for": "height from levels at 3.2 m per level"}` with null `url` and `license`. The street side and the aerial photo each add an entry when they are known.
 
-A source that does not answer does not fail the lookup. The API builds the Building from the sources that did answer, estimates the rest and remembers which sources it is still waiting for. The next lookup of the same address asks again, and replaces the stored Building, under the same `id`, when fewer sources failed than last time. A source that answers and has nothing, such as no building near the point, is final and is not asked again.
+A source that does not answer does not fail the lookup. The API builds the Building from the sources that did answer, estimates the rest and remembers which sources it is still waiting for. The next lookup of the same address asks again. When fewer sources failed than last time, it saves a new Building with a new `id`, and later lookups return that one. A project keeps the Building it was created with, so its pins and rooms stay on the walls they were placed against. A source that answers and has nothing, such as no building near the point, is final and is not asked again.
 
 The lookup does not fetch the photo. The first request for `aerial_url` does.
 
