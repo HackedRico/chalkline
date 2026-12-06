@@ -1,5 +1,5 @@
-import { useFrame } from '@react-three/fiber'
-import { useMemo, type RefObject } from 'react'
+import { invalidate, useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, type RefObject } from 'react'
 import { Quaternion, Vector3 } from 'three'
 import type { Point2 } from './geometry.ts'
 import { calloutSpot, type ScreenBox } from './layout.ts'
@@ -34,6 +34,7 @@ export function PinBadges(props: {
     }
     badgesRef.current.set(id, element)
   }
+  useEffect(() => invalidate())
   return (
     <div className="sv-pins">
       {pins.map((pin) => {

@@ -15,6 +15,7 @@ const SHRUB_SETBACK_M = 0.8
 const CROWN_HEIGHT_M = 5
 const CROWN_RADIUS_M = 2.6
 const FADED_CROWN_OPACITY = 0.22
+const SETTLED_OPACITY_GAP = 0.005
 
 export function Lawn({ material, halfSide }: { material: HouseMaterials['lawn']; halfSide: number }) {
   const geometry = useMemo(() => lawnGeometry(halfSide * 2), [halfSide])
@@ -67,7 +68,7 @@ function Tree({ spot, crown, materials, focus }: { spot: Spot; crown: BufferGeom
   useDisposal(foliage)
   const crownRef = useRef<Mesh>(null)
   const crownCenter: Vec3 = [spot.at[0], CROWN_HEIGHT_M * spot.size, spot.at[1]]
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera, invalidate }, delta) => {
     const material = crownRef.current?.material
     if (!(material instanceof MeshStandardMaterial)) {
       return
@@ -77,6 +78,9 @@ function Tree({ spot, crown, materials, focus }: { spot: Spot; crown: BufferGeom
     const goal = hidden ? FADED_CROWN_OPACITY : 1
     material.opacity += (goal - material.opacity) * Math.min(1, delta * 6)
     material.depthWrite = material.opacity > 0.95
+    if (Math.abs(goal - material.opacity) > SETTLED_OPACITY_GAP) {
+      invalidate()
+    }
   })
   return (
     <group position={[spot.at[0], 0, spot.at[1]]} scale={spot.size} rotation-y={spot.turn}>
