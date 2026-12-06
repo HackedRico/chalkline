@@ -803,6 +803,7 @@ button.places-current:hover {
 .room-actions {
   position: sticky;
   bottom: -20px;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
