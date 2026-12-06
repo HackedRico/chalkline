@@ -4,10 +4,12 @@ import { AddRoomDialog } from './AddRoomDialog.tsx'
 import { AgreeDialog } from './AgreeDialog.tsx'
 import {
   addLine,
+  addPhoto,
   addRoom,
   agreeToScope,
   askQuestion,
   deleteLine,
+  deletePhoto,
   deleteRoom,
   updateLine,
   type NewRoom,
@@ -15,12 +17,15 @@ import {
 import { changesToSave, type LineDraft } from './lineDraft.ts'
 import type { ProjectAccess } from './links.ts'
 import { numberLines } from './lineStatus.ts'
+import { PhotoDialog } from './PhotoDialog.tsx'
+import { NO_UPLOAD, whyUploadFailed } from './photoUpload.ts'
 import { pinsInSpace } from './pins.ts'
 import { isPinned } from './places.ts'
 import { PrintSheet } from './PrintSheet.tsx'
 import { RemoveRoomDialog } from './RemoveRoomDialog.tsx'
 import { EXTERIOR, type Project, type Role, type ScopeLine } from './schemas.ts'
 import { ScopePanel } from './ScopePanel.tsx'
+import { shrinkToJpeg } from './shrinkPhoto.ts'
 import { SourcesDialog } from './SourcesDialog.tsx'
 import { Stage } from './Stage.tsx'
 import type { ApplyChange } from './useProject.ts'
@@ -37,6 +42,7 @@ type OpenDialog =
   | { kind: 'remove-room' }
   | { kind: 'sources' }
   | { kind: 'agree'; scope: Project }
+  | { kind: 'photo'; lineId: string; photoId: string }
 
 const NO_DIALOG: OpenDialog = { kind: 'none' }
 
@@ -67,6 +73,7 @@ export function Workspace({ project, editKey, apply }: Props) {
   const lineById = (lineId: string | null) =>
     project.lines.find((line) => line.id === lineId) ?? null
   const placingLine = lineById(placingLineId)
+  const photoLine = openDialog.kind === 'photo' ? lineById(openDialog.lineId) : null
 
   function showLine(lineId: string | null) {
     setSelectedLineId(lineId)
@@ -167,6 +174,25 @@ export function Workspace({ project, editKey, apply }: Props) {
     return removed
   }
 
+  async function addPhotoTo(lineId: string, photo: File) {
+    changeRowByHand(lineId, { upload: { kind: 'shrinking' } })
+    try {
+      const jpeg = await shrinkToJpeg(photo)
+      changeRow(lineId, { upload: { kind: 'sending' } })
+      const withPhoto = await addPhoto(access, lineId, jpeg)
+      await apply(Promise.resolve(withPhoto))
+      changeRow(lineId, { upload: NO_UPLOAD })
+    } catch (error) {
+      changeRow(lineId, { upload: { kind: 'failed', reason: whyUploadFailed(error) } })
+    }
+  }
+
+  async function removePhoto(lineId: string, photoId: string): Promise<boolean> {
+    const removed = await changed(deletePhoto(access, lineId, photoId))
+    if (removed) closeDialog()
+    return removed
+  }
+
   async function agreeTo(scope: Project): Promise<boolean> {
     const applied = await apply(agreeToScope(access, scope.revision))
     if (applied.status !== 'not-saved') closeDialog()
@@ -216,6 +242,8 @@ export function Workspace({ project, editKey, apply }: Props) {
         onRemoveLine={(lineId) => void apply(deleteLine(access, lineId))}
         onPinLine={startPlacing}
         onAsk={(lineId, text) => changed(askQuestion(access, lineId, text))}
+        onAddPhoto={(lineId, photo) => void addPhotoTo(lineId, photo)}
+        onOpenPhoto={(lineId, photoId) => showDialog({ kind: 'photo', lineId, photoId })}
         onStartAgreeing={() => showDialog({ kind: 'agree', scope: project })}
         onToggleTour={tour.touring ? tour.stop : tour.start}
       />
@@ -231,6 +259,17 @@ export function Workspace({ project, editKey, apply }: Props) {
       )}
       {openDialog.kind === 'sources' && (
         <SourcesDialog building={project.building} onClose={closeDialog} />
+      )}
+      {openDialog.kind === 'photo' && photoLine !== null && (
+        <PhotoDialog
+          line={photoLine}
+          number={numbers.get(photoLine.id) ?? photoLine.position}
+          photoId={openDialog.photoId}
+          canEdit={project.can_edit}
+          onShow={(photoId) => setOpenDialog({ ...openDialog, photoId })}
+          onRemove={(photoId) => removePhoto(photoLine.id, photoId)}
+          onClose={closeDialog}
+        />
       )}
       {openDialog.kind === 'agree' && (
         <AgreeDialog

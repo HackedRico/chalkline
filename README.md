@@ -24,6 +24,8 @@ Each line gets a pin on the model. The contractor clicks the spot, or names it: 
 
 A room inside the building is added by its kind and size. A kitchen is drawn with cabinets, a counter, a sink, a range and a fridge, a bathroom with a tub, a toilet and a vanity. Lines pin to a room and to its fixtures the same way. The fixtures are a sketch of where such things usually go, and the page says so.
 
+No public record shows the inside of a house, and the people standing in it have a camera. The contractor adds photos from the walk through to a line: the rot, the stain, the cracked tile. The customer sees them on that line, next to the pin that shows where the work is.
+
 The contractor sends the customer a link. The customer sees the same model and the same list, taps a pin to read the line and its reason, asks a question on any line, and agrees to the work and the price when it all makes sense. The page works on a phone, with the model fixed at the top and the list under it.
 
 If the contractor changes any line after the customer agreed, the agreement is cleared and the customer is asked again. If the scope changes while the customer is reading it, the agreement is refused and the page shows the new scope first.
@@ -60,10 +62,12 @@ Dry Fit does not take data from Zillow, Redfin or Realtor.com, because their ter
 
 - The contractor's link holds a secret edit key. The customer's link has no key, so it can view, ask and agree, and it cannot change the scope. The API refuses a change without the key and stores only a hash of it.
 - Whether a question came from the contractor or the customer is decided by the key, so neither can post as the other.
+- The browser scales a photo down and saves it again as a JPEG before it is sent, which drops the location and the device details a phone writes into a photo, so they never reach Dry Fit.
+- Adding or removing a photo is a change to the scope. It clears the agreement, the same as changing a line.
 - The agree dialog repeats every line under its status before the customer confirms, warns about a question that has no answer yet, and says that agreeing is not a payment.
 - An agreement names the version of the scope the customer was reading. The API refuses it if the scope has changed since, so nobody agrees to a line they did not see.
 - Status never depends on color alone. A line in the price has a solid blue badge, a line that is not in the price has a dashed outline, and a finished line has a solid dark badge. The same badges mark the pins on the model.
-- Dialogs keep keyboard focus inside them and close with Escape, and "Print a copy" gives a plain page with every line, its place and its questions.
+- Dialogs keep keyboard focus inside them and close with Escape, and "Print a copy" gives a plain page with every line, its place, its questions and its photos.
 
 ## Run it
 
@@ -101,6 +105,7 @@ scripts/e2e
 ## Limits
 
 - The lookup is tuned for US addresses, and the floor count and year built come from Maryland records only.
-- A link is the only credential. Anyone who has the contractor's link can change the scope, and anyone who has the customer's link can agree.
+- A link is the only credential. Anyone who has the contractor's link can change the scope, and anyone who has the customer's link can see the photos and agree.
 - A room is a sketch from its size and kind. No public source has a floor plan, so the fixtures are typical ones in typical places, not the real ones.
 - The street side and the aerial photo are fetched once per building. If OpenStreetMap or the USGS server is slow at that moment, the front faces south and the top view has no photo.
+- A line holds six photos. A photo is kept at 1600 pixels on its long side at most, and the full photo is also what a thumbnail loads.

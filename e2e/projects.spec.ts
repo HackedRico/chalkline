@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const RECORDED_ADDRESS = '7403 Dartmouth Ave, College Park, MD'
 
@@ -51,4 +51,69 @@ test('a contractor pins a line by naming the place, and the customer sees the pi
 
   await page.goto(new URL(page.url()).pathname)
   await expect(pin).toBeVisible()
+})
+
+const WRITTEN_BY_THE_PHONE = 'GPS 38.9809 N 76.9380 W, taken on a phone'
+
+function withPhoneData(jpeg: Buffer): Buffer {
+  const emptyTiff = Buffer.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0])
+  const exif = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), emptyTiff, Buffer.from(WRITTEN_BY_THE_PHONE)])
+  const segmentLength = exif.length + 2
+  const segmentStart = Buffer.from([0xff, 0xe1, segmentLength >> 8, segmentLength & 0xff])
+  return Buffer.concat([jpeg.subarray(0, 2), segmentStart, exif, jpeg.subarray(2)])
+}
+
+async function phonePhoto(page: Page, size: { width: number; height: number }) {
+  const jpeg = await page.evaluate(({ width, height }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (context === null) throw new Error('This browser has no 2D canvas.')
+    context.fillStyle = '#7a4a2a'
+    context.fillRect(0, 0, width, height)
+    return canvas.toDataURL('image/jpeg').replace('data:image/jpeg;base64,', '')
+  }, size)
+  return {
+    name: 'corner-board.jpg',
+    mimeType: 'image/jpeg',
+    buffer: withPhoneData(Buffer.from(jpeg, 'base64')),
+  }
+}
+
+test('a photo the contractor adds reaches the customer smaller and without what the phone wrote into it', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Address of the job').fill(RECORDED_ADDRESS)
+  await page.getByLabel('What is the job?').fill('Trim and porch repair')
+  await page.getByRole('button', { name: 'Build the model' }).click()
+  await expect(page.locator('canvas')).toBeVisible()
+  await page.getByRole('button', { name: 'Add a line' }).click()
+  await page.getByLabel('What is the work?').fill('Replace the corner board')
+  await page.getByLabel('Where on the building?').selectOption('Front left corner')
+  await page.getByRole('button', { name: 'Add the line' }).click()
+
+  const photo = await phonePhoto(page, { width: 3200, height: 2400 })
+  expect(photo.buffer.includes(WRITTEN_BY_THE_PHONE)).toBe(true)
+  await page.getByLabel('Photo for line 1').setInputFiles(photo)
+
+  const thumbnail = page.getByRole('button', { name: 'Photo for Replace the corner board' })
+  await expect(thumbnail).toBeVisible()
+
+  await page.goto(new URL(page.url()).pathname)
+  const line = page.getByRole('button', { name: /^Replace the corner board/ })
+  await expect(line).toContainText('1 photo')
+  await line.click()
+  await thumbnail.click()
+
+  const large = page.getByRole('dialog', { name: 'Photo for line 1' }).getByRole('img')
+  await expect(large).toBeVisible()
+  await expect(large).toHaveJSProperty('naturalWidth', 1600)
+  await expect(large).toHaveJSProperty('naturalHeight', 1200)
+  await expect(page.getByRole('button', { name: 'Remove this photo' })).toHaveCount(0)
+
+  const kept = await page.request.get((await large.getAttribute('src')) ?? '')
+  const keptBytes = await kept.body()
+  expect(kept.headers()['content-type']).toBe('image/jpeg')
+  expect(keptBytes.includes(WRITTEN_BY_THE_PHONE)).toBe(false)
+  expect(keptBytes.includes('Exif')).toBe(false)
 })

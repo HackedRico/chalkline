@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import type { LineFormValues } from './lineDraft.ts'
+import { NO_UPLOAD, type PhotoUpload } from './photoUpload.ts'
 
 export type RowMode =
   | { kind: 'reading' }
   | { kind: 'editing'; values: LineFormValues }
   | { kind: 'removing' }
 
-export type RowState = { question: string; mode: RowMode }
+export type RowState = { question: string; mode: RowMode; upload: PhotoUpload }
 
 export const READING: RowMode = { kind: 'reading' }
 
-const UNTOUCHED: RowState = { question: '', mode: READING }
+const UNTOUCHED: RowState = { question: '', mode: READING, upload: NO_UPLOAD }
 
 export function isUnfinished(row: RowState): boolean {
   return row.question !== '' || row.mode.kind !== 'reading'

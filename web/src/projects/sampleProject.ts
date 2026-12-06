@@ -12,6 +12,7 @@ export function sampleLine(changes: Partial<ScopeLine> = {}): ScopeLine {
     anchor: { position: [-6.1, 5.9, 4], normal: [0, 0, 1] },
     place: null,
     questions: [],
+    photos: [],
     ...changes,
   }
 }

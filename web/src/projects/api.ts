@@ -72,6 +72,25 @@ export function deleteRoom(access: ProjectAccess, roomId: string): Promise<Proje
   return sendForProject(access, { method: 'DELETE', path: `/rooms/${roomId}` })
 }
 
+export async function addPhoto(
+  access: ProjectAccess,
+  lineId: string,
+  jpeg: Blob,
+): Promise<Project> {
+  const headers: Record<string, string> = { 'Content-Type': 'image/jpeg' }
+  if (access.editKey !== null) headers['X-Edit-Key'] = access.editKey
+  const path = `/api/projects/${access.projectId}/lines/${lineId}/photos`
+  return projectSchema.parse(await requestJson(path, { method: 'POST', body: jpeg, headers }))
+}
+
+export function deletePhoto(
+  access: ProjectAccess,
+  lineId: string,
+  photoId: string,
+): Promise<Project> {
+  return sendForProject(access, { method: 'DELETE', path: `/lines/${lineId}/photos/${photoId}` })
+}
+
 export function askQuestion(access: ProjectAccess, lineId: string, text: string): Promise<Project> {
   const path = `/lines/${lineId}/questions`
   return sendForProject(access, { method: 'POST', path, body: { text } })
