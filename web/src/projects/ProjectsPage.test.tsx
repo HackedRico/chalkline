@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Placement, SpaceViewer } from '../buildings/index.ts'
 import { ProjectsPage } from './ProjectsPage.tsx'
-import { sampleLine, sampleProject } from './sampleProject.ts'
+import { sampleLine, sampleProject, sampleRoom } from './sampleProject.ts'
 import type { LinePhoto, Question } from './schemas.ts'
 import { UnreadablePhoto, shrinkToJpeg } from './shrinkPhoto.ts'
 
@@ -502,12 +502,17 @@ test('editing a line can move its pin to a named place', async () => {
   expect(sentBody(fetchMock, 1)).toMatchObject({ place: 'roof', anchor: null })
 })
 
+async function goInto(roomName: string) {
+  await userEvent.click(await screen.findByRole('button', { name: /^Looking at/ }))
+  await userEvent.click(screen.getByRole('button', { name: roomName }))
+}
+
 test('a line in a room is pinned by a click, with no place to choose', async () => {
-  const kitchen = { id: 'r_1', name: 'Kitchen', kind: 'kitchen' as const, width_m: 4, depth_m: 3, height_m: 2.6 }
+  const kitchen = sampleRoom()
   apiResponds(sampleProject({ rooms: [kitchen] }))
   openProject('/p/p_1?key=k_1')
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Kitchen' }))
+  await goInto('Kitchen')
   await userEvent.click(screen.getByRole('button', { name: 'Add a line' }))
 
   expect(screen.getByLabelText('What is the work?')).toBeDefined()
@@ -516,7 +521,7 @@ test('a line in a room is pinned by a click, with no place to choose', async () 
 })
 
 test('a place chosen outside is dropped when the contractor walks into a room before adding', async () => {
-  const kitchen = { id: 'r_1', name: 'Kitchen', kind: 'kitchen' as const, width_m: 4, depth_m: 3, height_m: 2.6 }
+  const kitchen = sampleRoom()
   const inKitchen = sampleLine({ id: 'l_2', position: 2, space: kitchen.id, anchor: null })
   const fetchMock = apiResponds(
     sampleProject({ rooms: [kitchen] }),
@@ -527,7 +532,7 @@ test('a place chosen outside is dropped when the contractor walks into a room be
   await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
   await userEvent.type(screen.getByLabelText('What is the work?'), 'Patch the ceiling')
   await userEvent.selectOptions(screen.getByLabelText('Where on the building?'), 'Roof')
-  await userEvent.click(screen.getByRole('button', { name: 'Kitchen' }))
+  await goInto('Kitchen')
   await userEvent.click(screen.getByRole('button', { name: 'Add, then pin it' }))
 
   expect(await screen.findByRole('button', { name: 'Model surface' })).toBeDefined()
@@ -567,7 +572,7 @@ test('a room whose name is only spaces is not added, and the form says what is m
 
   await userEvent.clear(screen.getByLabelText('Room name'))
   await userEvent.type(screen.getByLabelText('Room name'), '   ')
-  await userEvent.click(screen.getByRole('button', { name: 'Add the room' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Add the kitchen' }))
 
   expect(screen.getByRole('alert').textContent).toBe('Give the room a name, such as Garage.')
   expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -595,7 +600,7 @@ test('closing Add a room puts focus back on the button that opened it', async ()
   const addRoom = await screen.findByRole('button', { name: 'Add a room' })
 
   await userEvent.click(addRoom)
-  expect(document.activeElement).toBe(screen.getByLabelText('What kind of room?'))
+  expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
   await userEvent.keyboard('{Escape}')
 
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -918,4 +923,31 @@ test('the printed copy holds the photos of each line', async () => {
   const printed = screen.getAllByRole('img', { hidden: true, name: /for Replace the corner trim$/ })
 
   expect(printed.map((photo) => photo.getAttribute('src'))).toEqual([ROT.url, STAIN.url])
+})
+
+test('a room added with no changes goes where its kind usually is, and the contractor lands in it', async () => {
+  const kitchen = sampleRoom({ level: 0, center: [-4.27, -2.17], width_m: 3.6576, depth_m: 3.6576 })
+  const fetchMock = apiResponds(sampleProject(), sampleProject({ rooms: [kitchen] }))
+  openProject('/p/p_1?key=k_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a room' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Add the kitchen' }))
+
+  const bar = await screen.findByRole('navigation', { name: 'Where you are in the building' })
+  expect(sentBody(fetchMock, 1)).toMatchObject({ name: 'Kitchen', kind: 'kitchen', level: 0 })
+  expect(bar.textContent).toContain('Kitchen')
+  expect(bar.textContent).toContain('First floor, back left corner of the house')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('a customer can walk from the outside into a room and back', async () => {
+  apiResponds(customerView({ rooms: [sampleRoom({ level: 1, center: [0, 0] })] }))
+  openProject('/p/p_1')
+
+  await goInto('Kitchen')
+  const bar = screen.getByRole('navigation', { name: 'Where you are in the building' })
+  expect(bar.textContent).toContain('Second floor, middle of the house')
+
+  await goInto('Outside')
+  expect(bar.textContent).toContain('1 room inside')
 })

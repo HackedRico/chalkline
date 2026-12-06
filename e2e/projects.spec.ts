@@ -117,3 +117,42 @@ test('a photo the contractor adds reaches the customer smaller and without what 
   expect(keptBytes.includes(WRITTEN_BY_THE_PHONE)).toBe(false)
   expect(keptBytes.includes('Exif')).toBe(false)
 })
+
+test('a contractor puts a kitchen in a corner of the house, and the customer finds it on its floor', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Address of the job').fill(RECORDED_ADDRESS)
+  await page.getByLabel('What is the job?').fill('Kitchen refit')
+  await page.getByRole('button', { name: 'Build the model' }).click()
+  await expect(page.locator('canvas')).toBeVisible()
+
+  const bar = page.getByRole('navigation', { name: 'Where you are in the building' })
+  const lookingAt = bar.getByRole('button', { name: /^Looking at/ })
+
+  await bar.getByRole('button', { name: 'Add a room' }).click()
+  const dialog = page.getByRole('dialog')
+  const whereItIs = dialog.getByRole('status')
+  await expect(dialog.getByRole('radio', { name: 'Kitchen' })).toBeChecked()
+  await expect(whereItIs).toContainText('First floor, back left corner of the house. 2 outside walls')
+
+  await dialog.getByRole('application').focus()
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(whereItIs).toContainText('First floor, back left of the house. One outside wall')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await expect(whereItIs).toContainText('First floor, back left corner of the house. 2 outside walls')
+
+  await dialog.getByRole('button', { name: 'Add the kitchen' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(lookingAt).toContainText('Kitchen')
+  await expect(lookingAt).toContainText('First floor, back left corner of the house')
+  await expect(bar.getByRole('img', { name: /^Plan of the first floor, with the street at the bottom\. Kitchen/ })).toBeVisible()
+
+  await page.goto(new URL(page.url()).pathname)
+  await expect(lookingAt).toContainText('Outside')
+  await expect(lookingAt).toContainText('1 room inside')
+  await expect(bar.getByRole('button', { name: 'Add a room' })).toHaveCount(0)
+
+  await lookingAt.click()
+  await expect(bar.getByRole('group', { name: 'Places in the building' })).toContainText('First floor')
+  await bar.getByRole('button', { name: 'Kitchen', exact: true }).click()
+  await expect(lookingAt).toContainText('First floor, back left corner of the house')
+})

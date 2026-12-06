@@ -117,13 +117,22 @@ export function distanceToRing(point: Point2, ring: readonly Point2[]): number {
   return Math.min(...wallSegments(ring).map((wall) => distanceToSegment(point, wall)))
 }
 
-function distanceToSegment(point: Point2, wall: WallSegment): number {
+export function distanceToSegment(point: Point2, wall: WallSegment): number {
   const along = Math.min(Math.max(dot(subtract(point, wall.start), wall.direction), 0), wall.length)
   const closest: Point2 = [
     wall.start[0] + wall.direction[0] * along,
     wall.start[1] + wall.direction[1] * along,
   ]
   return distance(point, closest)
+}
+
+export function isInsideRing([x, z]: Point2, ring: readonly Point2[]): boolean {
+  return ring.reduce((inside, [startX, startZ], index) => {
+    const [endX, endZ] = ring[(index + 1) % ring.length]
+    const edgeSpansZ = startZ > z !== endZ > z
+    const crossesRay = edgeSpansZ && x < startX + ((z - startZ) * (endX - startX)) / (endZ - startZ)
+    return crossesRay ? !inside : inside
+  }, false)
 }
 
 export function dot(a: Point2, b: Point2): number {

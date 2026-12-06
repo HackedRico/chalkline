@@ -67,7 +67,7 @@ export function kitchen(room: Room): Fixture[] {
     westRun.open = without(westRun.span, [blindCorner])
   }
 
-  const window = roomOpenings(room).find((opening) => opening.kind === 'window')
+  const window = roomOpenings(room).find((opening) => opening.kind === 'window' && opening.side === west.side)
   const sinkSlot = take(westRun, SINK_WIDTH_M, window?.center ?? 0) ?? take(northRun, SINK_WIDTH_M, 0)
   const rangeSlot = take(northRun, RANGE_WIDTH_M, northRun === null ? 0 : rangeSpot(northRun.span)) ?? take(westRun, RANGE_WIDTH_M, 0)
   const sinkRun = [westRun, northRun].find((run) => run !== null && run.wall === sinkSlot?.wall) ?? null

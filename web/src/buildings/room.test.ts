@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { hiddenSurfaces, roomOpenings, roomWalls, wallFrame } from './room.ts'
-import type { Room } from './schemas.ts'
+import type { Room, RoomSetting, RoomWallSide } from './schemas.ts'
 
-const livingRoom: Room = { id: 'r_1', name: 'Living room', kind: 'other', width_m: 5.2, depth_m: 4.1, height_m: 2.6 }
+const livingRoom: Room = { id: 'r_1', name: 'Living room', kind: 'other', width_m: 5.2, depth_m: 4.1, height_m: 2.6, setting: null }
 
 test('walls sit on the edges of the floor with their real lengths', () => {
   const walls = roomWalls(livingRoom)
@@ -71,4 +71,77 @@ test('a wall frame measures along the wall and out into the room', () => {
   expect(west.along).toEqual([-0, -1])
   expect(west.inward).toEqual([1, -0])
   expect([west.length, west.reach, west.height]).toEqual([4.1, 5.2, 2.6])
+})
+
+const SIDES: RoomWallSide[] = ['north', 'east', 'south', 'west']
+
+function inTheHouse(room: Room, setting: Partial<RoomSetting>): Room {
+  return { ...room, setting: { outsideWalls: [], doorWall: 'north', belowGround: false, ...setting } }
+}
+
+function wallsWith(room: Room, kind: 'door' | 'window'): RoomWallSide[] {
+  return roomOpenings(room)
+    .filter((opening) => opening.kind === kind)
+    .map((opening) => opening.side)
+    .sort()
+}
+
+test('a room without a place in the house keeps its door on the north wall and its window on the west', () => {
+  expect(roomOpenings(livingRoom).map(({ side, kind }) => `${kind} ${side}`)).toEqual(['door north', 'window west'])
+})
+
+test('a corner room has a window on each outside wall and its door on an inside wall', () => {
+  const corner = inTheHouse({ ...livingRoom, kind: 'kitchen' }, { outsideWalls: ['north', 'west'], doorWall: 'east' })
+
+  expect(wallsWith(corner, 'window')).toEqual(['north', 'west'])
+  expect(wallsWith(corner, 'door')).toEqual(['east'])
+})
+
+test('a room in the middle of the house has a door and no window', () => {
+  const middle = inTheHouse({ ...livingRoom, kind: 'bathroom' }, { outsideWalls: [], doorWall: 'south' })
+
+  expect(wallsWith(middle, 'window')).toEqual([])
+  expect(wallsWith(middle, 'door')).toEqual(['south'])
+})
+
+test('a basement room has only small windows up by the ceiling', () => {
+  const basement = inTheHouse({ ...livingRoom, kind: 'bedroom' }, { outsideWalls: ['south', 'east'], doorWall: 'north', belowGround: true })
+  const windows = roomOpenings(basement).filter((opening) => opening.kind === 'window')
+
+  expect(windows).toHaveLength(2)
+  for (const window of windows) {
+    expect(window.height).toBeLessThan(0.5)
+    expect(window.bottom).toBeGreaterThan(1.7)
+    expect(window.bottom + window.height).toBeLessThan(basement.height_m)
+  }
+})
+
+test('wherever the room sits in the house, its door and windows fit inside their walls', () => {
+  const narrow: Room = { ...livingRoom, width_m: 1.52, depth_m: 1.83, height_m: 2.44 }
+  const outsideWallChoices: RoomWallSide[][] = [[], ['west'], ['east'], ['south', 'east'], ['north', 'south'], ['north', 'east', 'south']]
+  for (const kind of ['kitchen', 'bathroom', 'bedroom', 'living_room', 'other'] as const) {
+    for (const base of [livingRoom, narrow]) {
+      for (const outsideWalls of outsideWallChoices) {
+        for (const doorWall of SIDES.filter((side) => !outsideWalls.includes(side))) {
+          const room = inTheHouse({ ...base, kind }, { outsideWalls, doorWall })
+          const openings = roomOpenings(room)
+          expect(wallsWith(room, 'window'), `${kind} with its door ${doorWall}`).toEqual([...outsideWalls].sort())
+          for (const opening of openings) {
+            const wall = wallFrame(room, opening.side)
+            expect(opening.center - opening.width / 2).toBeGreaterThan(0)
+            expect(opening.center + opening.width / 2).toBeLessThan(wall.length)
+          }
+        }
+      }
+    }
+  }
+})
+
+test('the door stands at the end of its wall away from the nearest window wall', () => {
+  const windowOnTheLeft = inTheHouse({ ...livingRoom, kind: 'bedroom' }, { outsideWalls: ['west'], doorWall: 'north' })
+  const windowOnTheRight = inTheHouse({ ...livingRoom, kind: 'bedroom' }, { outsideWalls: ['east'], doorWall: 'north' })
+  const doorOf = (room: Room) => roomOpenings(room).find((opening) => opening.kind === 'door')
+
+  expect(doorOf(windowOnTheLeft)?.center).toBeGreaterThan(livingRoom.width_m / 2)
+  expect(doorOf(windowOnTheRight)?.center).toBeLessThan(livingRoom.width_m / 2)
 })

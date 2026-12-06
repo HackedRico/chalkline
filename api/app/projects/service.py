@@ -28,6 +28,7 @@ from app.projects.schemas import (
 )
 
 EDIT_KEY_BYTES = 16
+BASEMENT_LEVEL = -1
 
 
 class NotFound(LookupError):
@@ -35,6 +36,10 @@ class NotFound(LookupError):
 
 
 class InvalidScope(ValueError):
+    pass
+
+
+class RoomOutOfPlace(ValueError):
     pass
 
 
@@ -93,7 +98,8 @@ def get_project(session: Session, project_id: str) -> Project:
 
 def add_room(session: Session, project_id: str, draft: RoomCreate) -> Project:
     project = get_project(session, project_id)
-    project.rooms.append(Room(**draft.model_dump()))
+    _check_room_place(project.building, draft)
+    project.rooms.append(Room(**draft.model_dump(mode="json")))
     return _scope_changed(session, project)
 
 
@@ -246,6 +252,34 @@ def _photo(line: Line, photo_id: str) -> LinePhoto:
         if photo.id == photo_id:
             return photo
     raise NotFound(f"Photo {photo_id} not found on line {line.id}.")
+
+
+def _check_room_place(building: buildings.Building, draft: RoomCreate) -> None:
+    if draft.level is None or draft.center is None:
+        return
+    top_level = building.levels - 1
+    if not BASEMENT_LEVEL <= draft.level <= top_level:
+        raise RoomOutOfPlace(
+            f"This building has no floor {draft.level}, set `level` to "
+            f"{BASEMENT_LEVEL} for the basement or to a floor from 0 to {top_level}."
+        )
+    if not _is_inside(draft.center, building.footprint):
+        raise RoomOutOfPlace(
+            "The room's `center` is outside the building, "
+            "set it to a point inside `building.footprint`."
+        )
+
+
+def _is_inside(point: tuple[float, float], ring: list[list[float]]) -> bool:
+    x, z = point
+    inside = False
+    for (start_x, start_z), (end_x, end_z) in zip(ring, ring[1:] + ring[:1]):
+        spans_z = (start_z > z) != (end_z > z)
+        if spans_z and x < start_x + (z - start_z) * (end_x - start_x) / (
+            end_z - start_z
+        ):
+            inside = not inside
+    return inside
 
 
 def _check_space(project: Project, space: str) -> None:

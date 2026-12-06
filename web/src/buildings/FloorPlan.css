@@ -1,0 +1,119 @@
+.plan-frame {
+  display: grid;
+  gap: 8px;
+}
+
+.plan {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+  background: var(--ground, #f3f4f1);
+  border: 2px solid var(--ink, #17201c);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.plan-small {
+  margin: 0;
+  cursor: default;
+}
+
+.plan svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.plan-street {
+  fill: var(--rule, #c9cec8);
+}
+
+.plan-house {
+  fill: var(--paper, #fff);
+  stroke: var(--ink, #17201c);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-room {
+  fill: var(--ground, #f3f4f1);
+  stroke: var(--soft-ink, #55605a);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-marked {
+  fill: var(--tape, #f5c518);
+  stroke: var(--ink, #17201c);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+  touch-action: none;
+}
+
+.plan-small .plan-marked {
+  cursor: default;
+  touch-action: auto;
+}
+
+.plan-window {
+  stroke: var(--blue, #1b5fc1);
+  stroke-width: 6;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.plan-small .plan-window {
+  stroke-width: 4;
+}
+
+.plan-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.plan-street-name {
+  color: var(--ink, #17201c);
+  font-weight: 600;
+}
+
+.plan-room-name {
+  color: var(--soft-ink, #55605a);
+}
+
+.plan-marked-name {
+  z-index: 1;
+  display: grid;
+  padding: 1px 3px;
+  background: var(--tape, #f5c518);
+  font-weight: 700;
+}
+
+.plan-marked-name small {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.plan-small .plan-label {
+  font-size: 11px;
+}
+
+.plan-small .plan-room-name,
+.plan-small .plan-marked-name {
+  display: none;
+}
+
+.plan-readout {
+  font-size: 15px;
+  color: var(--soft-ink, #55605a);
+}
+
+.plan-readout strong {
+  color: var(--ink, #17201c);
+}

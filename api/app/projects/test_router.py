@@ -139,6 +139,54 @@ def test_an_unknown_room_kind_is_422(editor: TestClient, project: Json) -> None:
     assert response.status_code == 422
 
 
+def test_a_room_keeps_its_floor_and_its_spot_in_the_house(
+    editor: TestClient, project: Json
+) -> None:
+    add_room(editor, project["id"])
+    added = add_room(editor, project["id"], level=1, center=[0.5, -1.25])
+
+    assert added.status_code == 201
+    unplaced, placed = added.json()["rooms"]
+    assert (unplaced["level"], unplaced["center"]) == (None, None)
+    assert (placed["level"], placed["center"]) == (1, [0.5, -1.25])
+
+
+def test_a_room_in_the_basement_is_allowed(editor: TestClient, project: Json) -> None:
+    added = add_room(editor, project["id"], level=-1, center=[0, 0])
+
+    assert added.status_code == 201
+
+
+@pytest.mark.parametrize("place", [{"level": 0}, {"center": [0, 0]}])
+def test_a_floor_without_a_spot_or_a_spot_without_a_floor_is_422(
+    editor: TestClient, project: Json, place: Json
+) -> None:
+    response = add_room(editor, project["id"], **place)
+
+    assert response.status_code == 422
+    assert "`level` and `center` together" in str(response.json()["detail"])
+
+
+@pytest.mark.parametrize("level", [-2, 2])
+def test_a_floor_the_building_does_not_have_is_422_and_names_the_floors(
+    editor: TestClient, project: Json, level: int
+) -> None:
+    response = add_room(editor, project["id"], level=level, center=[0, 0])
+
+    assert response.status_code == 422
+    assert "-1 for the basement or to a floor from 0 to 1" in response.json()["detail"]
+    assert editor.get(f"/api/projects/{project['id']}").json()["rooms"] == []
+
+
+def test_a_spot_outside_the_building_is_422_and_names_the_fix(
+    editor: TestClient, project: Json
+) -> None:
+    response = add_room(editor, project["id"], level=0, center=[40, 40])
+
+    assert response.status_code == 422
+    assert "inside `building.footprint`" in response.json()["detail"]
+
+
 @pytest.mark.parametrize("status", ["excluded", "done"])
 def test_price_on_a_line_that_is_not_included_is_422(
     editor: TestClient, project: Json, status: str

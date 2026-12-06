@@ -30,9 +30,14 @@ Place = Literal[
 ]
 RoomKind = Literal["kitchen", "bathroom", "bedroom", "living_room", "other"]
 Vec3 = tuple[float, float, float]
+PointXZ = tuple[float, float]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 NON_NULLABLE_LINE_FIELDS = ("title", "reason", "status", "space")
 PRICE_NEEDS_INCLUDED = "Only included lines take a price, set `price_cents` to null."
+ROOM_PLACE_NEEDS_BOTH = (
+    "A room's place in the house is a floor and a spot, "
+    "send `level` and `center` together or leave both out."
+)
 PLACE_NEEDS_EXTERIOR = (
     "A named place is on the outside of the building, "
     f'set `space` to "{EXTERIOR}" or `place` to null.'
@@ -71,6 +76,14 @@ class RoomCreate(BaseModel):
     width_m: PositiveFloat
     depth_m: PositiveFloat
     height_m: PositiveFloat
+    level: int | None = None
+    center: PointXZ | None = None
+
+    @model_validator(mode="after")
+    def floor_and_spot_together(self) -> Self:
+        if (self.level is None) != (self.center is None):
+            raise ValueError(ROOM_PLACE_NEEDS_BOTH)
+        return self
 
 
 class LineCreate(BaseModel):
@@ -145,6 +158,8 @@ class RoomRead(BaseModel):
     width_m: float
     depth_m: float
     height_m: float
+    level: int | None
+    center: PointXZ | None
 
 
 class LineRead(BaseModel):
