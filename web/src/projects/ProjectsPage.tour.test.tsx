@@ -94,3 +94,19 @@ test('a click on empty model still closes a line with nothing in progress', asyn
 
   expect(screen.queryByLabelText('Ask about this line')).toBeNull()
 })
+
+test('the walk through stops on its own button and moves no further', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  apiResponds(customerView({ lines: [sampleLine(), sampleLine(PORCH)] }))
+  await openProject('/p/p_1')
+
+  await user.click(await screen.findByRole('button', { name: 'Walk me through it' }))
+  await user.click(screen.getByRole('button', { name: 'Stop the walk through' }))
+  act(() => {
+    vi.advanceTimersByTime(PAST_ONE_TOUR_STEP_MS)
+  })
+
+  expect(screen.getByRole('button', { name: 'Walk me through it' })).toBeDefined()
+  expect(screen.getByRole('button', { name: /^Replace the corner trim/ }).getAttribute('aria-expanded')).toBe('true')
+})

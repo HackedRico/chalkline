@@ -25,17 +25,7 @@ type Props = {
   touring: boolean
   spaceNameOf: (spaceId: string) => string
   rowOf: (lineId: string) => RowState
-  onRowChange: (lineId: string, changes: Partial<RowState>) => void
-  onSelectLine: (lineId: string | null) => void
-  onHoverLine: (lineId: string | null) => void
-  onStartAdding: () => void
   onAddLine: (draft: LineDraft) => Promise<boolean>
-  onChangeLine: (lineId: string, draft: LineDraft) => Promise<boolean>
-  onRemoveLine: (lineId: string) => void
-  onPinLine: (lineId: string) => void
-  onAsk: (lineId: string, text: string) => Promise<boolean>
-  onAddPhoto: (lineId: string, photo: File) => void
-  onOpenPhoto: (lineId: string, photoId: string) => void
   onStartAgreeing: () => void
   onToggleTour: () => void
 }
@@ -70,7 +60,7 @@ function AgreementStatus({ project, role }: { project: Project; role: Role }) {
 }
 
 export function ScopePanel(props: Props) {
-  const { project, role, numbers, selectedLineId, onSelectLine } = props
+  const { project, role, numbers, selectedLineId } = props
   const [newLine, setNewLine] = useState<LineFormValues | null>(null)
   const [linkNote, setLinkNote] = useState<LinkNote>('none')
   const groups = groupByStatus(project.lines)
@@ -149,15 +139,6 @@ export function ScopePanel(props: Props) {
                       selected={line.id === selectedLineId}
                       hot={line.id === props.hotLineId}
                       row={props.rowOf(line.id)}
-                      onRowChange={(changes) => props.onRowChange(line.id, changes)}
-                      onSelect={() => onSelectLine(line.id === selectedLineId ? null : line.id)}
-                      onHover={(hovering) => props.onHoverLine(hovering ? line.id : null)}
-                      onPin={() => props.onPinLine(line.id)}
-                      onChange={(draft) => props.onChangeLine(line.id, draft)}
-                      onRemove={() => props.onRemoveLine(line.id)}
-                      onAsk={(text) => props.onAsk(line.id, text)}
-                      onAddPhoto={(photo) => props.onAddPhoto(line.id, photo)}
-                      onOpenPhoto={(photoId) => props.onOpenPhoto(line.id, photoId)}
                     />
                   ))}
                 </ul>
@@ -189,10 +170,7 @@ export function ScopePanel(props: Props) {
             <button
               type="button"
               className="button button-primary"
-              onClick={() => {
-                props.onStartAdding()
-                setNewLine(formValuesOf(EMPTY_LINE))
-              }}
+              onClick={() => setNewLine(formValuesOf(EMPTY_LINE))}
               disabled={newLine !== null}
             >
               Add a line

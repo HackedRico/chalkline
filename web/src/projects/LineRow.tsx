@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { formValuesOf, type LineDraft } from './lineDraft.ts'
+import { formValuesOf } from './lineDraft.ts'
 import { LineForm } from './LineForm.tsx'
 import { AddPhotoButton, LinePhotos } from './LinePhotos.tsx'
 import { formatCents } from './money.ts'
@@ -8,6 +8,7 @@ import { NO_UPLOAD } from './photoUpload.ts'
 import { PLACE_LABELS, isPinned, placeShown } from './places.ts'
 import { Questions } from './Questions.tsx'
 import { EXTERIOR, type Role, type ScopeLine } from './schemas.ts'
+import { useScopeActions } from './scopeActions.ts'
 import { StatusBadge } from './StatusBadge.tsx'
 import { READING, type RowState } from './useRowStates.ts'
 
@@ -20,15 +21,6 @@ type Props = {
   selected: boolean
   hot: boolean
   row: RowState
-  onRowChange: (changes: Partial<RowState>) => void
-  onSelect: () => void
-  onHover: (hovering: boolean) => void
-  onPin: () => void
-  onChange: (draft: LineDraft) => Promise<boolean>
-  onRemove: () => void
-  onAsk: (text: string) => Promise<boolean>
-  onAddPhoto: (photo: File) => void
-  onOpenPhoto: (photoId: string) => void
 }
 
 function questionTag(line: ScopeLine, role: Role): string | null {
@@ -42,9 +34,11 @@ function rowClass(selected: boolean, hot: boolean): string {
 }
 
 export function LineRow(props: Props) {
-  const { line, number, role, selected, onSelect, onHover, onPin, onChange, onRemove } = props
-  const { row, onRowChange } = props
+  const { line, number, role, selected, row } = props
   const { mode } = row
+  const actions = useScopeActions()
+  const onRowChange = (changes: Partial<RowState>) => actions.changeRow(line.id, changes)
+  const onHover = (hovering: boolean) => actions.hover(hovering ? line.id : null)
   const rowRef = useRef<HTMLLIElement>(null)
   const canEdit = role === 'contractor'
   const question = questionTag(line, role)
@@ -61,7 +55,7 @@ export function LineRow(props: Props) {
         type="button"
         className="line-head line-row"
         aria-expanded={selected}
-        onClick={onSelect}
+        onClick={() => actions.select(selected ? null : line.id)}
         onMouseEnter={() => onHover(true)}
         onMouseLeave={() => onHover(false)}
         onFocus={() => onHover(true)}
@@ -91,19 +85,19 @@ export function LineRow(props: Props) {
             line={line}
             canEdit={canEdit}
             upload={row.upload}
-            onOpen={props.onOpenPhoto}
+            onOpen={(photoId) => actions.openPhoto(line.id, photoId)}
             onDismissFailure={() => onRowChange({ upload: NO_UPLOAD })}
           />
           {canEdit && (
             <div className="row-actions">
-              <button type="button" className="button button-primary" onClick={onPin}>
+              <button type="button" className="button button-primary" onClick={() => actions.pin(line.id)}>
                 {pinned ? 'Move the pin' : 'Pin it on the model'}
               </button>
               <AddPhotoButton
                 line={line}
                 number={number}
                 upload={row.upload}
-                onAdd={props.onAddPhoto}
+                onAdd={(photo) => actions.addPhoto(line.id, photo)}
               />
               <button
                 type="button"
@@ -128,7 +122,7 @@ export function LineRow(props: Props) {
             role={role}
             draft={row.question}
             onDraftChange={(question) => onRowChange({ question })}
-            onAsk={props.onAsk}
+            onAsk={(text) => actions.ask(line.id, text)}
           />
         </div>
       )}
@@ -138,7 +132,7 @@ export function LineRow(props: Props) {
             {`Remove line ${number}? Its questions, its photos and its pin go with it.`}
           </p>
           <div className="row-actions">
-            <button type="button" className="button button-primary" onClick={onRemove}>
+            <button type="button" className="button button-primary" onClick={() => actions.remove(line.id)}>
               Yes, remove it
             </button>
             <button type="button" className="button" onClick={() => onRowChange({ mode: READING })}>
@@ -156,7 +150,7 @@ export function LineRow(props: Props) {
             onChange={(values) => onRowChange({ mode: { kind: 'editing', values } })}
             onCancel={() => onRowChange({ mode: READING })}
             onSubmit={async (draft) => {
-              const saved = await onChange(draft)
+              const saved = await actions.change(line.id, draft)
               if (saved) onRowChange({ mode: READING })
               return saved
             }}
