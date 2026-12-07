@@ -46,6 +46,19 @@ test('a new line is pinned where the contractor clicks the model', async () => {
   expect(sentEditKey(fetchMock, 1)).toBe('k_1')
 })
 
+test('a price above what the API takes is not sent, and the form says the limit', async () => {
+  const fetchMock = apiResponds(sampleProject({ lines: [], included_total_cents: 0 }))
+  await openProject('/p/p_1#key=k_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
+  await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
+  await userEvent.type(screen.getByLabelText('Price for this line'), '20,000,000')
+  await userEvent.click(screen.getByRole('button', { name: 'Add, then pin it' }))
+
+  expect(screen.getByRole('alert').textContent).toContain('up to $10,000,000')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
 test('clicking a pin shows that line and its reason', async () => {
   apiResponds(customerView())
   await openProject('/p/p_1')
