@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 import httpx
+from fastapi import status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -33,6 +34,7 @@ from app.buildings.survey import (
     describe,
     face_street,
 )
+from app.shared.errors import DomainError
 
 __all__ = [
     "LOOKUP_RESPONSES",
@@ -71,10 +73,14 @@ class Near:
     pinpoints: Literal["street", "area"]
 
 
-class AddressNotFound(LookupError):
+class AddressNotFound(DomainError):
     def __init__(self, message: str, near: Near | None = None) -> None:
         super().__init__(message)
         self.near = near
+
+    def body(self) -> dict[str, object]:
+        near = None if self.near is None else dataclasses.asdict(self.near)
+        return {"detail": str(self), "near": near}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -85,8 +91,8 @@ class PickedSpot(sources.AddressMatch):
 type Located = sources.CensusMatch | sources.NominatimMatch | PickedSpot
 
 
-class SourcesUnavailable(RuntimeError):
-    pass
+class SourcesUnavailable(DomainError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
 
 @dataclasses.dataclass(frozen=True)

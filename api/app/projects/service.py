@@ -4,6 +4,7 @@ import secrets
 from io import BytesIO
 from typing import Any
 
+from fastapi import status
 from PIL import Image, ImageOps
 from sqlalchemy import ColumnElement, ScalarSelect, func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -29,6 +30,7 @@ from app.projects.schemas import (
     RoomCreate,
     RoomLayout,
 )
+from app.shared.errors import DomainError
 
 EDIT_KEY_BYTES = 16
 BASEMENT_LEVEL = -1
@@ -57,39 +59,39 @@ PLACE_NEEDS_EXTERIOR = (
 )
 
 
-class NotFound(LookupError):
+class NotFound(DomainError):
+    status_code = status.HTTP_404_NOT_FOUND
+
+
+class InvalidScope(DomainError):
     pass
 
 
-class InvalidScope(ValueError):
+class RoomOutOfPlace(DomainError):
     pass
 
 
-class RoomOutOfPlace(ValueError):
+class LayoutOutOfRoom(DomainError):
     pass
 
 
-class LayoutOutOfRoom(ValueError):
+class EditNotAllowed(DomainError):
+    status_code = status.HTTP_403_FORBIDDEN
+
+
+class AgreementNotAllowed(DomainError):
+    status_code = status.HTTP_403_FORBIDDEN
+
+
+class ScopeChanged(DomainError):
+    status_code = status.HTTP_409_CONFLICT
+
+
+class UnreadablePhoto(DomainError):
     pass
 
 
-class EditNotAllowed(PermissionError):
-    pass
-
-
-class AgreementNotAllowed(PermissionError):
-    pass
-
-
-class ScopeChanged(Exception):
-    pass
-
-
-class UnreadablePhoto(ValueError):
-    pass
-
-
-class TooManyQuestions(ValueError):
+class TooManyQuestions(DomainError):
     pass
 
 

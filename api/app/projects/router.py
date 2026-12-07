@@ -1,5 +1,3 @@
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import (
@@ -57,33 +55,10 @@ JPEG_REQUEST_BODY = {
 }
 
 
-@contextmanager
-def http_errors() -> Iterator[None]:
-    try:
-        yield
-    except service.NotFound as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
-    except (service.EditNotAllowed, service.AgreementNotAllowed) as error:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from error
-    except service.ScopeChanged as error:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except (
-        service.InvalidScope,
-        service.RoomOutOfPlace,
-        service.UnreadablePhoto,
-        service.LayoutOutOfRoom,
-        service.TooManyQuestions,
-    ) as error:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
-        ) from error
-
-
 def require_edit_key(
     project_id: str, session: SessionDep, edit_key: EditKey = None
 ) -> None:
-    with http_errors():
-        service.require_edit_key(session, project_id, edit_key)
+    service.require_edit_key(session, project_id, edit_key)
 
 
 EDITORS_ONLY = [Depends(require_edit_key)]
@@ -129,8 +104,7 @@ def create_project(payload: ProjectCreate, session: SessionDep) -> ProjectCreate
 def get_project(
     project_id: str, session: SessionDep, edit_key: EditKey = None
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(edit_key, service.get_project(session, project_id))
+    return shown_to(edit_key, service.get_project(session, project_id))
 
 
 @router.post(
@@ -141,16 +115,14 @@ def get_project(
 def add_room(
     project_id: str, payload: RoomCreate, session: SessionDep, edit_key: EditKey = None
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(edit_key, service.add_room(session, project_id, payload))
+    return shown_to(edit_key, service.add_room(session, project_id, payload))
 
 
 @router.delete("/{project_id}/rooms/{room_id}", dependencies=EDITORS_ONLY)
 def delete_room(
     project_id: str, room_id: str, session: SessionDep, edit_key: EditKey = None
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(edit_key, service.delete_room(session, project_id, room_id))
+    return shown_to(edit_key, service.delete_room(session, project_id, room_id))
 
 
 @router.put("/{project_id}/rooms/{room_id}/layout", dependencies=EDITORS_ONLY)
@@ -161,20 +133,16 @@ def set_room_layout(
     session: SessionDep,
     edit_key: EditKey = None,
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(
-            edit_key, service.set_room_layout(session, project_id, room_id, payload)
-        )
+    return shown_to(
+        edit_key, service.set_room_layout(session, project_id, room_id, payload)
+    )
 
 
 @router.delete("/{project_id}/rooms/{room_id}/layout", dependencies=EDITORS_ONLY)
 def clear_room_layout(
     project_id: str, room_id: str, session: SessionDep, edit_key: EditKey = None
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(
-            edit_key, service.clear_room_layout(session, project_id, room_id)
-        )
+    return shown_to(edit_key, service.clear_room_layout(session, project_id, room_id))
 
 
 @router.post(
@@ -185,8 +153,7 @@ def clear_room_layout(
 def add_line(
     project_id: str, payload: LineCreate, session: SessionDep, edit_key: EditKey = None
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(edit_key, service.add_line(session, project_id, payload))
+    return shown_to(edit_key, service.add_line(session, project_id, payload))
 
 
 @router.patch("/{project_id}/lines/{line_id}", dependencies=EDITORS_ONLY)
@@ -197,18 +164,16 @@ def update_line(
     session: SessionDep,
     edit_key: EditKey = None,
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(
-            edit_key, service.update_line(session, project_id, line_id, payload)
-        )
+    return shown_to(
+        edit_key, service.update_line(session, project_id, line_id, payload)
+    )
 
 
 @router.delete("/{project_id}/lines/{line_id}", dependencies=EDITORS_ONLY)
 def delete_line(
     project_id: str, line_id: str, session: SessionDep, edit_key: EditKey = None
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(edit_key, service.delete_line(session, project_id, line_id))
+    return shown_to(edit_key, service.delete_line(session, project_id, line_id))
 
 
 @router.post(
@@ -224,8 +189,7 @@ def add_photo(
     session: SessionDep,
     edit_key: EditKey = None,
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(edit_key, service.add_photo(session, project_id, line_id, jpeg))
+    return shown_to(edit_key, service.add_photo(session, project_id, line_id, jpeg))
 
 
 @router.delete(
@@ -238,10 +202,9 @@ def delete_photo(
     session: SessionDep,
     edit_key: EditKey = None,
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(
-            edit_key, service.delete_photo(session, project_id, line_id, photo_id)
-        )
+    return shown_to(
+        edit_key, service.delete_photo(session, project_id, line_id, photo_id)
+    )
 
 
 @router.get(
@@ -250,8 +213,7 @@ def delete_photo(
 def get_photo(
     project_id: str, line_id: str, photo_id: str, session: SessionDep
 ) -> Response:
-    with http_errors():
-        jpeg = service.photo_jpeg(session, project_id, line_id, photo_id)
+    jpeg = service.photo_jpeg(session, project_id, line_id, photo_id)
     return Response(jpeg, media_type=JPEG, headers=PHOTO_HEADERS)
 
 
@@ -262,8 +224,7 @@ def get_photo(
 def get_photo_thumbnail(
     project_id: str, line_id: str, photo_id: str, session: SessionDep
 ) -> Response:
-    with http_errors():
-        jpeg = service.photo_thumbnail(session, project_id, line_id, photo_id)
+    jpeg = service.photo_thumbnail(session, project_id, line_id, photo_id)
     return Response(jpeg, media_type=JPEG, headers=PHOTO_HEADERS)
 
 
@@ -277,10 +238,9 @@ def ask(
     session: SessionDep,
     edit_key: EditKey = None,
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(
-            edit_key, service.ask(session, project_id, line_id, edit_key, payload.text)
-        )
+    return shown_to(
+        edit_key, service.ask(session, project_id, line_id, edit_key, payload.text)
+    )
 
 
 @router.post("/{project_id}/agreement")
@@ -290,7 +250,6 @@ def agree(
     session: SessionDep,
     edit_key: EditKey = None,
 ) -> ProjectRead:
-    with http_errors():
-        return shown_to(
-            edit_key, service.agree(session, project_id, edit_key, payload.revision)
-        )
+    return shown_to(
+        edit_key, service.agree(session, project_id, edit_key, payload.revision)
+    )
