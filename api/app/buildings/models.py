@@ -12,14 +12,15 @@ class Building(Base):
             "uq_buildings_geocoded_address",
             "address",
             unique=True,
-            sqlite_where=text("NOT picked"),
-            postgresql_where=text("NOT picked"),
+            sqlite_where=text("NOT picked AND NOT superseded"),
+            postgresql_where=text("NOT picked AND NOT superseded"),
         ),
     )
 
     id: Mapped[str] = mapped_column(primary_key=True, default=lambda: new_id("b"))
     address: Mapped[str]
     picked: Mapped[bool] = mapped_column(default=False)
+    superseded: Mapped[bool] = mapped_column(default=False)
     lat: Mapped[float]
     lon: Mapped[float]
     footprint: Mapped[list[list[float]]] = mapped_column(JSON)

@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -62,19 +62,6 @@ ROADS_ASKED_WITHIN_M = 250
 SOURCES_ASKED_AT_ONCE = 4
 AERIAL_SIDE_M = 200.0
 AERIAL_SIZE_PX = 1536
-SURVEYED_FIELDS = (
-    "lat",
-    "lon",
-    "footprint",
-    "levels",
-    "height_m",
-    "roof_shape",
-    "year_built",
-    "living_area_sqft",
-    "street_direction",
-    "sources",
-    "unanswered",
-)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -188,14 +175,21 @@ def _answered[T](reply: T | sources.NoAnswer) -> T | None:
 def _find(session: Session, matched_address: str) -> Building | None:
     return session.scalar(
         select(Building).where(
-            Building.address == matched_address, Building.picked.is_(False)
+            Building.address == matched_address,
+            Building.picked.is_(False),
+            Building.superseded.is_(False),
         )
     )
 
 
-def _saved(session: Session, building: Building) -> Building:
+def _saved(
+    session: Session, building: Building, aerial: bytes | None = None
+) -> Building:
     session.add(building)
     try:
+        session.flush()
+        if aerial is not None:
+            session.add(BuildingAerial(building_id=building.id, jpeg=aerial))
         session.commit()
     except IntegrityError:
         session.rollback()
@@ -209,17 +203,16 @@ def _saved(session: Session, building: Building) -> Building:
 def _improved(session: Session, known: Building, fresh: Building) -> Building:
     if len(fresh.unanswered) >= len(known.unanswered):
         return known
-    has_aerial = session.get(BuildingAerial, known.id) is not None
-    if has_aerial and (fresh.lat, fresh.lon) == (known.lat, known.lon):
+    known.superseded = True
+    session.flush()
+    aerial = session.scalar(
+        select(BuildingAerial.jpeg).where(BuildingAerial.building_id == known.id)
+    )
+    if (fresh.lat, fresh.lon) != (known.lat, known.lon):
+        aerial = None
+    if aerial is not None:
         credit_aerial(fresh)
-    else:
-        session.execute(
-            delete(BuildingAerial).where(BuildingAerial.building_id == known.id)
-        )
-    for field in SURVEYED_FIELDS:
-        setattr(known, field, getattr(fresh, field))
-    session.commit()
-    return known
+    return _saved(session, fresh, aerial)
 
 
 def _nominatim_match(

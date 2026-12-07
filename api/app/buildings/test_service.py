@@ -593,19 +593,34 @@ def test_rectangle_from_an_overpass_outage_is_replaced_on_the_next_lookup(
 ) -> None:
     network.override(OVERPASS_HOST, unreachable)
     during_outage = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
-    rectangle = during_outage.footprint
     waiting_for = during_outage.unanswered
     network.override(OVERPASS_HOST, recorded)
 
     afterward = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+    next_time = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
 
     assert sources.OPENSTREETMAP.name in waiting_for
-    assert afterward.id == during_outage.id
+    assert afterward.id != during_outage.id
     assert afterward.is_final
-    assert len(rectangle) == 4
     assert len(afterward.footprint) > 4
     assert used_for(afterward, "OpenStreetMap") == ["footprint, height and roof shape"]
-    assert session.scalar(select(func.count()).select_from(Building)) == 1
+    assert next_time.id == afterward.id
+    assert session.scalar(select(func.count()).select_from(Building)) == 2
+
+
+def test_a_replaced_rectangle_stays_as_it_was_for_whoever_uses_it(
+    session: Session, network: FakeNetwork
+) -> None:
+    network.override(OVERPASS_HOST, unreachable)
+    during_outage = service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+    rectangle = during_outage.footprint
+    network.override(OVERPASS_HOST, recorded)
+
+    service.find_or_create(session, HOUSE_WITHOUT_NOMINATIM_POLYGON)
+    session.expire_all()
+
+    assert service.get(session, during_outage.id).footprint == rectangle
+    assert len(rectangle) == 4
 
 
 def test_lookup_during_the_same_outage_keeps_the_building(
@@ -644,7 +659,7 @@ def test_year_and_area_missed_in_a_maryland_outage_arrive_on_the_next_lookup(
 
     afterward = service.find_or_create(session, HOUSE)
 
-    assert afterward.id == during_outage.id
+    assert afterward.id != during_outage.id
     assert year_during_outage is None
     assert (afterward.year_built, afterward.living_area_sqft) == (1918, 1712)
 
@@ -759,7 +774,7 @@ def test_outline_missed_in_a_usa_structures_outage_arrives_on_the_next_lookup(
         "OpenStreetMap has no building within 60 m "
         "and USA Structures did not answer"
     )
-    assert afterward.id == during_outage.id
+    assert afterward.id != during_outage.id
     assert used_for(afterward, USA_STRUCTURES_CREDIT)[0].startswith("footprint")
 
 
@@ -955,7 +970,7 @@ def test_photo_missed_in_an_imagery_outage_arrives_on_the_next_request(
     assert used_for(building, NAIP_CREDIT) == ["aerial photo of the site"]
 
 
-def test_photo_of_a_building_improved_in_place_is_kept(
+def test_photo_of_a_building_improved_at_the_same_spot_is_kept(
     session: Session, network: FakeNetwork
 ) -> None:
     network.override(NAIP_HOST, answer_with_a_photo)
