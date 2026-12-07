@@ -109,7 +109,7 @@ def network(monkeypatch: pytest.MonkeyPatch) -> FakeNetwork:
     monkeypatch.setattr(
         sources, "open_client", functools.partial(sources.open_client, fake)
     )
-    monkeypatch.setattr(sources, "nominatim_throttle", sources.Throttle(0, 0))
+    monkeypatch.setattr(sources.nominatim, "nominatim_throttle", sources.Throttle(0, 0))
     return fake
 
 

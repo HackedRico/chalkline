@@ -109,7 +109,9 @@ def test_maryland_is_not_asked_about_a_zip_code_that_is_not_five_digits(
 def test_a_nominatim_search_that_would_wait_too_long_gives_no_answer_at_once(
     network: FakeNetwork, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(sources, "nominatim_throttle", sources.Throttle(60, 1))
+    monkeypatch.setattr(
+        sources.nominatim, "nominatim_throttle", sources.Throttle(60, 1)
+    )
 
     with sources.open_client() as client:
         sources.nominatim_search(client, "7403 Dartmouth Ave, College Park, MD")
