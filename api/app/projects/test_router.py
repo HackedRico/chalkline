@@ -1,3 +1,4 @@
+import string
 from typing import Any
 
 import pytest
@@ -13,6 +14,8 @@ STAIN = solid_jpeg(900, 1600, "khaki")
 JPEG = {"Content-Type": "image/jpeg"}
 PHOTOS_PER_LINE = 20
 MEGABYTE = 1024 * 1024
+GUESSPROOF_ID_CHARACTERS = 22
+URL_SAFE = set(string.ascii_letters + string.digits + "-_")
 
 type Json = dict[str, Any]
 
@@ -59,6 +62,13 @@ def test_created_project_has_the_contract_shape(project: Json) -> None:
     assert project["included_total_cents"] == 0
     assert project["can_edit"] is True
     assert project["edit_key"].startswith("k_")
+
+
+def test_a_project_id_is_too_long_to_guess(project: Json) -> None:
+    random_part = project["id"].removeprefix("p_")
+
+    assert len(random_part) >= GUESSPROOF_ID_CHARACTERS
+    assert set(random_part) <= URL_SAFE
 
 
 def test_project_round_trip_from_lines_to_agreement(

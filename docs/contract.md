@@ -76,7 +76,7 @@ A Project is what the UI calls a job. The API, the code and this file say projec
 
 ```json
 {
-  "id": "p_k2m8xq",
+  "id": "p_Xq7TgF0bR2mVw9LkA1sYeQ",
   "title": "Trim repair",
   "contractor_name": "Harlan & Sons",
   "customer_name": "Sam Rivera",
@@ -103,9 +103,9 @@ A Project is what the UI calls a job. The API, the code and this file say projec
       ],
       "photos": [
         {
-          "id": "ph_4t7c2m",
-          "url": "/api/projects/p_k2m8xq/lines/l_1/photos/ph_4t7c2m.jpg",
-          "thumbnail_url": "/api/projects/p_k2m8xq/lines/l_1/photos/ph_4t7c2m/thumbnail.jpg"
+          "id": "ph_3nVd8KcQe0TzWm1yB5hRjA",
+          "url": "/api/projects/p_Xq7TgF0bR2mVw9LkA1sYeQ/lines/l_1/photos/ph_3nVd8KcQe0TzWm1yB5hRjA.jpg",
+          "thumbnail_url": "/api/projects/p_Xq7TgF0bR2mVw9LkA1sYeQ/lines/l_1/photos/ph_3nVd8KcQe0TzWm1yB5hRjA/thumbnail.jpg"
         }
       ]
     }
@@ -115,6 +115,7 @@ A Project is what the UI calls a job. The API, the code and this file say projec
 }
 ```
 
+- Every id is a short prefix, such as `p_` for a project, then 22 random URL-safe characters, so a project id cannot be guessed. The customer's link is the project id and nothing else.
 - `status` is `included`, `excluded` or `done`.
 - `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
 - A room's `kind` is `kitchen`, `bathroom`, `bedroom`, `living_room` or `other`. The viewer furnishes the first four with typical fixtures. `other` is an empty room.
