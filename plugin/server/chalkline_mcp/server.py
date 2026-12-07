@@ -9,17 +9,8 @@ from chalkline_mcp.tools import ChalklineTools
 
 DEFAULT_API_URL = "http://localhost:8000"
 DEFAULT_WEB_URL = "http://localhost:5173"
-CENSUS_SECONDS = 15.0
-NOMINATIM_WAIT_AND_SEARCH_SECONDS = 1.0 + 10.0
-OVERPASS_MIRRORS_SECONDS = 2 * 40.0
-MARYLAND_SECONDS = 15.0
-SLOWEST_ADDRESS_LOOKUP_SECONDS = (
-    CENSUS_SECONDS
-    + NOMINATIM_WAIT_AND_SEARCH_SECONDS
-    + OVERPASS_MIRRORS_SECONDS
-    + MARYLAND_SECONDS
-)
-API_TIMEOUT_SECONDS = SLOWEST_ADDRESS_LOOKUP_SECONDS + 30.0
+API_TIMEOUT_SECONDS = 150.0
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 INSTRUCTIONS = (
     "Chalkline pins a contractor's scope of work to a 3D model of the customer's building. "
@@ -28,10 +19,27 @@ INSTRUCTIONS = (
     "then give the contractor and customer links."
 )
 
+
+class InsecureApiUrl(ValueError):
+    pass
+
+
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 ADDS_DATA = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, open_world_hint=False
 )
+
+
+def checked_api_url(url: str) -> str:
+    parsed = httpx.URL(url)
+    if parsed.scheme == "https":
+        return url
+    if parsed.scheme == "http" and parsed.host in LOCAL_HOSTS:
+        return url
+    raise InsecureApiUrl(
+        f"`CHALKLINE_API_URL` is {url}, but the edit key travels in a request header. "
+        "Use an https URL, or http only for localhost."
+    )
 
 
 def build_server(tools: ChalklineTools) -> MCPServer:
@@ -88,7 +96,7 @@ def build_server(tools: ChalklineTools) -> MCPServer:
 
 def main() -> None:
     http = httpx.Client(
-        base_url=os.environ.get("CHALKLINE_API_URL", DEFAULT_API_URL),
+        base_url=checked_api_url(os.environ.get("CHALKLINE_API_URL", DEFAULT_API_URL)),
         timeout=API_TIMEOUT_SECONDS,
     )
     tools = ChalklineTools(

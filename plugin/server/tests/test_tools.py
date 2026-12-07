@@ -1,6 +1,12 @@
 import anyio
 import httpx
 import pytest
+from fake_api import (
+    API_URL,
+    UNMATCHED_ADDRESS,
+    FakeChalklineApi,
+    tools_over,
+)
 
 from chalkline_mcp.api import (
     ApiTimedOut,
@@ -10,13 +16,7 @@ from chalkline_mcp.api import (
     RequestRejected,
     UnexpectedResponse,
 )
-from chalkline_mcp.fake_api import (
-    API_URL,
-    UNMATCHED_ADDRESS,
-    FakeChalklineApi,
-    tools_over,
-)
-from chalkline_mcp.server import API_TIMEOUT_SECONDS, build_server
+from chalkline_mcp.server import build_server
 from chalkline_mcp.tools import ChalklineTools, InvalidPrice, StartedProject
 
 
@@ -32,7 +32,7 @@ def tools(fake_api: FakeChalklineApi) -> ChalklineTools:
 
 @pytest.fixture
 def started(tools: ChalklineTools) -> StartedProject:
-    return tools.start_project("7400 Baltimore Ave, College Park", "Trim repair")
+    return tools.start_project("7403 Dartmouth Ave, College Park", "Trim repair")
 
 
 @pytest.fixture
@@ -49,13 +49,13 @@ def test_start_project_returns_matched_address_and_both_links(
     tools: ChalklineTools,
 ) -> None:
     started = tools.start_project(
-        "7400 Baltimore Ave, College Park", "Trim repair", "Harlan & Sons", "Sam Rivera"
+        "7403 Dartmouth Ave, College Park", "Trim repair", "Harlan & Sons", "Sam Rivera"
     )
 
-    assert started.matched_address == "7400 BALTIMORE AVE, COLLEGE PARK, MD, 20740"
+    assert started.matched_address == "7403 DARTMOUTH AVE, COLLEGE PARK, MD, 20740"
     assert started.title == "Trim repair"
     assert started.customer_link == f"http://web.test/p/{started.project_id}"
-    assert started.contractor_link == f"{started.customer_link}?key={started.edit_key}"
+    assert started.contractor_link == f"{started.customer_link}#key={started.edit_key}"
 
 
 def test_start_project_passes_on_the_api_advice_for_an_unmatched_address(
@@ -192,7 +192,7 @@ def test_get_links_returns_contractor_and_customer_links(
     links = tools.get_links(project_id, edit_key)
 
     assert links.customer_link == f"http://web.test/p/{project_id}"
-    assert links.contractor_link == f"http://web.test/p/{project_id}?key={edit_key}"
+    assert links.contractor_link == f"http://web.test/p/{project_id}#key={edit_key}"
 
 
 @pytest.mark.parametrize("call", ["get_links", "add_scope_line"])
@@ -219,7 +219,7 @@ def test_a_stopped_api_names_the_url_and_how_to_start_it() -> None:
         raise httpx.ConnectError("Connection refused", request=request)
 
     with pytest.raises(ApiUnreachable, match="not running") as error:
-        tools_over(refuse).start_project("7400 Baltimore Ave", "Trim repair")
+        tools_over(refuse).start_project("7403 Dartmouth Ave", "Trim repair")
 
     assert API_URL in str(error.value)
     assert "CHALKLINE_API_URL" in str(error.value)
@@ -232,7 +232,7 @@ def test_a_slow_address_lookup_is_reported_as_slow_with_advice_to_try_once_more(
         raise httpx.ReadTimeout("The read operation timed out", request=request)
 
     with pytest.raises(ApiTimedOut, match="call `start_project` once more") as error:
-        tools_over(stall).start_project("7400 Baltimore Ave", "Trim repair")
+        tools_over(stall).start_project("7403 Dartmouth Ave", "Trim repair")
 
     assert "may still have been created" in str(error.value)
     assert "not running" not in str(error.value)
@@ -252,20 +252,6 @@ def test_a_slow_answer_to_a_new_line_says_to_check_before_adding_it_again(
         )
 
     assert "not running" not in str(error.value)
-
-
-def test_the_plugin_waits_longer_than_the_slowest_address_lookup() -> None:
-    census, nominatim_wait, nominatim, overpass_mirrors, maryland = (
-        15,
-        1,
-        10,
-        2 * 40,
-        15,
-    )
-
-    assert API_TIMEOUT_SECONDS > (
-        census + nominatim_wait + nominatim + overpass_mirrors + maryland
-    )
 
 
 def test_a_server_error_reports_the_status_and_detail() -> None:

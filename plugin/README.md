@@ -38,12 +38,12 @@ The first command shows `chalkline@chalkline-local` as `installed, enabled`. The
 Start the app with `scripts/dev`, then in another terminal:
 
 ```sh
-codex exec "Start a job at 7400 Baltimore Ave, College Park for trim repair. Replace the front left and back left corner boards for \$450 each, patch the rake board by the driveway for \$300, garage door trim is not included."
+codex exec "Start a job at 7403 Dartmouth Ave, College Park for trim repair. Replace the front left and back left corner boards for \$450 each, patch the rake board by the driveway for \$300, garage door trim is not included."
 ```
 
 Codex starts the project, adds four lines, and replies with a $1,200.00 included total and two links:
 
-- `http://localhost:5173/p/<id>?key=<edit key>` for the contractor, to check the pins and pin the remaining lines on the model. This link can change the scope.
+- `http://localhost:5173/p/<id>#key=<edit key>` for the contractor, to check the pins and pin the remaining lines on the model. This link can change the scope.
 - `http://localhost:5173/p/<id>` for the customer. This link can view, ask and agree.
 
 The two corner boards are pinned when you open either link, because the contractor named those corners. The rake board and the garage door trim are not, because "by the driveway" and "garage door" are not places Chalkline knows. Codex says which lines still need a pin.
@@ -71,6 +71,8 @@ The server reads `CHALKLINE_API_URL`, default `http://localhost:8000`, and `CHAL
 
 The `env` object goes inside the `chalkline` entry, beside `cwd`.
 
+`CHALKLINE_API_URL` must use https unless it points at `localhost`, `127.0.0.1` or `::1`. The edit key travels in a request header, so the server refuses to start with a plain http URL to another machine.
+
 ## Uninstall
 
 ```sh
@@ -86,4 +88,4 @@ uv run pytest -q
 uv run ruff check . && uv run ruff format --check .
 ```
 
-The tests run every tool against a fake Chalkline API built on `httpx.MockTransport`, so they need no network and no running API. `scripts/test` and `scripts/check` at the repo root run them too.
+The tests in `tests/` need no network and no running API. `test_tools.py` runs every tool against a fake Chalkline API built on `httpx.MockTransport`, including the timeouts and errors that the real API seldom gives. `test_api_contract.py` runs the tools against the real API in `api/` through FastAPI's `TestClient`, with the address lookups replayed from `api/app/buildings/fixtures/`. To make that work, pytest puts `../../api` on the import path, and the dev dependency group lists the packages the API imports. `scripts/test` and `scripts/check` at the repo root run these tests too.

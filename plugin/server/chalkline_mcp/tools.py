@@ -109,7 +109,7 @@ class ChalklineTools:
         address: Annotated[
             str,
             Field(
-                description="Street address with city, e.g. '7400 Baltimore Ave, College Park, MD'."
+                description="Street address with city, e.g. '7403 Dartmouth Ave, College Park, MD'."
             ),
         ],
         title: Annotated[
@@ -233,6 +233,6 @@ class ChalklineTools:
         customer_link = f"{self._web_url}/p/{project_id}"
         return ProjectLinks(
             project_id=project_id,
-            contractor_link=f"{customer_link}?key={quote(edit_key, safe='')}",
+            contractor_link=f"{customer_link}#key={quote(edit_key, safe='')}",
             customer_link=customer_link,
         )

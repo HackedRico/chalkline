@@ -82,16 +82,7 @@ def error_detail(response: httpx.Response) -> str:
         detail = response.json().get("detail")
     except ValueError, AttributeError:
         return response.text.strip()[:200] or response.reason_phrase
-    if isinstance(detail, list):
-        return "; ".join(
-            f"{field_name(item)}: {item.get('msg', '')}" for item in detail
-        )
     return str(detail).rstrip(".")
-
-
-def field_name(validation_item: dict[str, Any]) -> str:
-    location = [str(part) for part in validation_item.get("loc", []) if part != "body"]
-    return ".".join(location) or "request"
 
 
 def project_path(project_id: str) -> str:
