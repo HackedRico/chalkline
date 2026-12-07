@@ -69,6 +69,7 @@ def http_errors() -> Iterator[None]:
         service.RoomOutOfPlace,
         service.UnreadablePhoto,
         service.LayoutOutOfRoom,
+        service.TooManyQuestions,
     ) as error:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)

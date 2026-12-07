@@ -163,6 +163,13 @@ Routes:
 - `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
 - `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing. A request with the project's edit key returns 403 with the detail "Only the customer agrees to the scope. Send them the customer's link and they agree from there." `agreed_at` records that someone with the customer's link agreed, not who that person was.
 
+Limits. Each of these returns 422 with a detail that names the field and the limit:
+
+- `address` and `title` at most 200 characters, `contractor_name`, `customer_name` and a room's `name` at most 100, `reason` and a question's `text` at most 2000, and `space` at most 64.
+- `price_cents` from 0 to 100000000, which is $1,000,000.
+- Every number in a room, a layout or an `anchor` must be finite. JSON `NaN` and `Infinity`, and numbers too large for a double, are refused.
+- A project holds at most 500 questions across its lines. The next one returns 422 with a detail that says to talk the rest over in person.
+
 Every route that adds, changes or removes a line, a room, a room's layout or a photo sets `agreed_at` back to null and adds 1 to `revision`. A question does neither, and neither does a layout route that leaves the layout as it was.
 
 ## Web

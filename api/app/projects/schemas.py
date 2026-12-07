@@ -6,9 +6,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    NonNegativeFloat,
-    NonNegativeInt,
-    PositiveFloat,
+    FiniteFloat,
     model_validator,
 )
 
@@ -48,8 +46,24 @@ FixtureName = Literal[
     "sofa",
     "media_console",
 ]
-Vec3 = tuple[float, float, float]
-PointXZ = tuple[float, float]
+MAX_NAME_CHARS = 100
+MAX_TITLE_CHARS = 200
+MAX_ADDRESS_CHARS = 200
+MAX_PROSE_CHARS = 2000
+MAX_SPACE_CHARS = 64
+MAX_PRICE_CENTS = 100_000_000
+Name = Annotated[str, Field(max_length=MAX_NAME_CHARS)]
+RoomName = Annotated[NonBlank, Field(max_length=MAX_NAME_CHARS)]
+Title = Annotated[NonBlank, Field(max_length=MAX_TITLE_CHARS)]
+Address = Annotated[NonBlank, Field(max_length=MAX_ADDRESS_CHARS)]
+Reason = Annotated[str, Field(max_length=MAX_PROSE_CHARS)]
+QuestionText = Annotated[NonBlank, Field(max_length=MAX_PROSE_CHARS)]
+Space = Annotated[str, Field(max_length=MAX_SPACE_CHARS)]
+PriceCents = Annotated[int, Field(ge=0, le=MAX_PRICE_CENTS)]
+Length = Annotated[FiniteFloat, Field(gt=0)]
+Offset = Annotated[FiniteFloat, Field(ge=0)]
+Vec3 = tuple[FiniteFloat, FiniteFloat, FiniteFloat]
+PointXZ = tuple[FiniteFloat, FiniteFloat]
 NON_NULLABLE_LINE_FIELDS = ("title", "reason", "status", "space")
 ROOM_PLACE_NEEDS_BOTH = (
     "A room's place in the house is a floor and a spot, "
@@ -81,16 +95,16 @@ MAX_FIXTURES_PER_ROOM = 40
 class Opening(BaseModel):
     side: WallSide
     kind: OpeningKind
-    center: NonNegativeFloat
-    bottom: NonNegativeFloat
-    width: PositiveFloat
-    height: PositiveFloat
+    center: Offset
+    bottom: Offset
+    width: Length
+    height: Length
 
 
 class PlacedFixture(BaseModel):
     name: FixtureName
     side: WallSide
-    span: tuple[NonNegativeFloat, NonNegativeFloat]
+    span: tuple[Offset, Offset]
 
     @model_validator(mode="after")
     def span_runs_forward(self) -> Self:
@@ -107,19 +121,19 @@ class RoomLayout(BaseModel):
 
 
 class ProjectCreate(BaseModel):
-    address: NonBlank
-    title: NonBlank
-    contractor_name: str = ""
-    customer_name: str = ""
+    address: Address
+    title: Title
+    contractor_name: Name = ""
+    customer_name: Name = ""
     picked: PickedPoint | None = None
 
 
 class RoomCreate(BaseModel):
-    name: NonBlank
+    name: RoomName
     kind: RoomKind = OTHER_ROOM
-    width_m: PositiveFloat
-    depth_m: PositiveFloat
-    height_m: PositiveFloat
+    width_m: Length
+    depth_m: Length
+    height_m: Length
     level: int | None = None
     center: PointXZ | None = None
 
@@ -131,21 +145,21 @@ class RoomCreate(BaseModel):
 
 
 class LineCreate(BaseModel):
-    title: NonBlank
-    reason: str = ""
+    title: Title
+    reason: Reason = ""
     status: Status = INCLUDED
-    price_cents: NonNegativeInt | None = None
-    space: str = EXTERIOR
+    price_cents: PriceCents | None = None
+    space: Space = EXTERIOR
     anchor: Anchor | None = None
     place: Place | None = None
 
 
 class LineUpdate(BaseModel):
-    title: NonBlank | None = None
-    reason: str | None = None
+    title: Title | None = None
+    reason: Reason | None = None
     status: Status | None = None
-    price_cents: NonNegativeInt | None = None
-    space: str | None = None
+    price_cents: PriceCents | None = None
+    space: Space | None = None
     anchor: Anchor | None = None
     place: Place | None = None
 
@@ -158,7 +172,7 @@ class LineUpdate(BaseModel):
 
 
 class QuestionCreate(BaseModel):
-    text: NonBlank
+    text: QuestionText
 
 
 class AgreementCreate(BaseModel):

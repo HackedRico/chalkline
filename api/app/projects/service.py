@@ -36,6 +36,7 @@ THUMBNAIL_LONG_SIDE_PX = 320
 THUMBNAIL_JPEG_QUALITY = 75
 LAYOUT_TOLERANCE_M = 0.001
 MAX_PHOTOS_PER_LINE = 20
+MAX_QUESTIONS_PER_PROJECT = 500
 LINE_IS_FULL = (
     f"A line holds at most {MAX_PHOTOS_PER_LINE} photos. "
     "Remove one, then add this one again."
@@ -79,6 +80,10 @@ class ScopeChanged(Exception):
 
 
 class UnreadablePhoto(ValueError):
+    pass
+
+
+class TooManyQuestions(ValueError):
     pass
 
 
@@ -277,6 +282,11 @@ def ask(
     session: Session, project_id: str, line_id: str, edit_key: str | None, text: str
 ) -> Project:
     project = get_project(session, project_id)
+    if sum(len(line.questions) for line in project.lines) >= MAX_QUESTIONS_PER_PROJECT:
+        raise TooManyQuestions(
+            f"This job holds at most {MAX_QUESTIONS_PER_PROJECT} questions. "
+            "Talk the rest over in person."
+        )
     author: Author = "contractor" if can_edit(project, edit_key) else "customer"
     _line(project, line_id).questions.append(Question(author=author, text=text))
     session.commit()

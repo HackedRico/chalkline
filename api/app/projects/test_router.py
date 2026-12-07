@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
+from app.projects import service
 from conftest import pixel_size, solid_jpeg
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
@@ -406,6 +407,102 @@ def test_a_place_in_a_room_is_422_and_names_the_fix(
     assert (created.status_code, patched.status_code) == (422, 422)
     assert '`space` to "exterior"' in created.json()["detail"]
     assert '`space` to "exterior"' in patched.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"title": "Trim", "anchor": {"position": [NaN, 0, 0], "normal": [0, 0, 1]}}',
+        '{"title": "Trim", "anchor": {"position": [1e999, 0, 0], "normal": [0, 0, 1]}}',
+    ],
+)
+def test_a_point_that_is_not_a_finite_number_is_422(
+    editor: TestClient, project: Json, body: str
+) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/lines",
+        content=body,
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert "finite number" in response.json()["detail"]
+    assert editor.get(f"/api/projects/{project['id']}").json()["lines"] == []
+
+
+def test_a_room_with_an_endless_side_is_422(editor: TestClient, project: Json) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/rooms",
+        content='{"name": "Hall", "width_m": Infinity, "depth_m": 2, "height_m": 2.4}',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert "finite number" in response.json()["detail"]
+
+
+def test_a_price_over_a_million_dollars_is_422_and_names_the_limit(
+    editor: TestClient, project: Json
+) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/lines",
+        json={"title": "Trim", "price_cents": 10**19},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "`price_cents`: Input should be less than or equal to 100000000."
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/projects", {"address": HOUSE, "title": "x" * 201}),
+        ("/api/projects", {"address": "7" * 201, "title": "Trim"}),
+        (
+            "/api/projects",
+            {"address": HOUSE, "title": "Trim", "customer_name": "x" * 101},
+        ),
+        (
+            "/api/projects/{id}/rooms",
+            {"name": "x" * 101, "width_m": 3, "depth_m": 3, "height_m": 2.4},
+        ),
+        ("/api/projects/{id}/lines", {"title": "Trim", "reason": "x" * 2001}),
+        ("/api/projects/{id}/lines/{line}/questions", {"text": "x" * 2001}),
+    ],
+)
+def test_text_over_its_length_limit_is_422_and_names_the_field(
+    editor: TestClient, project: Json, path: str, body: Json
+) -> None:
+    line_id = add_line(editor, project["id"], title="Paint")["lines"][0]["id"]
+
+    response = editor.post(path.format(id=project["id"], line=line_id), json=body)
+
+    assert response.status_code == 422
+    assert "at most" in response.json()["detail"]
+    assert response.json()["detail"].startswith("`")
+
+
+def test_a_project_holds_a_limited_number_of_questions(
+    client: TestClient, project: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "MAX_QUESTIONS_PER_PROJECT", 2)
+    key = {"X-Edit-Key": project["edit_key"]}
+    lines = f"/api/projects/{project['id']}/lines"
+    line_id = client.post(lines, json={"title": "Paint"}, headers=key).json()["lines"][
+        0
+    ]["id"]
+    questions = f"{lines}/{line_id}/questions"
+    for text in ("Is primer included?", "Which color?"):
+        assert client.post(questions, json={"text": text}).status_code == 201
+
+    refused = client.post(questions, json={"text": "And the trim?"})
+
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        "This job holds at most 2 questions. Talk the rest over in person."
+    )
 
 
 def test_patch_with_explicit_null_title_is_422(
