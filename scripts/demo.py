@@ -117,7 +117,7 @@ def main() -> None:
         ) from unreachable
 
     customer_link = f"{args.web_url}/p/{project_id}"
-    print(f"Contractor: {customer_link}?key={edit_key}")
+    print(f"Contractor: {customer_link}#key={edit_key}")
     print(f"Customer:   {customer_link}")
 
 

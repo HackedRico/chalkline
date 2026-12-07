@@ -6,7 +6,7 @@ import { displayAddress } from './address.ts'
 import { createProject } from './api.ts'
 import { contractorPath } from './links.ts'
 import { PickBuildingDialog, type Miss } from './PickBuildingDialog.tsx'
-import { recentJobs } from './recentJobs.ts'
+import { forgetJob, recentJobs } from './recentJobs.ts'
 import { SAMPLE_JOB_TITLE } from './sampleJob.ts'
 import { StartDemo } from './StartDemo.tsx'
 import { StartStory } from './StartStory.tsx'
@@ -37,7 +37,7 @@ export function StartPage() {
   const [finding, setFinding] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [miss, setMiss] = useState<Miss | null>(null)
-  const [jobs] = useState(recentJobs)
+  const [jobs, setJobs] = useState(recentJobs)
   const addressInput = useRef<HTMLInputElement>(null)
 
   async function start(event: FormEvent) {
@@ -163,11 +163,23 @@ export function StartPage() {
           {jobs.length > 0 && (
             <section className="start-jobs">
               <h2>Your recent jobs</h2>
+              <p>
+                Each one opens with editing on. Remove a job before you hand this device to a
+                customer.
+              </p>
               <ul>
                 {jobs.map((job) => (
                   <li key={job.id}>
                     <a href={contractorPath(job.id, job.editKey)}>{job.title}</a>
                     <span>{displayAddress(job.address)}</span>
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={`Remove ${job.title} from this list`}
+                      onClick={() => setJobs(forgetJob(job.id))}
+                    >
+                      Remove
+                    </button>
                   </li>
                 ))}
               </ul>

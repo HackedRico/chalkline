@@ -3,6 +3,10 @@
 }
 
 @media print {
+  @page {
+    margin: 0;
+  }
+
   body {
     background: var(--paper);
   }
@@ -19,7 +23,8 @@
 
   .sheet {
     display: block;
-    padding: 24px;
+    padding: calc(1cm + 24px);
+    box-decoration-break: clone;
     font-size: 12pt;
     line-height: 1.4;
   }

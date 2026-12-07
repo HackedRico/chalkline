@@ -39,7 +39,7 @@ test('tells the contractor when a customer question is waiting', async () => {
   })
   apiResponds(sampleProject({ lines: [asked] }))
 
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   expect(await screen.findByText(/1 question is waiting for your answer/)).toBeDefined()
   expect(screen.getByText('Question waiting')).toBeDefined()

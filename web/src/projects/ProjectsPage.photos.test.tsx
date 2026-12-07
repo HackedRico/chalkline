@@ -61,7 +61,7 @@ test('the contractor adds a photo, and it is made smaller before it is sent', as
   const fetchMock = apiResponds(sampleProject())
   let apiAnswers: (response: Response) => void = () => {}
   fetchMock.mockReturnValueOnce(new Promise<Response>((resolve) => (apiAnswers = resolve)))
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
 
   await userEvent.upload(screen.getByLabelText('Photo for line 1'), PHONE_PHOTO)
@@ -87,7 +87,7 @@ test('the contractor adds a photo, and it is made smaller before it is sent', as
 test('a photo the API refuses says why beside the line, and only there', async () => {
   const fetchMock = apiResponds(sampleProject())
   apiRefuses(fetchMock, 413, 'This photo is larger than 2 MB. Shrink it, then send it again.')
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
 
   await userEvent.upload(screen.getByLabelText('Photo for line 1'), PHONE_PHOTO)
@@ -104,7 +104,7 @@ test('a file that is not a photo is never sent', async () => {
   vi.mocked(shrinkToJpeg).mockRejectedValue(
     new UnreadablePhoto('Chalkline could not read that file as a photo. Choose a JPEG or PNG photo.'),
   )
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
 
   await userEvent.upload(screen.getByLabelText('Photo for line 1'), PHONE_PHOTO)
@@ -118,7 +118,7 @@ test('a file that is not a photo is never sent', async () => {
 test('a photo lost to a dropped connection says to check the connection', async () => {
   const fetchMock = apiResponds(sampleProject())
   fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
 
   await userEvent.upload(screen.getByLabelText('Photo for line 1'), PHONE_PHOTO)
@@ -134,7 +134,7 @@ test('a failed photo can be tried again and the message goes away', async () => 
   fetchMock.mockResolvedValueOnce(
     new Response(JSON.stringify(sampleProject({ revision: 1, lines: [sampleLine({ photos: [ROT] })] }))),
   )
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
   await userEvent.upload(screen.getByLabelText('Photo for line 1'), PHONE_PHOTO)
   await screen.findByRole('alert')
@@ -164,7 +164,7 @@ test('the contractor removes a photo after saying yes', async () => {
     sampleProject({ lines: [sampleLine({ photos: [ROT, STAIN] })] }),
     sampleProject({ revision: 1, lines: [sampleLine({ photos: [STAIN] })] }),
   )
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
   await userEvent.click(screen.getByRole('button', { name: /^Photo 1 of 2/ }))
 

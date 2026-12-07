@@ -43,7 +43,7 @@ test('the walk through stops when the contractor opens an edit form', async () =
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   apiResponds(sampleProject({ lines: [sampleLine(), sampleLine(PORCH)] }))
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await user.click(await screen.findByRole('button', { name: 'Walk me through it' }))
   await user.click(screen.getByRole('button', { name: 'Edit' }))
@@ -72,7 +72,7 @@ test('a click on empty model leaves a question being typed where it is', async (
 
 test('a click on empty model leaves an open edit form where it is', async () => {
   apiResponds(sampleProject())
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
 
   await userEvent.click(screen.getByRole('button', { name: 'Edit' }))

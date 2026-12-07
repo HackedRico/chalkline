@@ -318,12 +318,12 @@ export { StartPage } from './StartPage.tsx'
 ```
 
 - `StartPage` is the page at `/`.
-- `ProjectsPage` is the page at `/p/:projectId`. It reads the edit key from `?key=`.
+- `ProjectsPage` is the page at `/p/:projectId`. It reads the edit key from the fragment, `#key=`, so the key stays out of the Referer header and the server logs. A link with `?key=` still opens, and the page moves the key to the fragment in place.
 
 ### Pages, owned by `projects`
 
-- `/` asks for an address and a job title, creates the project and goes to `/p/{id}`. It also shows the sample job, "Trim, siding and door repair" on 7403 Dartmouth Ave, and the jobs this browser opened before. `web/src/projects/sampleJob.json` holds the sample job's six lines, and `scripts/demo` creates the same job.
-- `/p/{id}?key={edit_key}` is the contractor's workspace. In a room, "Arrange the room" opens the `RoomPlanEditor` in place of the small house plan. The customer's view of a room with a saved layout says the contractor placed its doors, windows and fixtures. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
+- `/` asks for an address and a job title, creates the project and goes to `/p/{id}`. It also shows the sample job, "Trim, siding and door repair" on 7403 Dartmouth Ave, and the jobs this browser opened before with editing on. Each recent job has a Remove button, so a contractor can clear it before handing the device to a customer. `web/src/projects/sampleJob.json` holds the sample job's six lines, and `scripts/demo` creates the same job.
+- `/p/{id}#key={edit_key}` is the contractor's workspace. In a room, "Arrange the room" opens the `RoomPlanEditor` in place of the small house plan. The customer's view of a room with a saved layout says the contractor placed its doors, windows and fixtures. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
 - `/p/{id}` is the customer's view of the same project. It can ask and agree, and cannot change the scope.
 
 The page shows the contractor's workspace when the API answers `can_edit: true`, so a link with a wrong key opens the customer's view.

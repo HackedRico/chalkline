@@ -161,7 +161,8 @@
   font-weight: 600;
 }
 
-.start-jobs span {
+.start-jobs span,
+.start-jobs p {
   color: var(--soft-ink);
 }
 
