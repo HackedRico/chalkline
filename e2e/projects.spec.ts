@@ -32,7 +32,7 @@ test('a contractor scopes a job on the model and the customer agrees to it', asy
   await page.getByLabel('What is the job?').fill('Trim, siding and door repair')
   await page.getByRole('button', { name: 'Build the model' }).click()
 
-  await expect(page).toHaveURL(/\/p\/p_\w+#key=k_/)
+  await expect(page).toHaveURL(/\/p\/p_[\w-]+#key=k_/)
   const model = page.locator('canvas')
   await expect(model).toBeVisible()
 
@@ -71,7 +71,7 @@ test('a contractor places an address the geocoders miss by clicking the building
   await expect(picker.getByRole('status')).toHaveText(/^Building picked/)
   await picker.getByRole('button', { name: 'Build the model here' }).click()
 
-  await expect(page).toHaveURL(/\/p\/p_\w+#key=k_/)
+  await expect(page).toHaveURL(/\/p\/p_[\w-]+#key=k_/)
   await expect(page.locator('canvas')).toBeVisible()
   await expect(page.getByRole('banner').getByText(ADDRESS_THE_GEOCODERS_MISS)).toBeVisible()
   await page.getByRole('button', { name: 'About this model' }).click()
