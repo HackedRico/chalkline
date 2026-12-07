@@ -14,4 +14,5 @@ Chalkline was built at a hackathon and has not had an outside security review. B
 - The API stores only a hash of each edit key.
 - The browser scales each photo down and saves it again as a JPEG before upload, which drops location data. The API checks the size and the JPEG header.
 - The API has no rate limiting. Put it behind a proxy that limits requests if it is reachable from the internet.
-- The default database is SQLite in the API's working folder. Set `DATABASE_URL` to use Postgres.
+- The API serves plain HTTP. Terminate TLS at the proxy, because the contractor's link and the `X-Edit-Key` header carry the edit key.
+- The default database is SQLite in the API's working folder. To use Postgres, set `DATABASE_URL` and install a driver yourself, as the [self-host steps in the README](README.md#self-host) show.

@@ -11,7 +11,7 @@ scripts/setup
 scripts/dev
 ```
 
-`scripts/setup` installs the API, web and browser test dependencies, copies `.env.example` to `.env`, and turns on a commit hook that runs `scripts/check`.
+`scripts/setup` installs the API, web and browser test dependencies and turns on a commit hook that runs `scripts/check`.
 
 ## Find your way around
 
