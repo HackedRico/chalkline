@@ -72,3 +72,16 @@ test('a customer can walk from the outside into a room and back', async () => {
   await goInto('Outside')
   expect(bar.textContent).toContain('1 room inside')
 })
+
+test('the room plan editor stays closed on coming back to the room it was open in', async () => {
+  apiResponds(sampleProject({ rooms: [sampleRoom()] }))
+  await openProject('/p/p_1#key=k_1')
+  await goInto('Kitchen')
+  await userEvent.click(screen.getByRole('button', { name: 'Arrange the room' }))
+  expect(screen.getByRole('heading', { name: 'Arrange Kitchen' })).toBeDefined()
+
+  await goInto('Outside')
+  await goInto('Kitchen')
+
+  expect(screen.queryByRole('heading', { name: 'Arrange Kitchen' })).toBeNull()
+})

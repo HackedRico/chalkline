@@ -34,7 +34,13 @@ export function Stage(props: Props) {
     () => (openRoom === null ? { kind: 'exterior', building } : { kind: 'room', room: roomInHouse(building, openRoom) }),
     [building, openRoom],
   )
+  const openRoomId = openRoom?.id ?? null
   const [arrangingRoomId, setArrangingRoomId] = useState<string | null>(null)
+  const [arrangedIn, setArrangedIn] = useState(openRoomId)
+  if (arrangedIn !== openRoomId) {
+    setArrangedIn(openRoomId)
+    setArrangingRoomId(null)
+  }
   const arranging = role === 'contractor' && openRoom !== null && space.kind === 'room' && arrangingRoomId === openRoom.id
   const shownPinId = (lineId: string | null) =>
     lineId !== null && pins.some((pin) => pin.id === lineId) ? lineId : null
