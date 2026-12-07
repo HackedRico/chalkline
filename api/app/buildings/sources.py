@@ -28,6 +28,7 @@ CENSUS_TIMEOUT_S = 15.0
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_TIMEOUT_S = 10.0
 NOMINATIM_INTERVAL_S = 1.0
+NOMINATIM_MAX_WAIT_S = 2.0
 NOMINATIM_HOUSE_NUMBER_RANK = 28
 NOMINATIM_STREET_RANK = 26
 
@@ -52,6 +53,7 @@ USA_STRUCTURES_URL = (
 USA_STRUCTURES_TIMEOUT_S = 15.0
 USA_STRUCTURES_FIELDS = "PROP_ADDR,OCC_CLS,PRIM_OCC,HEIGHT"
 HOUSE_NUMBER = re.compile(r"[0-9A-Za-z-]+")
+FIVE_DIGIT_ZIP = re.compile(r"[0-9]{5}")
 RESIDENTIAL = "Residential"
 UNCLASSIFIED = "Unclassified"
 MANUFACTURED_HOME = "Manufactured Home"
@@ -195,20 +197,24 @@ class Assessment:
 
 
 class Throttle:
-    def __init__(self, interval_s: float) -> None:
+    def __init__(self, interval_s: float, max_wait_s: float) -> None:
         self._interval_s = interval_s
+        self._max_wait_s = max_wait_s
         self._lock = threading.Lock()
-        self._last_call = float("-inf")
+        self._next_slot = float("-inf")
 
-    def wait(self) -> None:
+    def wait(self) -> bool:
         with self._lock:
-            delay = self._last_call + self._interval_s - time.monotonic()
-            if delay > 0:
-                time.sleep(delay)
-            self._last_call = time.monotonic()
+            now = time.monotonic()
+            slot = max(now, self._next_slot)
+            if slot - now > self._max_wait_s:
+                return False
+            self._next_slot = slot + self._interval_s
+        time.sleep(slot - now)
+        return True
 
 
-nominatim_throttle = Throttle(NOMINATIM_INTERVAL_S)
+nominatim_throttle = Throttle(NOMINATIM_INTERVAL_S, NOMINATIM_MAX_WAIT_S)
 
 
 def transport_from_environment() -> httpx.BaseTransport | None:
@@ -386,7 +392,9 @@ def nominatim_search(
         "extratags": "1",
         "limit": "1",
     }
-    nominatim_throttle.wait()
+    if not nominatim_throttle.wait():
+        logger.warning("Nominatim is busy with other lookups, skipping it.")
+        return NoAnswer(NOMINATIM.name)
     request = client.build_request(
         "GET", NOMINATIM_URL, params=params, timeout=NOMINATIM_TIMEOUT_S
     )
@@ -533,7 +541,11 @@ def census_roads(
 def maryland_assessment(
     client: httpx.Client, match: CensusMatch
 ) -> Assessment | None | NoAnswer:
-    if match.state != "MD" or not match.house_number.isdigit():
+    if (
+        match.state != "MD"
+        or not match.house_number.isdigit()
+        or not FIVE_DIGIT_ZIP.fullmatch(match.zip_code)
+    ):
         return None
     street = match.street_name.replace("'", "''")
     params = {
