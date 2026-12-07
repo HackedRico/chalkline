@@ -143,7 +143,7 @@ A Project is what the UI calls a job. The API, the code and this file say projec
 
 ### Edit key
 
-Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line, a room, a room's layout or a photo needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, viewing a photo, asking and agreeing need no key.
+Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line, a room, a room's layout or a photo needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, viewing a photo, asking and agreeing need no key. Agreeing refuses the key: a request that carries the right one is the contractor's, and it returns 403.
 
 Routes:
 
@@ -161,7 +161,7 @@ Routes:
 - `GET /api/projects/{id}/lines/{line_id}/photos/{photo_id}.jpg` returns the photo as `image/jpeg` with the header `Cache-Control: private, max-age=31536000, immutable`. A stored photo never changes. A photo that was removed, or one asked for through another project or line, returns 404.
 - `GET /api/projects/{id}/lines/{line_id}/photos/{photo_id}/thumbnail.jpg` returns the photo scaled to at most 320 pixels on its long side, as `image/jpeg` with the same cache header and the same 404s. A photo kept before thumbnails existed gets its thumbnail on the first request for it.
 - `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
-- `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing.
+- `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing. A request with the project's edit key returns 403 with the detail "Only the customer agrees to the scope. Send them the customer's link and they agree from there." `agreed_at` records that someone with the customer's link agreed, not who that person was.
 
 Every route that adds, changes or removes a line, a room, a room's layout or a photo sets `agreed_at` back to null and adds 1 to `revision`. A question does neither, and neither does a layout route that leaves the layout as it was.
 

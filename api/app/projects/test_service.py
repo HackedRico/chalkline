@@ -31,7 +31,7 @@ def project(session: Session) -> Project:
 
 
 def agreed(session: Session, project: Project) -> Project:
-    return service.agree(session, project.id, project.revision)
+    return service.agree(session, project.id, None, project.revision)
 
 
 def line_titles(project: Project) -> list[tuple[int, str]]:
@@ -343,7 +343,7 @@ def test_agreeing_to_a_scope_that_changed_since_is_refused(
     service.add_line(session, project.id, LineCreate(title="Roof", price_cents=500000))
 
     with pytest.raises(service.ScopeChanged, match="Read it again, then agree"):
-        service.agree(session, project.id, revision_the_customer_read)
+        service.agree(session, project.id, None, revision_the_customer_read)
 
     assert service.get_project(session, project.id).agreed_at is None
 

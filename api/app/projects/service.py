@@ -70,6 +70,10 @@ class EditNotAllowed(PermissionError):
     pass
 
 
+class AgreementNotAllowed(PermissionError):
+    pass
+
+
 class ScopeChanged(Exception):
     pass
 
@@ -279,8 +283,15 @@ def ask(
     return project
 
 
-def agree(session: Session, project_id: str, revision: int) -> Project:
+def agree(
+    session: Session, project_id: str, edit_key: str | None, revision: int
+) -> Project:
     project = get_project(session, project_id)
+    if can_edit(project, edit_key):
+        raise AgreementNotAllowed(
+            "Only the customer agrees to the scope. "
+            "Send them the customer's link and they agree from there."
+        )
     agreed = session.execute(
         update(Project)
         .where(Project.id == project.id, Project.revision == revision)

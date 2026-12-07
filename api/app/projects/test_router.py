@@ -101,7 +101,8 @@ def test_project_round_trip_from_lines_to_agreement(
         json={"text": "Is paint included?"},
     )
     assert asked.status_code == 201
-    agreed = editor.post(
+    customer = TestClient(editor.app)
+    agreed = customer.post(
         f"/api/projects/{project_id}/agreement",
         json={"revision": asked.json()["revision"]},
     )
@@ -118,7 +119,7 @@ def test_project_round_trip_from_lines_to_agreement(
     assert second["space"] == room_id
     assert first["questions"][0]["author"] == "contractor"
     assert first["questions"][0]["id"].startswith("q_")
-    assert editor.get(f"/api/projects/{project_id}").json() == body
+    assert customer.get(f"/api/projects/{project_id}").json() == body
 
 
 def add_room(editor: TestClient, project_id: str, **fields: Any) -> Response:
@@ -526,6 +527,22 @@ def test_the_customer_agrees_without_the_edit_key(
     assert agreed.json()["agreed_at"] is not None
 
 
+def test_the_contractor_cannot_agree_for_the_customer(
+    editor: TestClient, project: Json
+) -> None:
+    refused = editor.post(
+        f"/api/projects/{project['id']}/agreement",
+        json={"revision": project["revision"]},
+    )
+
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == (
+        "Only the customer agrees to the scope. "
+        "Send them the customer's link and they agree from there."
+    )
+    assert editor.get(f"/api/projects/{project['id']}").json()["agreed_at"] is None
+
+
 def test_agreeing_to_a_scope_the_customer_never_saw_is_409(
     client: TestClient, project: Json
 ) -> None:
@@ -631,11 +648,12 @@ def test_the_customer_sees_a_photo_without_the_edit_key(
 def test_adding_and_removing_a_photo_change_the_scope(
     editor: TestClient, project: Json, line_id: str
 ) -> None:
+    customer = TestClient(editor.app)
     agreement = f"/api/projects/{project['id']}/agreement"
-    before = editor.post(agreement, json={"revision": 1}).json()
+    before = customer.post(agreement, json={"revision": 1}).json()
 
     added = add_photo(editor, project, line_id).json()
-    editor.post(agreement, json={"revision": added["revision"]})
+    customer.post(agreement, json={"revision": added["revision"]})
     photo_id = added["lines"][0]["photos"][0]["id"]
     removed = editor.delete(f"{photos_path(project, line_id)}/{photo_id}").json()
 

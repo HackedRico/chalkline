@@ -60,7 +60,7 @@ def http_errors() -> Iterator[None]:
         yield
     except service.NotFound as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
-    except service.EditNotAllowed as error:
+    except (service.EditNotAllowed, service.AgreementNotAllowed) as error:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from error
     except service.ScopeChanged as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
@@ -296,4 +296,6 @@ def agree(
     edit_key: EditKey = None,
 ) -> ProjectRead:
     with http_errors():
-        return shown_to(edit_key, service.agree(session, project_id, payload.revision))
+        return shown_to(
+            edit_key, service.agree(session, project_id, edit_key, payload.revision)
+        )
