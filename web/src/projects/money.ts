@@ -1,5 +1,5 @@
 const CENTS_PER_DOLLAR = 100
-export const MAX_PRICE_CENTS = 1_000_000_000
+export const MAX_PRICE_CENTS = 100_000_000
 const DOLLAR_AMOUNT = /^\$?\s*(\d{1,3}(,\d{3})*|\d+)(\.\d{1,2})?$/
 
 export function formatCents(cents: number): string {

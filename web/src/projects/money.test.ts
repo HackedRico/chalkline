@@ -20,7 +20,7 @@ test('rejects text that is not a dollar amount', () => {
 })
 
 test('takes the highest price the API accepts and nothing above it', () => {
-  expect(parseDollars('$10,000,000')).toBe(MAX_PRICE_CENTS)
-  expect(parseDollars('10000000.01')).toBeNull()
+  expect(parseDollars('$1,000,000')).toBe(MAX_PRICE_CENTS)
+  expect(parseDollars('1000000.01')).toBeNull()
   expect(parseDollars('99999999999999999999')).toBeNull()
 })

@@ -52,10 +52,10 @@ test('a price above what the API takes is not sent, and the form says the limit'
 
   await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
   await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
-  await userEvent.type(screen.getByLabelText('Price for this line'), '20,000,000')
+  await userEvent.type(screen.getByLabelText('Price for this line'), '2,000,000')
   await userEvent.click(screen.getByRole('button', { name: 'Add, then pin it' }))
 
-  expect(screen.getByRole('alert').textContent).toContain('up to $10,000,000')
+  expect(screen.getByRole('alert').textContent).toContain('up to $1,000,000')
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
