@@ -86,22 +86,13 @@ def require_edit_key(
 EDITORS_ONLY = [Depends(require_edit_key)]
 
 
-async def read_to_the_end_keeping(request: Request, kept_bytes: int) -> bytes:
-    kept = bytearray()
-    async for chunk in request.stream():
-        kept += chunk[: kept_bytes - len(kept)]
-    return bytes(kept)
-
-
 async def jpeg_body(request: Request) -> bytes:
-    body = await read_to_the_end_keeping(request, MAX_PHOTO_BYTES + 1)
     media_type = request.headers.get("content-type", "").partition(";")[0].strip()
     if media_type.lower() != JPEG:
         raise HTTPException(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, PHOTO_NEEDS_JPEG_TYPE
         )
-    if len(body) > MAX_PHOTO_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, PHOTO_TOO_LARGE)
+    body = await request.body()
     if not body.startswith(JPEG_START):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, service.PHOTO_NOT_A_JPEG

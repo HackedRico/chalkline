@@ -170,6 +170,8 @@ Limits. Each of these returns 422 with a detail that names the field and the lim
 - Every number in a room, a layout or an `anchor` must be finite. JSON `NaN` and `Infinity`, and numbers too large for a double, are refused.
 - A project holds at most 500 questions across its lines. The next one returns 422 with a detail that says to talk the rest over in person.
 
+A request body over 64 KB returns 413, except a photo, which may be up to 2 MB. The API stops reading a body once it passes its limit.
+
 Every route that adds, changes or removes a line, a room, a room's layout or a photo sets `agreed_at` back to null and adds 1 to `revision`. A question does neither, and neither does a layout route that leaves the layout as it was.
 
 ## Web

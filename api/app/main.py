@@ -8,10 +8,18 @@ from fastapi.responses import JSONResponse
 from app.buildings.router import address_not_found, sources_unavailable
 from app.buildings.router import router as buildings_router
 from app.buildings.service import AddressNotFound, SourcesUnavailable
+from app.projects.router import MAX_PHOTO_BYTES, PHOTO_TOO_LARGE
 from app.projects.router import router as projects_router
+from app.shared.body_limit import BodyLimit, LimitBodies
 from app.shared.db import Base, engine
+from app.shared.media import JPEG
 
 VALUE_ERROR_PREFIX = "Value error, "
+MAX_JSON_KILOBYTES = 64
+JSON_TOO_LARGE = (
+    f"This request is larger than {MAX_JSON_KILOBYTES} KB. "
+    "Shorten the text in it, then send it again."
+)
 
 
 @asynccontextmanager
@@ -39,6 +47,11 @@ def _sentence(message: str, field: tuple[str | int, ...]) -> str:
 
 
 app = FastAPI(lifespan=lifespan)
+app.add_middleware(
+    LimitBodies,
+    by_media_type={JPEG: BodyLimit(MAX_PHOTO_BYTES, PHOTO_TOO_LARGE)},
+    otherwise=BodyLimit(MAX_JSON_KILOBYTES * 1024, JSON_TOO_LARGE),
+)
 app.add_exception_handler(RequestValidationError, invalid_request)
 app.add_exception_handler(AddressNotFound, address_not_found)
 app.add_exception_handler(SourcesUnavailable, sources_unavailable)

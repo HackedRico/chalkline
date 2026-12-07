@@ -505,6 +505,20 @@ def test_a_project_holds_a_limited_number_of_questions(
     )
 
 
+def test_a_json_body_over_64_kb_is_413_and_says_what_to_shorten(
+    editor: TestClient, project: Json
+) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/lines",
+        json={"title": "Trim", "reason": "x" * 64 * 1024},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == (
+        "This request is larger than 64 KB. Shorten the text in it, then send it again."
+    )
+
+
 def test_patch_with_explicit_null_title_is_422(
     editor: TestClient, project: Json
 ) -> None:
