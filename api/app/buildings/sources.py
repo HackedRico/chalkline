@@ -16,7 +16,7 @@ from app.shared.recorded_http import RecordingTransport, ReplayTransport
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = "Chalkline/0.1 (hackathon prototype, building lookup)"
+USER_AGENT = "Chalkline/0.1.0 (+https://github.com/HackedRico/chalkline)"
 DEFAULT_TIMEOUT_S = 15.0
 REPLAY_DIR_VARIABLE = "BUILDINGS_REPLAY_DIR"
 RECORD_DIR_VARIABLE = "BUILDINGS_RECORD_DIR"
