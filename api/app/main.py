@@ -15,6 +15,10 @@ from app.shared.db import Base, engine
 from app.shared.media import JPEG
 
 VALUE_ERROR_PREFIX = "Value error, "
+NOT_JSON = (
+    "The body is not valid JSON. "
+    "Check it for a missing quote, comma or bracket, then send it again."
+)
 MAX_JSON_KILOBYTES = 64
 JSON_TOO_LARGE = (
     f"This request is larger than {MAX_JSON_KILOBYTES} KB. "
@@ -32,10 +36,12 @@ def invalid_request(_: Request, error: Exception) -> JSONResponse:
     if not isinstance(error, RequestValidationError):
         raise TypeError(f"Expected RequestValidationError, got {type(error).__name__}.")
     first = error.errors()[0]
-    return JSONResponse(
-        {"detail": _sentence(first["msg"], first["loc"][1:])},
-        status.HTTP_422_UNPROCESSABLE_CONTENT,
+    detail = (
+        NOT_JSON
+        if first["type"] == "json_invalid"
+        else _sentence(first["msg"], first["loc"][1:])
     )
+    return JSONResponse({"detail": detail}, status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
 def _sentence(message: str, field: tuple[str | int, ...]) -> str:

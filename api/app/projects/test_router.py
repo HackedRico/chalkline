@@ -537,6 +537,22 @@ def test_patch_with_explicit_null_title_is_422(
     }
 
 
+def test_a_body_that_is_not_json_is_422_and_names_no_field(
+    editor: TestClient, project: Json
+) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/lines",
+        content='{"title": "Trim",',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": "The body is not valid JSON. "
+        "Check it for a missing quote, comma or bracket, then send it again."
+    }
+
+
 def test_a_missing_field_is_422_and_names_the_field(
     editor: TestClient, project: Json
 ) -> None:
