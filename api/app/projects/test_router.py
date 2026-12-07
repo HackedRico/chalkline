@@ -1,9 +1,11 @@
 import string
+from io import BytesIO
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
+from PIL import ExifTags, Image
 
 from app.projects import service
 from conftest import pixel_size, solid_jpeg
@@ -15,6 +17,7 @@ STAIN = solid_jpeg(900, 1600, "khaki")
 JPEG = {"Content-Type": "image/jpeg"}
 PHOTOS_PER_LINE = 20
 MEGABYTE = 1024 * 1024
+TRAILER = b"hidden after the end of the image"
 GUESSPROOF_ID_CHARACTERS = 22
 URL_SAFE = set(string.ascii_letters + string.digits + "-_")
 
@@ -717,9 +720,39 @@ def test_a_photo_added_to_a_line_is_listed_by_path_and_served_as_a_jpeg(
     }
     served = editor.get(photo["url"])
     assert served.status_code == 200
-    assert served.content == ROT
+    assert pixel_size(served.content) == pixel_size(ROT)
     assert served.headers["content-type"] == "image/jpeg"
     assert served.headers["cache-control"] == "private, max-age=31536000, immutable"
+
+
+def located_jpeg_with_a_trailer() -> bytes:
+    exif = Image.Exif()
+    gps = exif.get_ifd(ExifTags.IFD.GPSInfo)
+    gps[ExifTags.GPS.GPSLatitudeRef] = "N"
+    gps[ExifTags.GPS.GPSLatitude] = (38.0, 58.0, 47.0)
+    encoded = BytesIO()
+    Image.new("RGB", (800, 600), "sienna").save(encoded, "JPEG", exif=exif)
+    return encoded.getvalue() + TRAILER
+
+
+def gps_of(jpeg: bytes) -> dict[int, object]:
+    with Image.open(BytesIO(jpeg)) as photo:
+        return dict(photo.getexif().get_ifd(ExifTags.IFD.GPSInfo))
+
+
+def test_a_kept_photo_is_encoded_again_without_its_location_or_extra_bytes(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    sent = located_jpeg_with_a_trailer()
+
+    added = add_photo(editor, project, line_id, sent).json()
+    served = editor.get(added["lines"][0]["photos"][0]["url"])
+
+    assert gps_of(sent) != {}
+    assert gps_of(served.content) == {}
+    assert TRAILER not in served.content
+    assert pixel_size(served.content) == (800, 600)
+    assert served.headers["x-content-type-options"] == "nosniff"
 
 
 def test_a_photo_thumbnail_is_a_small_jpeg_browsers_may_keep(
@@ -753,7 +786,7 @@ def test_the_customer_sees_a_photo_without_the_edit_key(
     viewed = client.get(f"/api/projects/{project['id']}").json()
 
     (photo,) = viewed["lines"][0]["photos"]
-    assert client.get(photo["url"]).content == STAIN
+    assert pixel_size(client.get(photo["url"]).content) == pixel_size(STAIN)
 
 
 def test_adding_and_removing_a_photo_change_the_scope(
@@ -785,7 +818,7 @@ def test_a_removed_photo_is_gone_from_the_line_and_from_its_path(
     assert removed.json()["lines"][0]["photos"] == [stain]
     assert editor.get(rot["url"]).status_code == 404
     assert editor.get(rot["thumbnail_url"]).status_code == 404
-    assert editor.get(stain["url"]).content == STAIN
+    assert pixel_size(editor.get(stain["url"]).content) == pixel_size(STAIN)
 
 
 def test_removing_a_line_removes_its_photos(

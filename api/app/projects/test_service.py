@@ -148,10 +148,12 @@ def photographed_line(session: Session, project: Project, *jpegs: bytes) -> str:
     return line_id
 
 
-def stored_photos(session: Session, project: Project, line_id: str) -> list[bytes]:
+def stored_photos(
+    session: Session, project: Project, line_id: str
+) -> list[tuple[int, int]]:
     line = next(line for line in project.lines if line.id == line_id)
     return [
-        service.photo_jpeg(session, project.id, line_id, photo.id)
+        pixel_size(service.photo_jpeg(session, project.id, line_id, photo.id))
         for photo in line.photos
     ]
 
@@ -161,7 +163,10 @@ def test_a_line_keeps_its_photos_in_the_order_they_were_added(
 ) -> None:
     line_id = photographed_line(session, project, ROT, STAIN)
 
-    assert stored_photos(session, project, line_id) == [ROT, STAIN]
+    assert stored_photos(session, project, line_id) == [
+        pixel_size(ROT),
+        pixel_size(STAIN),
+    ]
 
 
 def test_removing_a_photo_leaves_the_others(session: Session, project: Project) -> None:
@@ -170,7 +175,7 @@ def test_removing_a_photo_leaves_the_others(session: Session, project: Project) 
 
     service.delete_photo(session, project.id, line_id, rot_id)
 
-    assert stored_photos(session, project, line_id) == [STAIN]
+    assert stored_photos(session, project, line_id) == [pixel_size(STAIN)]
     with pytest.raises(service.NotFound, match=rot_id):
         service.photo_jpeg(session, project.id, line_id, rot_id)
 
@@ -288,7 +293,7 @@ def test_deleting_a_room_keeps_the_photos_of_its_lines(
 
     service.delete_room(session, project.id, room_id)
 
-    assert stored_photos(session, project, line_id) == [STAIN]
+    assert stored_photos(session, project, line_id) == [pixel_size(STAIN)]
 
 
 def test_a_photo_is_not_served_through_another_project(

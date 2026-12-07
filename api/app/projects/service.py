@@ -34,6 +34,8 @@ EDIT_KEY_BYTES = 16
 BASEMENT_LEVEL = -1
 THUMBNAIL_LONG_SIDE_PX = 320
 THUMBNAIL_JPEG_QUALITY = 75
+PHOTO_JPEG_QUALITY = 90
+MAX_PHOTO_MEGAPIXELS = 40
 LAYOUT_TOLERANCE_M = 0.001
 MAX_PHOTOS_PER_LINE = 20
 MAX_QUESTIONS_PER_PROJECT = 500
@@ -43,6 +45,10 @@ LINE_IS_FULL = (
 )
 PHOTO_NOT_A_JPEG = (
     "This file is not a JPEG. Save the photo as a JPEG, then send it again."
+)
+PHOTO_HAS_TOO_MANY_PIXELS = (
+    f"This photo has more than {MAX_PHOTO_MEGAPIXELS} megapixels. "
+    "Shrink it to 1600 pixels on its long side, then send it again."
 )
 PRICE_NEEDS_INCLUDED = "Only included lines take a price, set `price_cents` to null."
 PLACE_NEEDS_EXTERIOR = (
@@ -234,8 +240,11 @@ def add_photo(session: Session, project_id: str, line_id: str, jpeg: bytes) -> P
     line = _line(project, line_id)
     if len(line.photos) >= MAX_PHOTOS_PER_LINE:
         raise InvalidScope(LINE_IS_FULL)
-    thumbnail = LinePhotoThumbnail(jpeg=_thumbnail_of(jpeg))
-    line.photos.append(LinePhoto(jpeg=jpeg, thumbnail=thumbnail))
+    photo = _decoded(jpeg)
+    thumbnail = LinePhotoThumbnail(jpeg=_thumbnail_of(photo))
+    line.photos.append(
+        LinePhoto(jpeg=_encoded(photo, PHOTO_JPEG_QUALITY), thumbnail=thumbnail)
+    )
     return _scope_changed(session, project)
 
 
@@ -269,7 +278,7 @@ def photo_thumbnail(
         raise NotFound(f"Photo {photo_id} not found on line {line_id}.")
     if photo.thumbnail is not None:
         return photo.thumbnail.jpeg
-    jpeg = _thumbnail_of(photo.jpeg)
+    jpeg = _thumbnail_of(_decoded(photo.jpeg))
     photo.thumbnail = LinePhotoThumbnail(jpeg=jpeg)
     try:
         session.commit()
@@ -358,17 +367,25 @@ def _photo_at(
     )
 
 
-def _thumbnail_of(jpeg: bytes) -> bytes:
-    box = (THUMBNAIL_LONG_SIDE_PX, THUMBNAIL_LONG_SIDE_PX)
+def _decoded(jpeg: bytes) -> Image.Image:
     try:
         with Image.open(BytesIO(jpeg)) as photo:
-            photo.draft("RGB", box)
-            small = ImageOps.exif_transpose(photo).convert("RGB")
+            if photo.width * photo.height > MAX_PHOTO_MEGAPIXELS * 1_000_000:
+                raise UnreadablePhoto(PHOTO_HAS_TOO_MANY_PIXELS)
+            return ImageOps.exif_transpose(photo).convert("RGB")
     except (OSError, Image.DecompressionBombError) as error:
         raise UnreadablePhoto(PHOTO_NOT_A_JPEG) from error
-    small.thumbnail(box)
+
+
+def _thumbnail_of(photo: Image.Image) -> bytes:
+    small = photo.copy()
+    small.thumbnail((THUMBNAIL_LONG_SIDE_PX, THUMBNAIL_LONG_SIDE_PX))
+    return _encoded(small, THUMBNAIL_JPEG_QUALITY)
+
+
+def _encoded(photo: Image.Image, quality: int) -> bytes:
     encoded = BytesIO()
-    small.save(encoded, "JPEG", quality=THUMBNAIL_JPEG_QUALITY, optimize=True)
+    photo.save(encoded, "JPEG", quality=quality, optimize=True)
     return encoded.getvalue()
 
 

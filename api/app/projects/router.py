@@ -38,7 +38,10 @@ EditKey = Annotated[str | None, Header(alias="X-Edit-Key")]
 JPEG_START = b"\xff\xd8\xff"
 MAX_PHOTO_MEGABYTES = 2
 MAX_PHOTO_BYTES = MAX_PHOTO_MEGABYTES * 1024 * 1024
-PHOTO_CACHE = "private, max-age=31536000, immutable"
+PHOTO_HEADERS = {
+    "Cache-Control": "private, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+}
 PHOTO_NEEDS_JPEG_TYPE = (
     f"Send the photo as a JPEG, with the `Content-Type` header set to `{JPEG}`."
 )
@@ -249,7 +252,7 @@ def get_photo(
 ) -> Response:
     with http_errors():
         jpeg = service.photo_jpeg(session, project_id, line_id, photo_id)
-    return Response(jpeg, media_type=JPEG, headers={"Cache-Control": PHOTO_CACHE})
+    return Response(jpeg, media_type=JPEG, headers=PHOTO_HEADERS)
 
 
 @router.get(
@@ -261,7 +264,7 @@ def get_photo_thumbnail(
 ) -> Response:
     with http_errors():
         jpeg = service.photo_thumbnail(session, project_id, line_id, photo_id)
-    return Response(jpeg, media_type=JPEG, headers={"Cache-Control": PHOTO_CACHE})
+    return Response(jpeg, media_type=JPEG, headers=PHOTO_HEADERS)
 
 
 @router.post(
