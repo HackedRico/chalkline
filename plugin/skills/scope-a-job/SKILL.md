@@ -46,9 +46,9 @@ Chalkline puts a contractor's scope of work on a 3D model of the customer's buil
 
 ## Example
 
-Contractor: "Start a job at 7400 Baltimore Ave, College Park for trim repair. Replace the front left and back left corner boards for $450 each, patch the rake board by the driveway for $300, garage door trim is not included."
+Contractor: "Start a job at 7403 Dartmouth Ave, College Park for trim repair. Replace the front left and back left corner boards for $450 each, patch the rake board by the driveway for $300, garage door trim is not included."
 
-1. `start_project(address="7400 Baltimore Ave, College Park", title="Trim repair")` returns `project_id="p_k2m8xq"` and `edit_key="k_3fJq"`. Each call below also passes those two.
+1. `start_project(address="7403 Dartmouth Ave, College Park", title="Trim repair")` returns `project_id="p_k2m8xq"` and `edit_key="k_3fJq"`. Each call below also passes those two.
 2. `add_scope_line(title="Replace the front left corner board", status="included", price_dollars=450, reason="Contractor will replace this corner board.", place="front_left_corner")`
 3. `add_scope_line(title="Replace the back left corner board", status="included", price_dollars=450, reason="Contractor will replace this corner board.", place="back_left_corner")`
 4. `add_scope_line(title="Patch the rake board by the driveway", status="included", price_dollars=300, reason="Contractor will patch the damaged section.")` has no `place`, because "by the driveway" does not say which part of the building it is.

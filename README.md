@@ -34,6 +34,16 @@ Open http://localhost:5173. On the start page, **Fill in a sample address** give
 
 With the app running, `scripts/demo` creates a full sample job and prints the contractor link and the customer link.
 
+## Self-host
+
+Chalkline ships no container image. Run it behind a reverse proxy such as Caddy or nginx.
+
+1. Build the web app with `(cd web && npm ci && npm run build)`. Serve `web/dist/` from the proxy, and answer any path that is not a file with `index.html`.
+2. Start the API with `(cd api && uv run --no-dev fastapi run app/main.py)`. Have the proxy send `/api/` to it on port 8000.
+3. Terminate TLS at the proxy and limit requests per client there. The API has no TLS and no rate limiting of its own.
+
+The API keeps its data in SQLite, in `dev.db` in its working folder. To use Postgres, set `DATABASE_URL`, such as `postgresql+psycopg://user:password@host/chalkline`. The API ships no Postgres driver, so add one when you start it: `uv run --no-dev --with "psycopg[binary]" fastapi run app/main.py`. Read [SECURITY.md](SECURITY.md) before real customers use it.
+
 ## For developers
 
 | Part | Stack |
@@ -75,7 +85,6 @@ When no source has a value, Chalkline estimates it and says so on the job page u
 - The model shows where each line is. It is not a survey.
 - A room is a rectangle that starts with typical fixtures. The contractor moves them to where they really are.
 - The link is the only credential. Anyone with the contractor's link can change the scope. See [ADR 0001](docs/adr/0001-the-link-is-the-only-credential.md).
-- The `docker compose` path has not been tested since the first scaffold.
 
 ## License
 

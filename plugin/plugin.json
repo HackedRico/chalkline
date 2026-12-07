@@ -14,7 +14,7 @@
         "category": "Productivity",
         "capabilities": ["Interactive", "Write"],
         "defaultPrompt": [
-          "Start a job at 7400 Baltimore Ave, College Park for trim repair. Replace two corner boards for $450 each, patch the rake board for $300, garage door trim is not included."
+          "Start a job at 7403 Dartmouth Ave, College Park for trim repair. Replace two corner boards for $450 each, patch the rake board for $300, garage door trim is not included."
         ],
         "brandColor": "#1B5FC1"
       }

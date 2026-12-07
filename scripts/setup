@@ -1,7 +1,6 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-[ -f .env ] || cp .env.example .env
 (cd api && uv sync)
 (cd web && npm install)
 (cd e2e && npm install && npx playwright install --only-shell chromium)
