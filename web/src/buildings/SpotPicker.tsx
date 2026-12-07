@@ -54,6 +54,10 @@ export function SpotPicker({ near, picked, onPick }: Props) {
   const zoomedIn = zoomed(view, 1)
   const zoomedOut = zoomed(view, -1)
 
+  function pick(spot: LonLat) {
+    if (settled !== null) onPick(spot)
+  }
+
   function moveTo(next: PickerView, moved: Fraction = NO_MOVE) {
     setLastMove(moved)
     setView(next)
@@ -76,7 +80,7 @@ export function SpotPicker({ near, picked, onPick }: Props) {
     const at = shareUnder(event.currentTarget, event)
     setDrag(null)
     if (isClick(drag.start, event)) {
-      if (at !== null) onPick(spotAt(view, { x: at[0], y: at[1] }))
+      if (at !== null) pick(spotAt(view, { x: at[0], y: at[1] }))
       return
     }
     moveTo(panned(view, drag.moved), drag.moved)
@@ -90,7 +94,7 @@ export function SpotPicker({ near, picked, onPick }: Props) {
       moveTo(panned(view, move), move)
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      onPick(view.center)
+      pick(view.center)
     } else if ((event.key === '+' || event.key === '=') && zoomedIn !== null) {
       moveTo(zoomedIn)
     } else if (event.key === '-' && zoomedOut !== null) {

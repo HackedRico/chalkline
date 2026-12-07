@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -74,7 +74,9 @@ test('an address the geocoders cannot pin is built from the building the contrac
   const dialog = await screen.findByRole('dialog', { name: 'Show Chalkline the building' })
   expect(dialog.textContent).toContain(detail)
   expect(screen.getByRole('button', { name: 'Build the model here' })).toHaveProperty('disabled', true)
-  screen.getByRole('application').focus()
+  const photo = screen.getByRole('application')
+  fireEvent.load(photo.querySelector('img') ?? photo)
+  photo.focus()
   await userEvent.keyboard('{Enter}')
   await userEvent.click(screen.getByRole('button', { name: 'Build the model here' }))
 

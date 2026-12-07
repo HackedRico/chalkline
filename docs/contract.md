@@ -273,7 +273,7 @@ export const placementSchema: z.ZodType<Placement>
 ```
 
 - `nearFrom` returns the `near` of a 422 from a lookup, and null for any other error or a 422 without one.
-- `SpotPicker` shows the USGS Imagery Only photo around `near`, 600 m across for a street and 2400 m for an area, north up. Dragging or the arrow keys move it, Zoom in and Zoom out step from 300 m to 2400 m, and a click or Enter at the center cross calls `onPick` with the spot rounded to 6 decimals. It marks `picked` on the photo.
+- `SpotPicker` shows the USGS Imagery Only photo around `near`, 600 m across for a street and 2400 m for an area, north up. Dragging or the arrow keys move it, Zoom in and Zoom out step from 300 m to 2400 m, and a click or Enter at the center cross calls `onPick` with the spot rounded to 6 decimals. Until the photo for the current view loads, a click or Enter picks nothing. It marks `picked` on the photo.
 
 - `placeOnBuilding` turns a named place into a spot on the outside surface of the model. The front is the wall the model gives the front door. A wall pin sits at mid height on the longest wall that faces that side, on a stretch clear of doors and windows. A corner pin sits about 1 m up on the footprint corner furthest toward those two sides. The roof pin lies on the roof surface, on the slope that faces the street. The front door pin sits on the door.
 - `SpaceViewer` fills its parent element. The parent sets the size.
