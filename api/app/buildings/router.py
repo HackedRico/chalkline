@@ -6,14 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.buildings import service
-from app.buildings.models import Building
-from app.buildings.schemas import (
-    LOOKUP_RESPONSES,
-    AddressNotFoundRead,
-    BuildingLookup,
-    BuildingRead,
-    NearRead,
-)
+from app.buildings.schemas import AddressNotFoundRead, NearRead
 from app.shared.db import get_session
 from app.shared.media import JPEG
 
@@ -37,20 +30,6 @@ def sources_unavailable(_: Request, error: Exception) -> JSONResponse:
     if not isinstance(error, service.SourcesUnavailable):
         raise TypeError(f"Expected SourcesUnavailable, got {type(error).__name__}.")
     return JSONResponse({"detail": str(error)}, status.HTTP_503_SERVICE_UNAVAILABLE)
-
-
-@router.post("", response_model=BuildingRead, responses=LOOKUP_RESPONSES)
-def find_or_create_building(payload: BuildingLookup, session: SessionDep) -> Building:
-    picked = None if payload.picked is None else payload.picked.lon_lat
-    return service.find_or_create(session, payload.address, picked)
-
-
-@router.get("/{building_id}", response_model=BuildingRead)
-def get_building(building_id: str, session: SessionDep) -> Building:
-    building = service.get(session, building_id)
-    if building is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Building not found.")
-    return building
 
 
 @router.get("/{building_id}/aerial.jpg", response_class=Response)

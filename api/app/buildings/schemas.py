@@ -4,7 +4,6 @@ from fastapi import status
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from app.buildings.geometry import LonLat
-from app.shared.text import NonBlank
 
 US_LONGITUDES = (-180.0, -64.0)
 US_LATITUDES = (17.0, 72.0)
@@ -28,11 +27,6 @@ class PickedPoint(BaseModel):
     @property
     def lon_lat(self) -> LonLat:
         return (self.lon, self.lat)
-
-
-class BuildingLookup(BaseModel):
-    address: NonBlank
-    picked: PickedPoint | None = None
 
 
 class NearRead(BaseModel):

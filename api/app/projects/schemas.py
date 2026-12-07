@@ -7,12 +7,12 @@ from pydantic import (
     ConfigDict,
     Field,
     FiniteFloat,
+    StringConstraints,
     model_validator,
 )
 
 from app.buildings.service import BuildingRead, PickedPoint
 from app.projects.models import EXTERIOR, INCLUDED, OTHER_ROOM
-from app.shared.text import NonBlank
 
 Status = Literal["included", "excluded", "done"]
 Author = Literal["customer", "contractor"]
@@ -46,6 +46,7 @@ FixtureName = Literal[
     "sofa",
     "media_console",
 ]
+NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 MAX_NAME_CHARS = 100
 MAX_TITLE_CHARS = 200
 MAX_ADDRESS_CHARS = 200
