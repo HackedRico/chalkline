@@ -5,7 +5,6 @@ import { Box3, Matrix3, PerspectiveCamera, Spherical, Vector3 } from 'three'
 import { useAerialPhoto } from './aerial.ts'
 import { useElementSize, useMediaQuery } from './browserHooks.ts'
 import {
-  boundingRadius,
   clearCenterShift,
   clearShare,
   EXTERIOR_CAMERA,
@@ -37,8 +36,6 @@ import { HouseModel } from './HouseModel.tsx'
 import { isClick, type Pointer } from './input.ts'
 import { clearBox, coveredEdges, type Insets, type ScreenBox } from './layout.ts'
 import { boxWithin, pageOverlayBoxes } from './overlays.ts'
-import { PhotorealTiles } from './PhotorealTiles.tsx'
-import { googleMapsKey } from './photorealKey.ts'
 import { PinBadges, PinProjector, SelectedSpot, type BadgeRegistry, type LabelRoom } from './PinMarkers.tsx'
 import { placementFromHit } from './pins.ts'
 import { RoomModel } from './RoomModel.tsx'
@@ -92,14 +89,11 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
   const [hasMoved, setHasMoved] = useState(movedThisSession)
   const [modelHasKeyboard, setModelHasKeyboard] = useState(false)
   const [view, setView] = useState<ViewState>(OPENING_VIEW)
-  const apiKey = googleMapsKey()
-  const [failedTilesFor, setFailedTilesFor] = useState<string | null>(null)
   const frame = useMemo(() => spaceFrame(space), [space])
   const { key: spaceKey, bounds, front } = frame
   const setup = SPACE_SETUP[space.kind]
   const building = space.kind === 'exterior' ? space.building : null
-  const photorealKey = building !== null && apiKey !== null && failedTilesFor !== spaceKey ? apiKey : null
-  const aerial = useAerialPhoto(building !== null && photorealKey === null ? (building.aerial_url ?? null) : null)
+  const aerial = useAerialPhoto(building?.aerial_url ?? null)
   const clear = useMemo(() => clearShare(area, covered), [area, covered])
   const hint = lookAroundHint({ placing, touch: coarsePointer, keyboard: modelHasKeyboard, hasMoved, pinSelected: selectedPinId !== null })
 
@@ -212,7 +206,6 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
           frame={frame}
           clear={clear}
           controlsRef={controlsRef}
-          photoreal={photorealKey !== null}
           onOpen={openOnStartView}
           onClearAreaChange={() => {
             if (followsStartRef.current) {
@@ -240,14 +233,6 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
         <Surfaces placing={placing} ghostRef={ghostRef} pointerOriginRef={pointerOriginRef} onPlace={onPlace} onDeselect={() => onSelectPin(null)}>
           {space.kind === 'room' ? (
             <RoomModel room={space.room} />
-          ) : photorealKey !== null ? (
-            <PhotorealTiles
-              apiKey={photorealKey}
-              lat={space.building.lat}
-              lon={space.building.lon}
-              clearRadius={boundingRadius(bounds) + 4}
-              onFailure={() => setFailedTilesFor(spaceKey)}
-            />
           ) : (
             <HouseModel building={space.building} aerial={aerial} />
           )}
@@ -320,12 +305,11 @@ function SceneSetup(props: {
   frame: Frame
   clear: ClearShare
   controlsRef: RefObject<Controls | null>
-  photoreal: boolean
   onOpen: () => void
   onClearAreaChange: () => void
   onUserMove: () => void
 }) {
-  const { setup, frame, clear, controlsRef, photoreal, onOpen, onClearAreaChange, onUserMove } = props
+  const { setup, frame, clear, controlsRef, onOpen, onClearAreaChange, onUserMove } = props
   const { camera, Lighting } = setup
   const { bounds, front } = frame
   const aspect = useThree((state) => state.size.width / Math.max(state.size.height, 1))
@@ -352,7 +336,7 @@ function SceneSetup(props: {
         dollyToCursor
         onStart={onUserMove}
       />
-      <Lighting bounds={bounds} front={front} withGround={!photoreal} />
+      <Lighting bounds={bounds} front={front} />
     </>
   )
 }
