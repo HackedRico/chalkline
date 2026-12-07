@@ -1,4 +1,5 @@
 import type { LineStatus } from './schemas.ts'
+import './SideWall.css'
 
 export type WallReading = 'customer' | 'contractor' | 'pinned'
 

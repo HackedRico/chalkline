@@ -1,3 +1,5 @@
+import './StartQuestions.css'
+
 const QUESTIONS = [
   {
     question: 'Does my customer need an account or an app?',
