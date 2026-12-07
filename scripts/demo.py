@@ -5,7 +5,6 @@ from typing import Any
 
 import httpx
 
-SAMPLE_ADDRESS = "7403 Dartmouth Ave, College Park, MD"
 DEFAULT_API_URL = "http://localhost:8000"
 DEFAULT_WEB_URL = "http://localhost:5173"
 EDIT_KEY_HEADER = "X-Edit-Key"
@@ -65,7 +64,9 @@ CONTRACTOR_ANSWER = "Yes. One coat of primer, then two of paint."
 
 
 def seed(api: httpx.Client) -> tuple[str, str]:
-    project = _sent(api.post("/api/projects", json={"address": SAMPLE_ADDRESS, **JOB}))
+    project = _sent(
+        api.post("/api/projects", json={"address": SAMPLE_JOB["address"], **JOB})
+    )
     project_id, edit_key = project["id"], project["edit_key"]
     as_contractor = {EDIT_KEY_HEADER: edit_key}
     lines = f"/api/projects/{project_id}/lines"

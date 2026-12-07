@@ -4,6 +4,7 @@ import sampleJob from './sampleJob.json'
 import { lineSchema, type ScopeLine } from './schemas.ts'
 
 export const SAMPLE_JOB_TITLE = sampleJob.title
+export const SAMPLE_JOB_ADDRESS = sampleJob.address
 
 export const SAMPLE_BUILDING: Building = {
   id: 'b_sample',

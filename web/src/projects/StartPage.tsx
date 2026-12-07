@@ -7,7 +7,7 @@ import { createProject } from './api.ts'
 import { contractorPath } from './links.ts'
 import { PickBuildingDialog, type Miss } from './PickBuildingDialog.tsx'
 import { forgetJob, recentJobs } from './recentJobs.ts'
-import { SAMPLE_JOB_TITLE } from './sampleJob.ts'
+import { SAMPLE_JOB_ADDRESS, SAMPLE_JOB_TITLE } from './sampleJob.ts'
 import { StartDemo } from './StartDemo.tsx'
 import { StartStory } from './StartStory.tsx'
 import { Wordmark } from './Wordmark.tsx'
@@ -19,8 +19,6 @@ const LOOKUP_STEPS = [
   'Roads from OpenStreetMap or the Census show which side faces the street.',
   'In Maryland, the property record gives the floors and the year built.',
 ]
-
-const SAMPLE_ADDRESS = '7403 Dartmouth Ave, College Park, MD'
 
 function whatIsMissing(address: string, title: string): string | null {
   if (address.trim() === '') return 'Type the address of the job.'
@@ -76,7 +74,7 @@ export function StartPage() {
   }
 
   function useSample() {
-    setAddress(SAMPLE_ADDRESS)
+    setAddress(SAMPLE_JOB_ADDRESS)
     setTitle(SAMPLE_JOB_TITLE)
   }
 
@@ -105,7 +103,7 @@ export function StartPage() {
                 ref={addressInput}
                 value={address}
                 onChange={(event) => setAddress(event.target.value)}
-                placeholder={SAMPLE_ADDRESS}
+                placeholder={SAMPLE_JOB_ADDRESS}
                 autoComplete="street-address"
                 required
                 autoFocus
