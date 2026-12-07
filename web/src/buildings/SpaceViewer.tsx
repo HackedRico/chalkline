@@ -1,5 +1,5 @@
 import { CameraControls } from '@react-three/drei'
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import { Canvas, invalidate, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Box3, Matrix3, PerspectiveCamera, Spherical, Vector3 } from 'three'
 import { useAerialPhoto } from './aerial.ts'
@@ -129,6 +129,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
     noteMoved()
     followsStartRef.current = towardStart
     move(controls, !reducedMotion)
+    invalidate()
   }
 
   const poseFor = (name: ViewName, controls: Controls) => viewPose({ view: name, bounds, front, fovDegrees: FIELD_OF_VIEW, aspect: aspectOf(controls), clear })
@@ -187,6 +188,7 @@ export function SpaceViewer({ space, pins, selectedPinId, onSelectPin, hotPinId,
     >
       <Canvas
         className="sv-canvas"
+        frameloop="demand"
         shadows="percentage"
         dpr={[1, 2]}
         camera={{ fov: FIELD_OF_VIEW, near: 0.1, far: 3000, position: [20, 10, 30] }}
@@ -310,6 +312,7 @@ function aspectOf(controlsRef: Controls): number {
 function moveCamera(controlsRef: Controls, pose: CameraPose, animate: boolean) {
   void controlsRef.setLookAt(...pose.position, ...pose.target, animate)
   controlsRef.normalizeRotations()
+  invalidate()
 }
 
 function SceneSetup(props: {
@@ -357,14 +360,16 @@ function SceneSetup(props: {
 function ClearAreaShift({ shift }: { shift: Point2 }) {
   const camera = useThree((state) => state.camera)
   const size = useThree((state) => state.size)
+  const requestFrame = useThree((state) => state.invalidate)
   const [rightward, downward] = shift
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) {
       return
     }
     camera.setViewOffset(size.width, size.height, -rightward, -downward, size.width, size.height)
+    requestFrame()
     return () => camera.clearViewOffset()
-  }, [camera, size.width, size.height, rightward, downward])
+  }, [camera, size.width, size.height, rightward, downward, requestFrame])
   return null
 }
 
@@ -439,6 +444,7 @@ function Surfaces(props: {
 }) {
   const { children, placing, ghostRef, pointerOriginRef, onPlace, onDeselect } = props
   const normalMatrix = useMemo(() => new Matrix3(), [])
+  const requestFrame = useThree((state) => state.invalidate)
 
   useEffect(() => {
     if (!placing) {
@@ -463,9 +469,13 @@ function Surfaces(props: {
       onPointerMove={(event) => {
         event.stopPropagation()
         ghostRef.current = placing ? placementAt(event) : null
+        if (placing) {
+          requestFrame()
+        }
       }}
       onPointerLeave={() => {
         ghostRef.current = null
+        requestFrame()
       }}
       onPointerUp={(event) => {
         event.stopPropagation()

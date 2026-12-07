@@ -55,10 +55,11 @@ export function OutdoorLighting({ bounds, front, withGround }: LightingProps) {
 function useFarPlane(far: number) {
   const readState = useThree((state) => state.get)
   useLayoutEffect(() => {
-    const { camera } = readState()
+    const { camera, invalidate } = readState()
     const previous = camera.far
     camera.far = far
     camera.updateProjectionMatrix()
+    invalidate()
     return () => {
       camera.far = previous
       camera.updateProjectionMatrix()
