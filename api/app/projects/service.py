@@ -5,7 +5,7 @@ from io import BytesIO
 from typing import Any
 
 from PIL import Image, ImageOps
-from sqlalchemy import ColumnElement, select, update
+from sqlalchemy import ColumnElement, ScalarSelect, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -129,8 +129,10 @@ def create_project(
     return project, edit_key
 
 
-def get_project(session: Session, project_id: str) -> Project:
-    project = session.get(Project, project_id)
+def get_project(
+    session: Session, project_id: str, *, for_update: bool = False
+) -> Project:
+    project = session.get(Project, project_id, with_for_update=for_update)
     if project is None:
         raise NotFound(f"Project {project_id} not found, check the project id.")
     return project
@@ -185,11 +187,11 @@ def _stored(layout: Layout) -> dict[str, Any]:
 
 
 def add_line(session: Session, project_id: str, draft: LineCreate) -> Project:
-    project = get_project(session, project_id)
+    project = get_project(session, project_id, for_update=True)
     _check_line(project, draft.status, draft.price_cents, draft.space, draft.place)
     project.lines.append(
         Line(
-            position=len(project.lines) + 1,
+            position=_next_position(project),
             title=draft.title,
             reason=draft.reason,
             status=draft.status,
@@ -228,7 +230,7 @@ def update_line(
 
 
 def delete_line(session: Session, project_id: str, line_id: str) -> Project:
-    project = get_project(session, project_id)
+    project = get_project(session, project_id, for_update=True)
     project.lines.remove(_line(project, line_id))
     for position, line in enumerate(project.lines, start=1):
         line.position = position
@@ -327,6 +329,14 @@ def agree(
 
 def _digest(edit_key: str) -> str:
     return hashlib.sha256(edit_key.encode()).hexdigest()
+
+
+def _next_position(project: Project) -> ScalarSelect[int]:
+    return (
+        select(func.coalesce(func.max(Line.position), 0) + 1)
+        .where(Line.project_id == project.id)
+        .scalar_subquery()
+    )
 
 
 def _scope_changed(session: Session, project: Project) -> Project:

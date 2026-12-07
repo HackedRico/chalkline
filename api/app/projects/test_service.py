@@ -70,6 +70,21 @@ def test_positions_follow_creation_order_and_close_gaps(
     assert line_titles(project)[-1] == (3, "fourth")
 
 
+def test_lines_added_at_once_each_get_their_own_position(
+    session: Session, project: Project
+) -> None:
+    other_request = Session(session.get_bind(), expire_on_commit=False)
+    read_before_the_first_line = service.get_project(other_request, project.id)
+    assert read_before_the_first_line.lines == []
+
+    service.add_line(session, project.id, LineCreate(title="first"))
+    service.add_line(other_request, project.id, LineCreate(title="second"))
+    session.expire_all()
+
+    stored = service.get_project(session, project.id)
+    assert line_titles(stored) == [(1, "first"), (2, "second")]
+
+
 def test_every_scope_change_clears_the_agreement(
     session: Session, project: Project
 ) -> None:
