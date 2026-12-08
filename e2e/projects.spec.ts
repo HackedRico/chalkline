@@ -32,7 +32,7 @@ test('a contractor scopes a job on the model and the customer agrees to it', asy
   await page.getByLabel('What is the job?').fill('Trim, siding and door repair')
   await page.getByRole('button', { name: 'Build the model' }).click()
 
-  await expect(page).toHaveURL(/\/p\/p_\w+\?key=k_/)
+  await expect(page).toHaveURL(/\/p\/p_[\w-]+#key=k_/)
   const model = page.locator('canvas')
   await expect(model).toBeVisible()
 
@@ -71,7 +71,7 @@ test('a contractor places an address the geocoders miss by clicking the building
   await expect(picker.getByRole('status')).toHaveText(/^Building picked/)
   await picker.getByRole('button', { name: 'Build the model here' }).click()
 
-  await expect(page).toHaveURL(/\/p\/p_\w+\?key=k_/)
+  await expect(page).toHaveURL(/\/p\/p_[\w-]+#key=k_/)
   await expect(page.locator('canvas')).toBeVisible()
   await expect(page.getByRole('banner').getByText(ADDRESS_THE_GEOCODERS_MISS)).toBeVisible()
   await page.getByRole('button', { name: 'About this model' }).click()
@@ -81,7 +81,7 @@ test('a contractor places an address the geocoders miss by clicking the building
 
 test('a contractor pins a line by naming the place, and the customer sees the pin', async ({ page, request }) => {
   const { id, editKey } = await recordedProject(request)
-  await page.goto(`/p/${id}?key=${editKey}`)
+  await page.goto(`/p/${id}#key=${editKey}`)
   await expect(page.locator('canvas')).toBeVisible()
 
   await page.getByRole('button', { name: 'Add a line' }).click()
@@ -128,7 +128,7 @@ async function phonePhoto(page: Page, size: { width: number; height: number }) {
 
 test('a photo the contractor adds reaches the customer smaller and without what the phone wrote into it', async ({ page, request }) => {
   const { id, editKey } = await recordedProject(request)
-  await page.goto(`/p/${id}?key=${editKey}`)
+  await page.goto(`/p/${id}#key=${editKey}`)
   await expect(page.locator('canvas')).toBeVisible()
   await page.getByRole('button', { name: 'Add a line' }).click()
   await page.getByLabel('What is the work?').fill('Replace the corner board')
@@ -166,7 +166,7 @@ test('a photo the contractor adds reaches the customer smaller and without what 
 
 test('a contractor puts a kitchen in a corner of the house, and the customer finds it on its floor', async ({ page, request }) => {
   const { id, editKey } = await recordedProject(request)
-  await page.goto(`/p/${id}?key=${editKey}`)
+  await page.goto(`/p/${id}#key=${editKey}`)
   await expect(page.locator('canvas')).toBeVisible()
 
   const bar = page.getByRole('navigation', { name: 'Where you are in the building' })
@@ -213,7 +213,7 @@ test('a contractor drags the toilet to the wall it is really on, and it stays th
     await bar.getByRole('button', { name: 'Hall bath', exact: true }).click()
   }
 
-  await page.goto(`/p/${id}?key=${editKey}`)
+  await page.goto(`/p/${id}#key=${editKey}`)
   await expect(page.locator('canvas')).toBeVisible()
   await openTheBathroom()
   await bar.getByRole('button', { name: 'Arrange the room' }).click()

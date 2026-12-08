@@ -8,6 +8,7 @@ import { pinsInSpace } from './pins.ts'
 import { SAMPLE_BUILDING, SAMPLE_JOB_LINES, SAMPLE_JOB_TITLE } from './sampleJob.ts'
 import { EXTERIOR, type ScopeLine } from './schemas.ts'
 import { StatusBadge } from './StatusBadge.tsx'
+import './StartDemo.css'
 
 const SPACE: Space = { kind: 'exterior', building: SAMPLE_BUILDING }
 const NUMBERS = numberLines(SAMPLE_JOB_LINES)

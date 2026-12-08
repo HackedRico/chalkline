@@ -27,11 +27,12 @@ import { PrintSheet } from './PrintSheet.tsx'
 import { RemoveRoomDialog } from './RemoveRoomDialog.tsx'
 import { EXTERIOR, type Project, type Role, type ScopeLine } from './schemas.ts'
 import { ScopePanel } from './ScopePanel.tsx'
+import { ScopeActionsContext, type ScopeActions } from './scopeActions.ts'
 import { shrinkToJpeg } from './shrinkPhoto.ts'
 import { SourcesDialog } from './SourcesDialog.tsx'
 import { Stage } from './Stage.tsx'
 import type { ApplyChange } from './useProject.ts'
-import { isUnfinished, useRowStates, type RowState } from './useRowStates.ts'
+import { isUnfinished, useRowStates } from './useRowStates.ts'
 import { tourStops } from './tourStops.ts'
 import { useTour } from './useTour.ts'
 import './workspace.css'
@@ -104,38 +105,17 @@ export function Workspace({ project, editKey, apply }: Props) {
     return (await apply(change)).status === 'saved'
   }
 
-  function showDialog(dialog: OpenDialog) {
-    tour.stop()
-    setOpenDialog(dialog)
-  }
-
   function closeDialog() {
     setOpenDialog(NO_DIALOG)
-  }
-
-  function selectLine(lineId: string | null) {
-    tour.stop()
-    showLine(lineId)
   }
 
   function selectOnModel(lineId: string | null) {
     const wouldCloseUnfinishedRow =
       lineId === null && selectedLineId !== null && isUnfinished(rowOf(selectedLineId))
-    if (!wouldCloseUnfinishedRow) selectLine(lineId)
-  }
-
-  function changeRowByHand(lineId: string, changes: Partial<RowState>) {
-    tour.stop()
-    changeRow(lineId, changes)
-  }
-
-  function openSpace(nextSpaceId: string) {
-    tour.stop()
-    setOpenSpaceId(nextSpaceId)
+    if (!wouldCloseUnfinishedRow) showLine(lineId)
   }
 
   function startPlacing(lineId: string) {
-    tour.stop()
     setSelectedLineId(lineId)
     setPlacingLineId(lineId)
   }
@@ -151,7 +131,7 @@ export function Workspace({ project, editKey, apply }: Props) {
     if (applied.status !== 'saved') return false
     const created = newestLine(applied.project)
     if (created === undefined) return true
-    if (isPinned(created)) selectLine(created.id)
+    if (isPinned(created)) showLine(created.id)
     else startPlacing(created.id)
     return true
   }
@@ -176,7 +156,7 @@ export function Workspace({ project, editKey, apply }: Props) {
   }
 
   async function addPhotoTo(lineId: string, photo: File) {
-    changeRowByHand(lineId, { upload: { kind: 'shrinking' } })
+    changeRow(lineId, { upload: { kind: 'shrinking' } })
     try {
       const jpeg = await shrinkToJpeg(photo)
       changeRow(lineId, { upload: { kind: 'sending' } })
@@ -200,8 +180,20 @@ export function Workspace({ project, editKey, apply }: Props) {
     return applied.status === 'saved'
   }
 
+  const scopeActions: ScopeActions = {
+    changeRow,
+    select: showLine,
+    hover: setHotLineId,
+    pin: startPlacing,
+    change: (lineId, draft) => changed(updateLine(access, lineId, changesToSave(draft))),
+    remove: (lineId) => void apply(deleteLine(access, lineId)),
+    ask: (lineId, text) => changed(askQuestion(access, lineId, text)),
+    addPhoto: (lineId, photo) => void addPhotoTo(lineId, photo),
+    openPhoto: (lineId, photoId) => setOpenDialog({ kind: 'photo', lineId, photoId }),
+  }
+
   return (
-    <div className="workspace">
+    <div className="workspace" onClickCapture={tour.stop} onChangeCapture={tour.stop}>
       <Stage
         project={project}
         role={role}
@@ -218,37 +210,29 @@ export function Workspace({ project, editKey, apply }: Props) {
         onHoverLine={setHotLineId}
         onPlace={placePin}
         onCancelPlacing={() => setPlacingLineId(null)}
-        onOpenSpace={openSpace}
-        onAddRoom={() => showDialog({ kind: 'room' })}
-        onRemoveRoom={() => showDialog({ kind: 'remove-room' })}
+        onOpenSpace={setOpenSpaceId}
+        onAddRoom={() => setOpenDialog({ kind: 'room' })}
+        onRemoveRoom={() => setOpenDialog({ kind: 'remove-room' })}
         onSaveLayout={(roomId, layout) => changed(setRoomLayout(access, roomId, layout))}
         onUseTypicalLayout={(roomId) => changed(clearRoomLayout(access, roomId))}
-        onShowSources={() => showDialog({ kind: 'sources' })}
+        onShowSources={() => setOpenDialog({ kind: 'sources' })}
       />
-      <ScopePanel
-        project={project}
-        role={role}
-        numbers={numbers}
-        outsideOpen={spaceId === EXTERIOR}
-        selectedLineId={selectedLineId}
-        hotLineId={hotLineId}
-        touring={tour.touring}
-        spaceNameOf={spaceNameOf}
-        rowOf={rowOf}
-        onRowChange={changeRowByHand}
-        onSelectLine={selectLine}
-        onHoverLine={setHotLineId}
-        onStartAdding={tour.stop}
-        onAddLine={addNewLine}
-        onChangeLine={(lineId, draft) => changed(updateLine(access, lineId, changesToSave(draft)))}
-        onRemoveLine={(lineId) => void apply(deleteLine(access, lineId))}
-        onPinLine={startPlacing}
-        onAsk={(lineId, text) => changed(askQuestion(access, lineId, text))}
-        onAddPhoto={(lineId, photo) => void addPhotoTo(lineId, photo)}
-        onOpenPhoto={(lineId, photoId) => showDialog({ kind: 'photo', lineId, photoId })}
-        onStartAgreeing={() => showDialog({ kind: 'agree', scope: project })}
-        onToggleTour={tour.touring ? tour.stop : tour.start}
-      />
+      <ScopeActionsContext value={scopeActions}>
+        <ScopePanel
+          project={project}
+          role={role}
+          numbers={numbers}
+          outsideOpen={spaceId === EXTERIOR}
+          selectedLineId={selectedLineId}
+          hotLineId={hotLineId}
+          touring={tour.touring}
+          spaceNameOf={spaceNameOf}
+          rowOf={rowOf}
+          onAddLine={addNewLine}
+          onStartAgreeing={() => setOpenDialog({ kind: 'agree', scope: project })}
+          onToggleTour={tour.touring ? tour.stop : tour.start}
+        />
+      </ScopeActionsContext>
       <PrintSheet project={project} numbers={numbers} spaceNameOf={spaceNameOf} />
       {openDialog.kind === 'room' && (
         <AddRoomDialog building={project.building} rooms={project.rooms} onAdd={addNewRoom} onClose={closeDialog} />

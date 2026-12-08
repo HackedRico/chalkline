@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { useParams, useSearchParams } from 'react-router'
-import type { ProjectAccess } from './links.ts'
+import { Navigate, useLocation, useParams } from 'react-router'
+import { editKeyIn, withKeyInFragment, type ProjectAccess } from './links.ts'
 import { rememberJob } from './recentJobs.ts'
 import { useProject, type Notice } from './useProject.ts'
 import { Workspace } from './Workspace.tsx'
@@ -64,7 +64,7 @@ function LoadedProject({ projectId, editKey }: ProjectAccess) {
 
 export function ProjectsPage() {
   const { projectId } = useParams()
-  const [searchParams] = useSearchParams()
+  const location = useLocation()
 
   if (projectId === undefined) {
     return (
@@ -73,7 +73,9 @@ export function ProjectsPage() {
       </main>
     )
   }
-  const editKey = searchParams.get('key')
+  const movedKey = withKeyInFragment(location)
+  if (movedKey !== null) return <Navigate to={movedKey} replace />
+  const editKey = editKeyIn(location)
   return (
     <LoadedProject key={`${projectId}?${editKey}`} projectId={projectId} editKey={editKey} />
   )

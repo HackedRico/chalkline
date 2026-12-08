@@ -5,14 +5,14 @@ import { Vector3 } from 'three'
 import { azimuthOf, boundingRadius, farPlane, fogRange, type SceneBounds } from './camera.ts'
 import type { Point2 } from './geometry.ts'
 
-export type LightingProps = { bounds: SceneBounds; front: Point2; withGround: boolean }
+export type LightingProps = { bounds: SceneBounds; front: Point2 }
 
 const SUN_OVER_SOUTH_FRONT = new Vector3(-0.42, 0.74, 0.7).normalize()
 const UP = new Vector3(0, 1, 0)
 const HORIZON = '#dfe7ec'
 const ROOM_BACKDROP = '#E7E9E4'
 
-export function OutdoorLighting({ bounds, front, withGround }: LightingProps) {
+export function OutdoorLighting({ bounds, front }: LightingProps) {
   const radius = boundingRadius(bounds)
   const reach = radius * 1.6 + 14
   const sunDirection = useMemo(() => SUN_OVER_SOUTH_FRONT.clone().applyAxisAngle(UP, azimuthOf(front)), [front])
@@ -47,7 +47,7 @@ export function OutdoorLighting({ bounds, front, withGround }: LightingProps) {
         shadow-normalBias={0.025}
         shadow-radius={3}
       />
-      {withGround && <ContactShadows position={[0, 0.004, 0]} scale={radius * 3} resolution={1024} blur={2.6} opacity={0.55} far={5} frames={1} />}
+      <ContactShadows position={[0, 0.004, 0]} scale={radius * 3} resolution={1024} blur={2.6} opacity={0.55} far={5} frames={1} />
     </>
   )
 }

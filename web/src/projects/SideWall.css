@@ -1,0 +1,102 @@
+.wall {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.wall-face {
+  fill: var(--ground);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.wall-customer .wall-face {
+  fill: var(--tape);
+}
+
+.wall-patch {
+  fill: none;
+}
+
+.wall-contractor .wall-patch {
+  fill: var(--tape);
+}
+
+.wall-pinned .wall-face {
+  fill: var(--paper);
+}
+
+.wall-pinned .wall-patch {
+  fill: var(--blue-wash);
+}
+
+.wall-board {
+  stroke: var(--ink);
+  stroke-opacity: 0.22;
+  stroke-width: 1;
+}
+
+.wall-patch-edge {
+  fill: none;
+}
+
+.wall-contractor .wall-patch-edge {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.wall-pinned .wall-patch-edge {
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+
+.wall-window {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.wall-muntin {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.wall-roof {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linejoin: miter;
+}
+
+.wall-ground {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.wall-pin text {
+  font: 600 12px/1 var(--text-font);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.wall-pin-included circle {
+  fill: var(--blue);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+.wall-pin-included text {
+  fill: var(--paper);
+}
+
+.wall-pin-excluded circle {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.wall-pin-excluded text {
+  fill: var(--ink);
+}

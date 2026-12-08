@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { PLACES, type Place } from '../buildings/index.ts'
 import type { LineDraft, LineFormValues } from './lineDraft.ts'
 import { STATUS_LABELS, STATUS_ORDER } from './lineStatus.ts'
-import { parseDollars } from './money.ts'
+import { formatCents, MAX_PRICE_CENTS, parseDollars } from './money.ts'
 import { PLACE_LABELS } from './places.ts'
 
 const CLICK_THE_SPOT = ''
@@ -36,7 +36,9 @@ export function LineForm({ values, outside, submitLabel, onChange, onSubmit, onC
     }
     const cents = pricedCents()
     if (cents === 'invalid') {
-      setPriceProblem('Type the price as a number, such as 450 or 1,400.')
+      setPriceProblem(
+        `Type the price as a number up to ${formatCents(MAX_PRICE_CENTS)}, such as 450 or 1,400.`,
+      )
       return
     }
     setSaving(true)

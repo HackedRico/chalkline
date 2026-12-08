@@ -11,8 +11,23 @@ function photoFrame(): HTMLElement {
   return screen.getByRole('application')
 }
 
+function photo(): HTMLImageElement {
+  const img = photoFrame().querySelector('img')
+  if (img === null) throw new Error('The picker shows no photo.')
+  return img
+}
+
 function photoUrl(): string {
-  return photoFrame().querySelector('img')?.getAttribute('src') ?? ''
+  return photo().getAttribute('src') ?? ''
+}
+
+function photoLoads() {
+  fireEvent.load(photo())
+}
+
+function click(clientX: number, clientY: number) {
+  fireEvent.pointerDown(photoFrame(), { clientX, clientY })
+  fireEvent.pointerUp(photoFrame(), { clientX, clientY })
 }
 
 beforeEach(() => {
@@ -27,6 +42,7 @@ afterEach(() => {
 test('a click on the photo picks the spot under it', () => {
   const onPick = vi.fn()
   render(<SpotPicker near={NEAR} picked={null} onPick={onPick} />)
+  photoLoads()
 
   fireEvent.pointerDown(photoFrame(), { clientX: 150, clientY: 50 })
   fireEvent.pointerUp(photoFrame(), { clientX: 151, clientY: 50 })
@@ -50,6 +66,7 @@ test('a drag moves the photo instead of picking', () => {
 test('Enter picks the spot under the cross, and the arrow keys move the photo', () => {
   const onPick = vi.fn()
   render(<SpotPicker near={NEAR} picked={null} onPick={onPick} />)
+  photoLoads()
   const before = photoUrl()
 
   fireEvent.keyDown(photoFrame(), { key: 'Enter' })
@@ -57,6 +74,21 @@ test('Enter picks the spot under the cross, and the arrow keys move the photo', 
 
   expect(onPick).toHaveBeenCalledWith({ lon: NEAR.lon, lat: NEAR.lat })
   expect(photoUrl()).not.toBe(before)
+})
+
+test('a click after a zoom picks nothing until the new photo shows', () => {
+  const onPick = vi.fn()
+  render(<SpotPicker near={NEAR} picked={null} onPick={onPick} />)
+  photoLoads()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+  click(150, 50)
+  fireEvent.keyDown(photoFrame(), { key: 'Enter' })
+  expect(onPick).not.toHaveBeenCalled()
+
+  photoLoads()
+  click(150, 50)
+  expect(onPick).toHaveBeenCalledOnce()
 })
 
 test('the photo is the USGS imagery of the box around the point, north up in degrees', () => {

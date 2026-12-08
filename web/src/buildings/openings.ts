@@ -21,8 +21,8 @@ export type FacadeInput = {
 }
 
 export const WINDOW_WIDTH_M = 0.9
-export const DOOR_WIDTH_M = 0.95
-export const DOOR_HEIGHT_M = 2.1
+const DOOR_WIDTH_M = 0.95
+const DOOR_HEIGHT_M = 2.1
 const GARAGE_HEIGHT_M = 2.2
 const SINGLE_GARAGE_WIDTH_M = 2.7
 const DOUBLE_GARAGE_WIDTH_M = 4.9
@@ -42,7 +42,7 @@ export function frontWallIndex(walls: WallSegment[], frontDirection: Point2): nu
   return facing.reduce((best, wall) => (wall.facing > best.facing ? wall : best)).index
 }
 
-export function windowSize(levelHeight: number): { sill: number; height: number } {
+function windowSize(levelHeight: number): { sill: number; height: number } {
   return { sill: Math.min(0.9, levelHeight * 0.3), height: Math.min(1.45, levelHeight * 0.5) }
 }
 

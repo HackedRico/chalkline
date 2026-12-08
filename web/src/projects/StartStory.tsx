@@ -4,6 +4,7 @@ import type { LineStatus, ScopeLine } from './schemas.ts'
 import { SideWall } from './SideWall.tsx'
 import { StartQuestions } from './StartQuestions.tsx'
 import { StatusBadge } from './StatusBadge.tsx'
+import './StartStory.css'
 
 type SampleLine = Pick<ScopeLine, 'status' | 'title' | 'price_cents'> & { number: number }
 

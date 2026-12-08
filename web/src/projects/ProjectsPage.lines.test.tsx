@@ -27,7 +27,7 @@ test('a new line is pinned where the contractor clicks the model', async () => {
     sampleProject({ lines: [unpinned] }),
     sampleProject(),
   )
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
   await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
@@ -46,6 +46,19 @@ test('a new line is pinned where the contractor clicks the model', async () => {
   expect(sentEditKey(fetchMock, 1)).toBe('k_1')
 })
 
+test('a price above what the API takes is not sent, and the form says the limit', async () => {
+  const fetchMock = apiResponds(sampleProject({ lines: [], included_total_cents: 0 }))
+  await openProject('/p/p_1#key=k_1')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
+  await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
+  await userEvent.type(screen.getByLabelText('Price for this line'), '20,000,000')
+  await userEvent.click(screen.getByRole('button', { name: 'Add, then pin it' }))
+
+  expect(screen.getByRole('alert').textContent).toContain('up to $10,000,000')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
 test('clicking a pin shows that line and its reason', async () => {
   apiResponds(customerView())
   await openProject('/p/p_1')
@@ -61,7 +74,7 @@ test('a line that failed to save keeps what the contractor typed', async () => {
   fetchMock.mockResolvedValueOnce(
     new Response(JSON.stringify({ detail: 'The server is busy.' }), { status: 503 }),
   )
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
   await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
@@ -76,7 +89,7 @@ test('a line that failed to save keeps what the contractor typed', async () => {
 
 test('removing a line asks first', async () => {
   const fetchMock = apiResponds(sampleProject(), sampleProject({ lines: [], included_total_cents: 0 }))
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
@@ -94,7 +107,7 @@ test('a line placed by name is added already pinned, with no click on the model'
     sampleProject({ lines: [], included_total_cents: 0 }),
     sampleProject({ lines: [placed] }),
   )
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
   await userEvent.type(screen.getByLabelText('What is the work?'), 'Replace the corner trim')
@@ -118,7 +131,7 @@ test('a line placed by name is added already pinned, with no click on the model'
 test('a line with no clicked spot and no named place is called out as not pinned', async () => {
   apiResponds(sampleProject({ lines: [sampleLine({ anchor: null })] }))
 
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   expect(await screen.findByText('Not pinned')).toBeDefined()
   expect(screen.getByText(/1 line is not pinned to the model yet/)).toBeDefined()
@@ -127,7 +140,7 @@ test('a line with no clicked spot and no named place is called out as not pinned
 test('moving the pin of a line placed by name swaps the place for the clicked spot', async () => {
   const placed = sampleLine({ anchor: null, place: 'front_left_corner' })
   const fetchMock = apiResponds(sampleProject({ lines: [placed] }), sampleProject())
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Move the pin' }))
@@ -144,7 +157,7 @@ test('editing a line can move its pin to a named place', async () => {
     sampleProject(),
     sampleProject({ lines: [sampleLine({ anchor: null, place: 'roof' })] }),
   )
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -160,7 +173,7 @@ test('editing a line can move its pin to a named place', async () => {
 test('a line in a room is pinned by a click, with no place to choose', async () => {
   const kitchen = sampleRoom()
   apiResponds(sampleProject({ rooms: [kitchen] }))
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await goInto('Kitchen')
   await userEvent.click(screen.getByRole('button', { name: 'Add a line' }))
@@ -177,7 +190,7 @@ test('a place chosen outside is dropped when the contractor walks into a room be
     sampleProject({ rooms: [kitchen] }),
     sampleProject({ rooms: [kitchen], lines: [sampleLine(), inKitchen] }),
   )
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
   await userEvent.type(screen.getByLabelText('What is the work?'), 'Patch the ceiling')
@@ -191,7 +204,7 @@ test('a place chosen outside is dropped when the contractor walks into a room be
 
 test('a line whose title is only spaces is not added, and the form says what is missing', async () => {
   const fetchMock = apiResponds(sampleProject({ lines: [], included_total_cents: 0 }))
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: 'Add a line' }))
 
   await userEvent.type(screen.getByLabelText('What is the work?'), '   ')

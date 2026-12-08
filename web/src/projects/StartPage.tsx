@@ -6,8 +6,8 @@ import { displayAddress } from './address.ts'
 import { createProject } from './api.ts'
 import { contractorPath } from './links.ts'
 import { PickBuildingDialog, type Miss } from './PickBuildingDialog.tsx'
-import { recentJobs } from './recentJobs.ts'
-import { SAMPLE_JOB_TITLE } from './sampleJob.ts'
+import { forgetJob, recentJobs } from './recentJobs.ts'
+import { SAMPLE_JOB_ADDRESS, SAMPLE_JOB_TITLE } from './sampleJob.ts'
 import { StartDemo } from './StartDemo.tsx'
 import { StartStory } from './StartStory.tsx'
 import { Wordmark } from './Wordmark.tsx'
@@ -19,8 +19,6 @@ const LOOKUP_STEPS = [
   'Roads from OpenStreetMap or the Census show which side faces the street.',
   'In Maryland, the property record gives the floors and the year built.',
 ]
-
-const SAMPLE_ADDRESS = '7403 Dartmouth Ave, College Park, MD'
 
 function whatIsMissing(address: string, title: string): string | null {
   if (address.trim() === '') return 'Type the address of the job.'
@@ -37,7 +35,7 @@ export function StartPage() {
   const [finding, setFinding] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [miss, setMiss] = useState<Miss | null>(null)
-  const [jobs] = useState(recentJobs)
+  const [jobs, setJobs] = useState(recentJobs)
   const addressInput = useRef<HTMLInputElement>(null)
 
   async function start(event: FormEvent) {
@@ -76,7 +74,7 @@ export function StartPage() {
   }
 
   function useSample() {
-    setAddress(SAMPLE_ADDRESS)
+    setAddress(SAMPLE_JOB_ADDRESS)
     setTitle(SAMPLE_JOB_TITLE)
   }
 
@@ -105,7 +103,7 @@ export function StartPage() {
                 ref={addressInput}
                 value={address}
                 onChange={(event) => setAddress(event.target.value)}
-                placeholder={SAMPLE_ADDRESS}
+                placeholder={SAMPLE_JOB_ADDRESS}
                 autoComplete="street-address"
                 required
                 autoFocus
@@ -163,11 +161,23 @@ export function StartPage() {
           {jobs.length > 0 && (
             <section className="start-jobs">
               <h2>Your recent jobs</h2>
+              <p>
+                Each one opens with editing on. Remove a job before you hand this device to a
+                customer.
+              </p>
               <ul>
                 {jobs.map((job) => (
                   <li key={job.id}>
                     <a href={contractorPath(job.id, job.editKey)}>{job.title}</a>
                     <span>{displayAddress(job.address)}</span>
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={`Remove ${job.title} from this list`}
+                      onClick={() => setJobs(forgetJob(job.id))}
+                    >
+                      Remove
+                    </button>
                   </li>
                 ))}
               </ul>

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -11,8 +11,8 @@ vi.mock(import('../buildings/index.ts'), async (importOriginal) => ({
 }))
 
 function OpenedLink() {
-  const { pathname, search } = useLocation()
-  return <p>{`Opened ${pathname}${search}`}</p>
+  const { pathname, search, hash } = useLocation()
+  return <p>{`Opened ${pathname}${search}${hash}`}</p>
 }
 
 function openStartPage() {
@@ -49,7 +49,7 @@ test('an address and a job title open the new project on its edit link', async (
 
   await fillAndSubmit()
 
-  expect(await screen.findByText('Opened /p/p_1?key=k_1')).toBeDefined()
+  expect(await screen.findByText('Opened /p/p_1#key=k_1')).toBeDefined()
 })
 
 test('an address no source can match shows what to check', async () => {
@@ -74,11 +74,13 @@ test('an address the geocoders cannot pin is built from the building the contrac
   const dialog = await screen.findByRole('dialog', { name: 'Show Chalkline the building' })
   expect(dialog.textContent).toContain(detail)
   expect(screen.getByRole('button', { name: 'Build the model here' })).toHaveProperty('disabled', true)
-  screen.getByRole('application').focus()
+  const photo = screen.getByRole('application')
+  fireEvent.load(photo.querySelector('img') ?? photo)
+  photo.focus()
   await userEvent.keyboard('{Enter}')
   await userEvent.click(screen.getByRole('button', { name: 'Build the model here' }))
 
-  expect(await screen.findByText('Opened /p/p_1?key=k_1')).toBeDefined()
+  expect(await screen.findByText('Opened /p/p_1#key=k_1')).toBeDefined()
   const [, sent] = fetchMock.mock.calls[1] as [string, RequestInit]
   expect(JSON.parse(String(sent.body))).toMatchObject({
     address: '7400 Baltimore Ave',
@@ -120,8 +122,25 @@ test('lists the jobs this browser opened before', () => {
 
   openStartPage()
 
-  expect(screen.getByRole('link', { name: 'Kitchen remodel' }).getAttribute('href')).toBe('/p/p_9?key=k_9')
+  expect(screen.getByRole('link', { name: 'Kitchen remodel' }).getAttribute('href')).toBe('/p/p_9#key=k_9')
   expect(screen.getByText('12 Main St, Laurel, MD 20707')).toBeDefined()
+})
+
+test('a recent job removed from the list is gone from this browser', async () => {
+  window.localStorage.setItem(
+    'chalkline.recentJobs',
+    JSON.stringify([
+      { id: 'p_9', editKey: 'k_9', title: 'Kitchen remodel', address: '12 MAIN ST, LAUREL, MD, 20707' },
+      { id: 'p_8', editKey: 'k_8', title: 'New roof', address: '14 MAIN ST, LAUREL, MD, 20707' },
+    ]),
+  )
+  openStartPage()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Remove Kitchen remodel from this list' }))
+
+  expect(screen.queryByRole('link', { name: 'Kitchen remodel' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'New roof' })).toBeDefined()
+  expect(window.localStorage.getItem('chalkline.recentJobs')).not.toContain('k_9')
 })
 
 test('says what it is reading while the model is being built', async () => {

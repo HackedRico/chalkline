@@ -37,8 +37,20 @@ export function recentJobs(): RecentJob[] {
 }
 
 export function rememberJob(job: RecentJob): void {
-  const others = recentJobs().filter((kept) => kept.id !== job.id)
-  const jobs = [job, ...others].slice(0, KEPT_JOBS)
+  store([job, ...jobsOtherThan(job.id)].slice(0, KEPT_JOBS))
+}
+
+export function forgetJob(id: string): RecentJob[] {
+  const jobs = jobsOtherThan(id)
+  store(jobs)
+  return jobs
+}
+
+function jobsOtherThan(id: string): RecentJob[] {
+  return recentJobs().filter((kept) => kept.id !== id)
+}
+
+function store(jobs: RecentJob[]): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(jobs))
   } catch {

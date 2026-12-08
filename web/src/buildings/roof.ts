@@ -37,7 +37,7 @@ export function planRoof(input: { ring: Point2[]; shape: RoofShape; eaveHeight: 
   return { shape, outline, planes, faces, ridges: ridgeSegments(faces, outline), peakHeight }
 }
 
-export function roofPlanes(ring: Point2[], shape: RoofShape, eaveHeight: number): RoofPlane[] {
+function roofPlanes(ring: Point2[], shape: RoofShape, eaveHeight: number): RoofPlane[] {
   if (shape === 'flat') {
     return [{ a: 0, b: 0, c: eaveHeight }]
   }

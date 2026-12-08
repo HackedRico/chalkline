@@ -18,8 +18,6 @@ export type PinReach = { fitShare: number; leastM: number }
 
 export type SpaceCamera = { nearestM: number; maxPolarAngle: number; fenceM: number; pinReach: PinReach }
 
-export const VIEW_NAMES: readonly ViewName[] = ['front', 'back', 'left', 'right', 'top']
-
 export const FIELD_OF_VIEW = 32
 
 const DEGREE = Math.PI / 180
@@ -205,7 +203,7 @@ export type Zoom = 'in' | 'out'
 
 export type Tilt = 'up' | 'down'
 
-export const OUTLOOKS = ['front', 'front_right_corner', 'right', 'back_right_corner', 'back', 'back_left_corner', 'left', 'front_left_corner'] as const
+const OUTLOOKS = ['front', 'front_right_corner', 'right', 'back_right_corner', 'back', 'back_left_corner', 'left', 'front_left_corner'] as const
 
 export type Outlook = (typeof OUTLOOKS)[number]
 

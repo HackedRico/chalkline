@@ -22,7 +22,7 @@ afterEach(() => {
 
 test('a room whose name is only spaces is not added, and the form says what is missing', async () => {
   const fetchMock = apiResponds(sampleProject())
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: 'Add a room' }))
 
   await userEvent.clear(screen.getByLabelText('Room name'))
@@ -35,7 +35,7 @@ test('a room whose name is only spaces is not added, and the form says what is m
 
 test('closing Add a room puts focus back on the button that opened it', async () => {
   apiResponds(sampleProject())
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   const addRoom = await screen.findByRole('button', { name: 'Add a room' })
 
   await userEvent.click(addRoom)
@@ -49,7 +49,7 @@ test('closing Add a room puts focus back on the button that opened it', async ()
 test('a room added with no changes goes where its kind usually is, and the contractor lands in it', async () => {
   const kitchen = sampleRoom({ level: 0, center: [-4.27, -2.17], width_m: 3.6576, depth_m: 3.6576 })
   const fetchMock = apiResponds(sampleProject(), sampleProject({ rooms: [kitchen] }))
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Add a room' }))
   await userEvent.click(screen.getByRole('button', { name: 'Add the kitchen' }))
@@ -71,4 +71,17 @@ test('a customer can walk from the outside into a room and back', async () => {
 
   await goInto('Outside')
   expect(bar.textContent).toContain('1 room inside')
+})
+
+test('the room plan editor stays closed on coming back to the room it was open in', async () => {
+  apiResponds(sampleProject({ rooms: [sampleRoom()] }))
+  await openProject('/p/p_1#key=k_1')
+  await goInto('Kitchen')
+  await userEvent.click(screen.getByRole('button', { name: 'Arrange the room' }))
+  expect(screen.getByRole('heading', { name: 'Arrange Kitchen' })).toBeDefined()
+
+  await goInto('Outside')
+  await goInto('Kitchen')
+
+  expect(screen.queryByRole('heading', { name: 'Arrange Kitchen' })).toBeNull()
 })

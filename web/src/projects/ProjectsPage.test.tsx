@@ -1,5 +1,6 @@
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Question } from './schemas.ts'
 import { apiRefuses, apiResponds, customerView, lateResponsesSettle, openProject, sampleLine, sampleProject, sentEditKey, tabBecomesVisible } from './testing.tsx'
@@ -10,6 +11,11 @@ const PAINT_QUESTION: Question = {
   author: 'customer',
   text: 'Is paint included?',
   created_at: '2026-12-05T21:40:00Z',
+}
+
+function ShownAddress() {
+  const { pathname, search, hash } = useLocation()
+  return <p>{`At ${pathname}${search}${hash}`}</p>
 }
 
 vi.mock(import('../buildings/index.ts'), async (importOriginal) => ({
@@ -45,7 +51,7 @@ test('shows each line under its status, with the price the included lines add up
     }),
   )
 
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   expect(await screen.findByRole('heading', { name: /In the price/ })).toBeDefined()
   expect(screen.getByRole('heading', { name: /Not in the price/ })).toBeDefined()
@@ -65,7 +71,7 @@ test('numbers lines in the order the list shows them, on the list and on the mod
     }),
   )
 
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
 
   expect(
     await screen.findByRole('button', { name: 'Pin: Line 1, In the price: New corner trim' }),
@@ -118,7 +124,7 @@ test('a refresh sent before a scope change does not undo the change', async () =
   fetchMock.mockResolvedValueOnce(
     new Response(JSON.stringify(sampleProject({ revision: 2, lines: [], included_total_cents: 0 }))),
   )
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
 
   tabBecomesVisible()
@@ -167,10 +173,26 @@ test('a link without the edit key sends none', async () => {
   expect(sentEditKey(fetchMock, 0)).toBeUndefined()
 })
 
+test('an old link with the edit key in the query opens with editing and moves the key to the fragment', async () => {
+  const fetchMock = apiResponds(sampleProject())
+  const { ProjectsPage } = await import('./ProjectsPage.tsx')
+  render(
+    <MemoryRouter initialEntries={['/p/p_1?key=k_1']}>
+      <Routes>
+        <Route path="/p/:projectId" element={<><ProjectsPage /><ShownAddress /></>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByRole('button', { name: 'Add a line' })).toBeDefined()
+  expect(screen.getByText('At /p/p_1#key=k_1')).toBeDefined()
+  expect(sentEditKey(fetchMock, 0)).toBe('k_1')
+})
+
 test('a link whose edit key the API does not accept opens view only and says so', async () => {
   apiResponds(customerView())
 
-  await openProject('/p/p_1?key=k_cut_short')
+  await openProject('/p/p_1#key=k_cut_short')
 
   expect((await screen.findByRole('status')).textContent).toContain('This edit link is not complete')
   expect(screen.queryByRole('button', { name: 'Add a line' })).toBeNull()
@@ -222,7 +244,7 @@ test('a status change that arrives while the customer is typing keeps the questi
 test('a status change that arrives while the contractor is editing keeps the edit form', async () => {
   const nowDone = sampleLine({ status: 'done', price_cents: null })
   apiResponds(sampleProject(), sampleProject({ revision: 1, lines: [nowDone], included_total_cents: 0 }))
-  await openProject('/p/p_1?key=k_1')
+  await openProject('/p/p_1#key=k_1')
   await userEvent.click(await screen.findByRole('button', { name: /^Replace the corner trim/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
   await userEvent.type(screen.getByLabelText('What is the work?'), ', front left')

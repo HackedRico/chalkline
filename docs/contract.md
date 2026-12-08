@@ -273,7 +273,7 @@ export const placementSchema: z.ZodType<Placement>
 ```
 
 - `nearFrom` returns the `near` of a 422 from a lookup, and null for any other error or a 422 without one.
-- `SpotPicker` shows the USGS Imagery Only photo around `near`, 600 m across for a street and 2400 m for an area, north up. Dragging or the arrow keys move it, Zoom in and Zoom out step from 300 m to 2400 m, and a click or Enter at the center cross calls `onPick` with the spot rounded to 6 decimals. It marks `picked` on the photo.
+- `SpotPicker` shows the USGS Imagery Only photo around `near`, 600 m across for a street and 2400 m for an area, north up. Dragging or the arrow keys move it, Zoom in and Zoom out step from 300 m to 2400 m, and a click or Enter at the center cross calls `onPick` with the spot rounded to 6 decimals. Until the photo for the current view loads, a click or Enter picks nothing. It marks `picked` on the photo.
 
 - `placeOnBuilding` turns a named place into a spot on the outside surface of the model. The front is the wall the model gives the front door. A wall pin sits at mid height on the longest wall that faces that side, on a stretch clear of doors and windows. A corner pin sits about 1 m up on the footprint corner furthest toward those two sides. The roof pin lies on the roof surface, on the slope that faces the street. The front door pin sits on the door.
 - `SpaceViewer` fills its parent element. The parent sets the size.
@@ -318,12 +318,12 @@ export { StartPage } from './StartPage.tsx'
 ```
 
 - `StartPage` is the page at `/`.
-- `ProjectsPage` is the page at `/p/:projectId`. It reads the edit key from `?key=`.
+- `ProjectsPage` is the page at `/p/:projectId`. It reads the edit key from the fragment, `#key=`, so the key stays out of the Referer header and the server logs. A link with `?key=` still opens, and the page moves the key to the fragment in place.
 
 ### Pages, owned by `projects`
 
-- `/` asks for an address and a job title, creates the project and goes to `/p/{id}`. It also shows the sample job, "Trim, siding and door repair" on 7403 Dartmouth Ave, and the jobs this browser opened before. `web/src/projects/sampleJob.json` holds the sample job's six lines, and `scripts/demo` creates the same job.
-- `/p/{id}?key={edit_key}` is the contractor's workspace. In a room, "Arrange the room" opens the `RoomPlanEditor` in place of the small house plan. The customer's view of a room with a saved layout says the contractor placed its doors, windows and fixtures. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
+- `/` asks for an address and a job title, creates the project and goes to `/p/{id}`. It also shows the sample job, "Trim, siding and door repair" on 7403 Dartmouth Ave, and the jobs this browser opened before with editing on. Each recent job has a Remove button, so a contractor can clear it before handing the device to a customer. `web/src/projects/sampleJob.json` holds the sample job's address, title and six lines, and `scripts/demo` creates the same job.
+- `/p/{id}#key={edit_key}` is the contractor's workspace. In a room, "Arrange the room" opens the `RoomPlanEditor` in place of the small house plan. The customer's view of a room with a saved layout says the contractor placed its doors, windows and fixtures. A new line outside asks "Where on the building?". The contractor either picks a named place, and the line is added already pinned, or chooses to click the spot, and the page asks for the click. "Move the pin" on a line placed by name asks for a click, and the click replaces the place.
 - `/p/{id}` is the customer's view of the same project. It can ask and agree, and cannot change the scope.
 
 The page shows the contractor's workspace when the API answers `can_edit: true`, so a link with a wrong key opens the customer's view.
