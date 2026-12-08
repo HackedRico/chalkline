@@ -52,7 +52,7 @@ MAX_TITLE_CHARS = 200
 MAX_ADDRESS_CHARS = 200
 MAX_PROSE_CHARS = 2000
 MAX_SPACE_CHARS = 64
-MAX_PRICE_CENTS = 100_000_000
+MAX_PRICE_CENTS = 1_000_000_000
 Name = Annotated[str, Field(max_length=MAX_NAME_CHARS)]
 RoomName = Annotated[NonBlank, Field(max_length=MAX_NAME_CHARS)]
 Title = Annotated[NonBlank, Field(max_length=MAX_TITLE_CHARS)]

@@ -18,8 +18,7 @@ JPEG = {"Content-Type": "image/jpeg"}
 PHOTOS_PER_LINE = 20
 MEGABYTE = 1024 * 1024
 TRAILER = b"hidden after the end of the image"
-GUESSPROOF_ID_CHARACTERS = 22
-URL_SAFE = set(string.ascii_letters + string.digits + "-_")
+GUESSPROOF_ID_CHARACTERS = 32
 
 type Json = dict[str, Any]
 
@@ -72,7 +71,7 @@ def test_a_project_id_is_too_long_to_guess(project: Json) -> None:
     random_part = project["id"].removeprefix("p_")
 
     assert len(random_part) >= GUESSPROOF_ID_CHARACTERS
-    assert set(random_part) <= URL_SAFE
+    assert set(random_part) <= set(string.hexdigits.lower())
 
 
 def test_project_round_trip_from_lines_to_agreement(
@@ -444,7 +443,7 @@ def test_a_room_with_an_endless_side_is_422(editor: TestClient, project: Json) -
     assert "finite number" in response.json()["detail"]
 
 
-def test_a_price_over_a_million_dollars_is_422_and_names_the_limit(
+def test_a_price_over_ten_million_dollars_is_422_and_names_the_limit(
     editor: TestClient, project: Json
 ) -> None:
     response = editor.post(
@@ -454,7 +453,7 @@ def test_a_price_over_a_million_dollars_is_422_and_names_the_limit(
 
     assert response.status_code == 422
     assert response.json()["detail"] == (
-        "`price_cents`: Input should be less than or equal to 100000000."
+        "`price_cents`: Input should be less than or equal to 1000000000."
     )
 
 

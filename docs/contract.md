@@ -77,7 +77,7 @@ A Project is what the UI calls a job. The API, the code and this file say projec
 
 ```json
 {
-  "id": "p_Xq7TgF0bR2mVw9LkA1sYeQ",
+  "id": "p_9f2c4e7a1b3d5f60718293a4b5c6d7e8",
   "title": "Trim repair",
   "contractor_name": "Harlan & Sons",
   "customer_name": "Sam Rivera",
@@ -104,9 +104,9 @@ A Project is what the UI calls a job. The API, the code and this file say projec
       ],
       "photos": [
         {
-          "id": "ph_3nVd8KcQe0TzWm1yB5hRjA",
-          "url": "/api/projects/p_Xq7TgF0bR2mVw9LkA1sYeQ/lines/l_1/photos/ph_3nVd8KcQe0TzWm1yB5hRjA.jpg",
-          "thumbnail_url": "/api/projects/p_Xq7TgF0bR2mVw9LkA1sYeQ/lines/l_1/photos/ph_3nVd8KcQe0TzWm1yB5hRjA/thumbnail.jpg"
+          "id": "ph_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+          "url": "/api/projects/p_9f2c4e7a1b3d5f60718293a4b5c6d7e8/lines/l_1/photos/ph_0a1b2c3d4e5f60718293a4b5c6d7e8f9.jpg",
+          "thumbnail_url": "/api/projects/p_9f2c4e7a1b3d5f60718293a4b5c6d7e8/lines/l_1/photos/ph_0a1b2c3d4e5f60718293a4b5c6d7e8f9/thumbnail.jpg"
         }
       ]
     }
@@ -116,7 +116,7 @@ A Project is what the UI calls a job. The API, the code and this file say projec
 }
 ```
 
-- Every id is a short prefix, such as `p_` for a project, then 22 random URL-safe characters, so a project id cannot be guessed. The customer's link is the project id and nothing else.
+- Every id is a short prefix, such as `p_` for a project, then 32 random hex digits, 128 bits, so a project id cannot be guessed. The customer's link is the project id and nothing else.
 - `status` is `included`, `excluded` or `done`.
 - `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
 - A room's `kind` is `kitchen`, `bathroom`, `bedroom`, `living_room` or `other`. The viewer furnishes the first four with typical fixtures. `other` is an empty room.
@@ -167,7 +167,7 @@ Routes:
 Limits. Each of these returns 422 with a detail that names the field and the limit:
 
 - `address` and `title` at most 200 characters, `contractor_name`, `customer_name` and a room's `name` at most 100, `reason` and a question's `text` at most 2000, and `space` at most 64.
-- `price_cents` from 0 to 100000000, which is $1,000,000.
+- `price_cents` from 0 to 1000000000, which is $10,000,000.
 - Every number in a room, a layout or an `anchor` must be finite. JSON `NaN` and `Infinity`, and numbers too large for a double, are refused.
 - A project holds at most 500 questions across its lines. The next one returns 422 with a detail that says to talk the rest over in person.
 
