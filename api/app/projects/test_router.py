@@ -1,9 +1,13 @@
+import string
+from io import BytesIO
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
+from PIL import ExifTags, Image
 
+from app.projects import service
 from conftest import pixel_size, solid_jpeg
 
 HOUSE = "7403 Dartmouth Ave, College Park, MD"
@@ -13,6 +17,8 @@ STAIN = solid_jpeg(900, 1600, "khaki")
 JPEG = {"Content-Type": "image/jpeg"}
 PHOTOS_PER_LINE = 20
 MEGABYTE = 1024 * 1024
+TRAILER = b"hidden after the end of the image"
+GUESSPROOF_ID_CHARACTERS = 32
 
 type Json = dict[str, Any]
 
@@ -61,6 +67,13 @@ def test_created_project_has_the_contract_shape(project: Json) -> None:
     assert project["edit_key"].startswith("k_")
 
 
+def test_a_project_id_is_too_long_to_guess(project: Json) -> None:
+    random_part = project["id"].removeprefix("p_")
+
+    assert len(random_part) >= GUESSPROOF_ID_CHARACTERS
+    assert set(random_part) <= set(string.hexdigits.lower())
+
+
 def test_project_round_trip_from_lines_to_agreement(
     editor: TestClient, project: Json
 ) -> None:
@@ -91,7 +104,8 @@ def test_project_round_trip_from_lines_to_agreement(
         json={"text": "Is paint included?"},
     )
     assert asked.status_code == 201
-    agreed = editor.post(
+    customer = TestClient(editor.app)
+    agreed = customer.post(
         f"/api/projects/{project_id}/agreement",
         json={"revision": asked.json()["revision"]},
     )
@@ -108,7 +122,7 @@ def test_project_round_trip_from_lines_to_agreement(
     assert second["space"] == room_id
     assert first["questions"][0]["author"] == "contractor"
     assert first["questions"][0]["id"].startswith("q_")
-    assert editor.get(f"/api/projects/{project_id}").json() == body
+    assert customer.get(f"/api/projects/{project_id}").json() == body
 
 
 def add_room(editor: TestClient, project_id: str, **fields: Any) -> Response:
@@ -397,6 +411,116 @@ def test_a_place_in_a_room_is_422_and_names_the_fix(
     assert '`space` to "exterior"' in patched.json()["detail"]
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"title": "Trim", "anchor": {"position": [NaN, 0, 0], "normal": [0, 0, 1]}}',
+        '{"title": "Trim", "anchor": {"position": [1e999, 0, 0], "normal": [0, 0, 1]}}',
+    ],
+)
+def test_a_point_that_is_not_a_finite_number_is_422(
+    editor: TestClient, project: Json, body: str
+) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/lines",
+        content=body,
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert "finite number" in response.json()["detail"]
+    assert editor.get(f"/api/projects/{project['id']}").json()["lines"] == []
+
+
+def test_a_room_with_an_endless_side_is_422(editor: TestClient, project: Json) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/rooms",
+        content='{"name": "Hall", "width_m": Infinity, "depth_m": 2, "height_m": 2.4}',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert "finite number" in response.json()["detail"]
+
+
+def test_a_price_over_ten_million_dollars_is_422_and_names_the_limit(
+    editor: TestClient, project: Json
+) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/lines",
+        json={"title": "Trim", "price_cents": 10**19},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "`price_cents`: Input should be less than or equal to 1000000000."
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/projects", {"address": HOUSE, "title": "x" * 201}),
+        ("/api/projects", {"address": "7" * 201, "title": "Trim"}),
+        (
+            "/api/projects",
+            {"address": HOUSE, "title": "Trim", "customer_name": "x" * 101},
+        ),
+        (
+            "/api/projects/{id}/rooms",
+            {"name": "x" * 101, "width_m": 3, "depth_m": 3, "height_m": 2.4},
+        ),
+        ("/api/projects/{id}/lines", {"title": "Trim", "reason": "x" * 2001}),
+        ("/api/projects/{id}/lines/{line}/questions", {"text": "x" * 2001}),
+    ],
+)
+def test_text_over_its_length_limit_is_422_and_names_the_field(
+    editor: TestClient, project: Json, path: str, body: Json
+) -> None:
+    line_id = add_line(editor, project["id"], title="Paint")["lines"][0]["id"]
+
+    response = editor.post(path.format(id=project["id"], line=line_id), json=body)
+
+    assert response.status_code == 422
+    assert "at most" in response.json()["detail"]
+    assert response.json()["detail"].startswith("`")
+
+
+def test_a_project_holds_a_limited_number_of_questions(
+    client: TestClient, project: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "MAX_QUESTIONS_PER_PROJECT", 2)
+    key = {"X-Edit-Key": project["edit_key"]}
+    lines = f"/api/projects/{project['id']}/lines"
+    line_id = client.post(lines, json={"title": "Paint"}, headers=key).json()["lines"][
+        0
+    ]["id"]
+    questions = f"{lines}/{line_id}/questions"
+    for text in ("Is primer included?", "Which color?"):
+        assert client.post(questions, json={"text": text}).status_code == 201
+
+    refused = client.post(questions, json={"text": "And the trim?"})
+
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        "This job holds at most 2 questions. Talk the rest over in person."
+    )
+
+
+def test_a_json_body_over_64_kb_is_413_and_says_what_to_shorten(
+    editor: TestClient, project: Json
+) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/lines",
+        json={"title": "Trim", "reason": "x" * 64 * 1024},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == (
+        "This request is larger than 64 KB. Shorten the text in it, then send it again."
+    )
+
+
 def test_patch_with_explicit_null_title_is_422(
     editor: TestClient, project: Json
 ) -> None:
@@ -409,6 +533,22 @@ def test_patch_with_explicit_null_title_is_422(
     assert response.status_code == 422
     assert response.json() == {
         "detail": "`title` cannot be null, leave it out instead."
+    }
+
+
+def test_a_body_that_is_not_json_is_422_and_names_no_field(
+    editor: TestClient, project: Json
+) -> None:
+    response = editor.post(
+        f"/api/projects/{project['id']}/lines",
+        content='{"title": "Trim",',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": "The body is not valid JSON. "
+        "Check it for a missing quote, comma or bracket, then send it again."
     }
 
 
@@ -516,6 +656,22 @@ def test_the_customer_agrees_without_the_edit_key(
     assert agreed.json()["agreed_at"] is not None
 
 
+def test_the_contractor_cannot_agree_for_the_customer(
+    editor: TestClient, project: Json
+) -> None:
+    refused = editor.post(
+        f"/api/projects/{project['id']}/agreement",
+        json={"revision": project["revision"]},
+    )
+
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == (
+        "Only the customer agrees to the scope. "
+        "Send them the customer's link and they agree from there."
+    )
+    assert editor.get(f"/api/projects/{project['id']}").json()["agreed_at"] is None
+
+
 def test_agreeing_to_a_scope_the_customer_never_saw_is_409(
     client: TestClient, project: Json
 ) -> None:
@@ -579,9 +735,39 @@ def test_a_photo_added_to_a_line_is_listed_by_path_and_served_as_a_jpeg(
     }
     served = editor.get(photo["url"])
     assert served.status_code == 200
-    assert served.content == ROT
+    assert pixel_size(served.content) == pixel_size(ROT)
     assert served.headers["content-type"] == "image/jpeg"
     assert served.headers["cache-control"] == "private, max-age=31536000, immutable"
+
+
+def located_jpeg_with_a_trailer() -> bytes:
+    exif = Image.Exif()
+    gps = exif.get_ifd(ExifTags.IFD.GPSInfo)
+    gps[ExifTags.GPS.GPSLatitudeRef] = "N"
+    gps[ExifTags.GPS.GPSLatitude] = (38.0, 58.0, 47.0)
+    encoded = BytesIO()
+    Image.new("RGB", (800, 600), "sienna").save(encoded, "JPEG", exif=exif)
+    return encoded.getvalue() + TRAILER
+
+
+def gps_of(jpeg: bytes) -> dict[int, object]:
+    with Image.open(BytesIO(jpeg)) as photo:
+        return dict(photo.getexif().get_ifd(ExifTags.IFD.GPSInfo))
+
+
+def test_a_kept_photo_is_encoded_again_without_its_location_or_extra_bytes(
+    editor: TestClient, project: Json, line_id: str
+) -> None:
+    sent = located_jpeg_with_a_trailer()
+
+    added = add_photo(editor, project, line_id, sent).json()
+    served = editor.get(added["lines"][0]["photos"][0]["url"])
+
+    assert gps_of(sent) != {}
+    assert gps_of(served.content) == {}
+    assert TRAILER not in served.content
+    assert pixel_size(served.content) == (800, 600)
+    assert served.headers["x-content-type-options"] == "nosniff"
 
 
 def test_a_photo_thumbnail_is_a_small_jpeg_browsers_may_keep(
@@ -615,17 +801,18 @@ def test_the_customer_sees_a_photo_without_the_edit_key(
     viewed = client.get(f"/api/projects/{project['id']}").json()
 
     (photo,) = viewed["lines"][0]["photos"]
-    assert client.get(photo["url"]).content == STAIN
+    assert pixel_size(client.get(photo["url"]).content) == pixel_size(STAIN)
 
 
 def test_adding_and_removing_a_photo_change_the_scope(
     editor: TestClient, project: Json, line_id: str
 ) -> None:
+    customer = TestClient(editor.app)
     agreement = f"/api/projects/{project['id']}/agreement"
-    before = editor.post(agreement, json={"revision": 1}).json()
+    before = customer.post(agreement, json={"revision": 1}).json()
 
     added = add_photo(editor, project, line_id).json()
-    editor.post(agreement, json={"revision": added["revision"]})
+    customer.post(agreement, json={"revision": added["revision"]})
     photo_id = added["lines"][0]["photos"][0]["id"]
     removed = editor.delete(f"{photos_path(project, line_id)}/{photo_id}").json()
 
@@ -646,7 +833,7 @@ def test_a_removed_photo_is_gone_from_the_line_and_from_its_path(
     assert removed.json()["lines"][0]["photos"] == [stain]
     assert editor.get(rot["url"]).status_code == 404
     assert editor.get(rot["thumbnail_url"]).status_code == 404
-    assert editor.get(stain["url"]).content == STAIN
+    assert pixel_size(editor.get(stain["url"]).content) == pixel_size(STAIN)
 
 
 def test_removing_a_line_removes_its_photos(

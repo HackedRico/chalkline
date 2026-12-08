@@ -31,7 +31,7 @@ def project(session: Session) -> Project:
 
 
 def agreed(session: Session, project: Project) -> Project:
-    return service.agree(session, project.id, project.revision)
+    return service.agree(session, project.id, None, project.revision)
 
 
 def line_titles(project: Project) -> list[tuple[int, str]]:
@@ -68,6 +68,21 @@ def test_positions_follow_creation_order_and_close_gaps(
     assert line_titles(project) == [(1, "first"), (2, "third")]
     service.add_line(session, project.id, LineCreate(title="fourth"))
     assert line_titles(project)[-1] == (3, "fourth")
+
+
+def test_lines_added_at_once_each_get_their_own_position(
+    session: Session, project: Project
+) -> None:
+    other_request = Session(session.get_bind(), expire_on_commit=False)
+    read_before_the_first_line = service.get_project(other_request, project.id)
+    assert read_before_the_first_line.lines == []
+
+    service.add_line(session, project.id, LineCreate(title="first"))
+    service.add_line(other_request, project.id, LineCreate(title="second"))
+    session.expire_all()
+
+    stored = service.get_project(session, project.id)
+    assert line_titles(stored) == [(1, "first"), (2, "second")]
 
 
 def test_every_scope_change_clears_the_agreement(
@@ -148,10 +163,12 @@ def photographed_line(session: Session, project: Project, *jpegs: bytes) -> str:
     return line_id
 
 
-def stored_photos(session: Session, project: Project, line_id: str) -> list[bytes]:
+def stored_photos(
+    session: Session, project: Project, line_id: str
+) -> list[tuple[int, int]]:
     line = next(line for line in project.lines if line.id == line_id)
     return [
-        service.photo_jpeg(session, project.id, line_id, photo.id)
+        pixel_size(service.photo_jpeg(session, project.id, line_id, photo.id))
         for photo in line.photos
     ]
 
@@ -161,7 +178,10 @@ def test_a_line_keeps_its_photos_in_the_order_they_were_added(
 ) -> None:
     line_id = photographed_line(session, project, ROT, STAIN)
 
-    assert stored_photos(session, project, line_id) == [ROT, STAIN]
+    assert stored_photos(session, project, line_id) == [
+        pixel_size(ROT),
+        pixel_size(STAIN),
+    ]
 
 
 def test_removing_a_photo_leaves_the_others(session: Session, project: Project) -> None:
@@ -170,7 +190,7 @@ def test_removing_a_photo_leaves_the_others(session: Session, project: Project) 
 
     service.delete_photo(session, project.id, line_id, rot_id)
 
-    assert stored_photos(session, project, line_id) == [STAIN]
+    assert stored_photos(session, project, line_id) == [pixel_size(STAIN)]
     with pytest.raises(service.NotFound, match=rot_id):
         service.photo_jpeg(session, project.id, line_id, rot_id)
 
@@ -288,7 +308,7 @@ def test_deleting_a_room_keeps_the_photos_of_its_lines(
 
     service.delete_room(session, project.id, room_id)
 
-    assert stored_photos(session, project, line_id) == [STAIN]
+    assert stored_photos(session, project, line_id) == [pixel_size(STAIN)]
 
 
 def test_a_photo_is_not_served_through_another_project(
@@ -343,7 +363,7 @@ def test_agreeing_to_a_scope_that_changed_since_is_refused(
     service.add_line(session, project.id, LineCreate(title="Roof", price_cents=500000))
 
     with pytest.raises(service.ScopeChanged, match="Read it again, then agree"):
-        service.agree(session, project.id, revision_the_customer_read)
+        service.agree(session, project.id, None, revision_the_customer_read)
 
     assert service.get_project(session, project.id).agreed_at is None
 

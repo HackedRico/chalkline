@@ -1,4 +1,5 @@
 import dataclasses
+import time
 from urllib.parse import parse_qs
 
 import httpx
@@ -92,6 +93,34 @@ def test_maryland_is_not_asked_about_other_states(network: FakeNetwork) -> None:
         assert sources.maryland_assessment(client, virginia) is None
 
     assert network.requests == []
+
+
+def test_maryland_is_not_asked_about_a_zip_code_that_is_not_five_digits(
+    network: FakeNetwork,
+) -> None:
+    injected = dataclasses.replace(HOUSE, zip_code="20740' OR '1'='1")
+
+    with sources.open_client() as client:
+        assert sources.maryland_assessment(client, injected) is None
+
+    assert network.requests == []
+
+
+def test_a_nominatim_search_that_would_wait_too_long_gives_no_answer_at_once(
+    network: FakeNetwork, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        sources.nominatim, "nominatim_throttle", sources.Throttle(60, 1)
+    )
+
+    with sources.open_client() as client:
+        sources.nominatim_search(client, "7403 Dartmouth Ave, College Park, MD")
+        started = time.monotonic()
+        reply = sources.nominatim_search(client, "7403 Dartmouth Ave, College Park")
+
+    assert isinstance(reply, sources.NoAnswer)
+    assert time.monotonic() - started < 1
+    assert len(network.requests) == 1
 
 
 def test_overpass_runtime_remark_counts_as_a_failure(network: FakeNetwork) -> None:

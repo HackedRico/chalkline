@@ -1,10 +1,7 @@
 import secrets
-import string
 
-ID_ALPHABET = string.ascii_lowercase + string.digits
-ID_LENGTH = 6
+ID_BYTES = 16
 
 
 def new_id(prefix: str) -> str:
-    suffix = "".join(secrets.choice(ID_ALPHABET) for _ in range(ID_LENGTH))
-    return f"{prefix}_{suffix}"
+    return f"{prefix}_{secrets.token_hex(ID_BYTES)}"

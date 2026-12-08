@@ -57,18 +57,19 @@ JSON in and out. Field names are snake_case. Ids are strings. Money is integer c
 - `aerial_url` is the path of the building's aerial photo. The photo is a USGS NAIP image of the 200 m square centered on `lat` and `lon`, north up, 1536 pixels on a side. On the ground plane it covers X from -100 to 100 and Z from -100 to 100, with its top edge at Z = -100.
 - `sources` lists every source that contributed a field. A guessed field names its rule, for example `{"name": "Chalkline estimate", "used_for": "height from levels at 3.2 m per level"}` with null `url` and `license`. The street side and the aerial photo each add an entry when they are known.
 
-A source that does not answer does not fail the lookup. The API builds the Building from the sources that did answer, estimates the rest and remembers which sources it is still waiting for. The next lookup of the same address asks again, and replaces the stored Building, under the same `id`, when fewer sources failed than last time. A Building from a picked point is never looked up again, so it keeps what the sources gave when it was made. A source that answers and has nothing, such as no building near the point, is final and is not asked again.
+A source that does not answer does not fail the lookup. The API builds the Building from the sources that did answer, estimates the rest and remembers which sources it is still waiting for. The next lookup of the same address asks again. When fewer sources failed than last time, it saves the new answer as a new Building with a new `id`, and later lookups return that one. A project keeps the Building it was made with, so its pins and its agreement never move under it. A Building from a picked point is never looked up again, so it keeps what the sources gave when it was made. A source that answers and has nothing, such as no building near the point, is final and is not asked again.
 
 The lookup does not fetch the photo. The first request for `aerial_url` does.
 
-Routes:
+A lookup happens when `POST /api/projects` creates a job. The same matched address gives the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. An address that matches only a street or an area, because it has no street number or one no source knows, returns 422 with a detail that names what matched and says to add or check the street number. Both 422 bodies carry `near`, the rough point to show the contractor: `{"detail": "...", "near": {"lon": -76.9297668, "lat": 38.9819712, "pinpoints": "street"}}`. `near` is null unless the typed address starts with a street number, so a bare street or town is still turned away. `pinpoints` is `street` when Nominatim matched the street and `area` when it matched a town or ZIP code. When nothing matched, `near` is the point Nominatim gives for the address without its first comma-separated part, and it is null when that matches nothing either. When the address services do not answer, so that nobody can tell whether the address exists, the lookup returns 503 with a detail that says to try again in a minute.
 
-- `POST /api/buildings` with `{"address": "..."}` returns 200 and the Building. The same matched address returns the same Building. An address no source can match returns 422 with a detail that says to check the street number and city. An address that matches only a street or an area, because it has no street number or one no source knows, returns 422 with a detail that names what matched and says to add or check the street number. Both 422 bodies carry `near`, the rough point to show the contractor: `{"detail": "...", "near": {"lon": -76.9297668, "lat": 38.9819712, "pinpoints": "street"}}`. `near` is null unless the typed address starts with a street number, so a bare street or town is still turned away. `pinpoints` is `street` when Nominatim matched the street and `area` when it matched a town or ZIP code. When nothing matched, `near` is the point Nominatim gives for the address without its first comma-separated part, and it is null when that matches nothing either. When the address services do not answer, so that nobody can tell whether the address exists, the route returns 503 with a detail that says to try again in a minute.
-- `POST /api/buildings` with `{"address": "...", "picked": {"lon": -76.93, "lat": 38.98}}` asks no address service and builds the Building from the picked point, rounded to 6 decimals. A point outside the United States, `lon` from -180 to -64 and `lat` from 17 to 72, returns 422 with a detail that says so. An address that does not start with a street number returns 422. Every picked lookup makes a new Building and changes no stored one, and a later lookup by address never returns a picked Building. A picked lookup never returns 503: a survey source that does not answer is estimated as usual, and a picked Building is not surveyed again.
-- `GET /api/buildings/{id}` returns the Building.
+A lookup with `"picked": {"lon": -76.93, "lat": 38.98}` asks no address service and builds the Building from the picked point, rounded to 6 decimals. A point outside the United States, `lon` from -180 to -64 and `lat` from 17 to 72, returns 422 with a detail that says so. An address that does not start with a street number returns 422. Every picked lookup makes a new Building and changes no stored one, and a later lookup by address never returns a picked Building. A picked lookup never returns 503: a survey source that does not answer is estimated as usual, and a picked Building is not surveyed again.
+
+Route:
+
 - `GET /api/buildings/{id}/aerial.jpg` returns the photo as `image/jpeg`. The first request fetches it from USGS and stores it, and adds its entry to `sources`. The response has a one year cache header, or `no-cache` while the Building still waits for a source, because its center may move. When USGS does not answer, the route returns 503, stores nothing and tries again on the next request. An unknown building returns 404.
 
-`app.buildings.service` exposes `find_or_create(session, address, picked=None) -> Building`, where `picked` is a `(lon, lat)` tuple, `get(session, building_id) -> Building | None`, `aerial_jpeg(session, building_id) -> bytes | None` and `footprint_contains(building, point) -> bool`, where `point` is `(x, z)` in the building's coordinates. It also exposes `LOOKUP_RESPONSES`, the OpenAPI entry for the 422 body with `near`, for any route that looks up a building. `find_or_create` raises `AddressNotFound` for an address no source can match, with the rough point in its `near` attribute, a `Near(lon, lat, pinpoints)` or None, and for a picked lookup of an address with no street number. It raises `SourcesUnavailable` when the address services did not answer, which a picked lookup never does. `aerial_jpeg` returns None for an unknown building and raises `SourcesUnavailable` when the photo service did not answer.
+`app.buildings.service` exposes `find_or_create(session, address, picked=None) -> Building`, where `picked` is a `(lon, lat)` tuple, `get(session, building_id) -> Building | None`, `aerial_jpeg(session, building_id) -> bytes | None` and `footprint_contains(building, point) -> bool`, where `point` is `(x, z)` in the building's coordinates. It also exposes `LOOKUP_RESPONSES`, the OpenAPI entry for the 422 body with `near`, for any route that looks up a building. `find_or_create` raises `AddressNotFound` for an address no source can match, with the rough point in its `near` attribute, a `Near(lon, lat, pinpoints)` or None, and for a picked lookup of an address with no street number. It raises `SourcesUnavailable` when the address services did not answer, which a picked lookup never does. `aerial_jpeg` returns None for an unknown building and raises `SourcesUnavailable` when the photo service did not answer. Both errors are `app.shared.errors.DomainError` subclasses, as is every error a service raises. Each carries its `status_code`, and one handler in `app/main.py` turns it into the response.
 
 ### Project
 
@@ -76,7 +77,7 @@ A Project is what the UI calls a job. The API, the code and this file say projec
 
 ```json
 {
-  "id": "p_k2m8xq",
+  "id": "p_9f2c4e7a1b3d5f60718293a4b5c6d7e8",
   "title": "Trim repair",
   "contractor_name": "Harlan & Sons",
   "customer_name": "Sam Rivera",
@@ -103,9 +104,9 @@ A Project is what the UI calls a job. The API, the code and this file say projec
       ],
       "photos": [
         {
-          "id": "ph_4t7c2m",
-          "url": "/api/projects/p_k2m8xq/lines/l_1/photos/ph_4t7c2m.jpg",
-          "thumbnail_url": "/api/projects/p_k2m8xq/lines/l_1/photos/ph_4t7c2m/thumbnail.jpg"
+          "id": "ph_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+          "url": "/api/projects/p_9f2c4e7a1b3d5f60718293a4b5c6d7e8/lines/l_1/photos/ph_0a1b2c3d4e5f60718293a4b5c6d7e8f9.jpg",
+          "thumbnail_url": "/api/projects/p_9f2c4e7a1b3d5f60718293a4b5c6d7e8/lines/l_1/photos/ph_0a1b2c3d4e5f60718293a4b5c6d7e8f9/thumbnail.jpg"
         }
       ]
     }
@@ -115,6 +116,7 @@ A Project is what the UI calls a job. The API, the code and this file say projec
 }
 ```
 
+- Every id is a short prefix, such as `p_` for a project, then 32 random hex digits, 128 bits, so a project id cannot be guessed. The customer's link is the project id and nothing else.
 - `status` is `included`, `excluded` or `done`.
 - `price_cents` is null for `excluded` and `done` lines. The API rejects a price on those with 422.
 - A room's `kind` is `kitchen`, `bathroom`, `bedroom`, `living_room` or `other`. The viewer furnishes the first four with typical fixtures. `other` is an empty room.
@@ -142,7 +144,7 @@ A Project is what the UI calls a job. The API, the code and this file say projec
 
 ### Edit key
 
-Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line, a room, a room's layout or a photo needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, viewing a photo, asking and agreeing need no key.
+Creating a project makes one edit key, such as `k_3fJqT0aX9mB2`. The API returns it once, in the response to `POST /api/projects`, and stores only its hash. A request sends it in the `X-Edit-Key` header. Every route that adds, changes or removes a line, a room, a room's layout or a photo needs it, and answers 403 with a detail that points at the contractor's link when the header is missing or wrong. Reading, viewing a photo, asking and agreeing need no key. Agreeing refuses the key: a request that carries the right one is the contractor's, and it returns 403.
 
 Routes:
 
@@ -155,12 +157,21 @@ Routes:
 - `POST /api/projects/{id}/lines` with `{"title", "reason", "status", "price_cents", "space", "anchor", "place"}` returns 201 and the Project. `reason` may be empty. `space` defaults to `"exterior"`. `anchor` and `place` may be null. A `place` on a line in a room returns 422 with a detail that says to set `space` to `"exterior"` or `place` to null.
 - `PATCH /api/projects/{id}/lines/{line_id}` with any subset of those fields returns the Project. A PATCH that sets an `anchor` clears the `place`, because the contractor picked the exact spot by hand, unless the same PATCH sets a `place` too. A PATCH that moves the line to another `space` clears both. A `place` on a line that ends up in a room returns 422 as above.
 - `DELETE /api/projects/{id}/lines/{line_id}` returns the Project. The line's questions and photos go with it.
-- `POST /api/projects/{id}/lines/{line_id}/photos` takes the photo as the raw request body with `Content-Type: image/jpeg`, and returns 201 and the Project. There is no JSON and no form around the image. Another content type returns 415. A body over 2 MB returns 413 with a detail that says to shrink the photo to 1600 pixels on its long side. A body that does not start like a JPEG, or does not decode as one, returns 422. The API makes the thumbnail when it keeps the photo. A 21st photo on a line returns 422 with a detail that says to remove one first.
+- `POST /api/projects/{id}/lines/{line_id}/photos` takes the photo as the raw request body with `Content-Type: image/jpeg`, and returns 201 and the Project. There is no JSON and no form around the image. Another content type returns 415. A body over 2 MB returns 413 with a detail that says to shrink the photo to 1600 pixels on its long side. A body that does not start like a JPEG, or does not decode as one, returns 422, and so does a photo over 40 megapixels. The API decodes the photo, turns it upright from its EXIF orientation and encodes it again as a JPEG, so the stored photo keeps none of the EXIF data, such as the location, and none of the bytes after the image. It makes the thumbnail at the same time. A 21st photo on a line returns 422 with a detail that says to remove one first.
 - `DELETE /api/projects/{id}/lines/{line_id}/photos/{photo_id}` returns the Project.
-- `GET /api/projects/{id}/lines/{line_id}/photos/{photo_id}.jpg` returns the photo as `image/jpeg` with the header `Cache-Control: private, max-age=31536000, immutable`. A stored photo never changes. A photo that was removed, or one asked for through another project or line, returns 404.
-- `GET /api/projects/{id}/lines/{line_id}/photos/{photo_id}/thumbnail.jpg` returns the photo scaled to at most 320 pixels on its long side, as `image/jpeg` with the same cache header and the same 404s. A photo kept before thumbnails existed gets its thumbnail on the first request for it.
+- `GET /api/projects/{id}/lines/{line_id}/photos/{photo_id}.jpg` returns the photo as `image/jpeg` with the headers `Cache-Control: private, max-age=31536000, immutable` and `X-Content-Type-Options: nosniff`. A stored photo never changes. A photo that was removed, or one asked for through another project or line, returns 404.
+- `GET /api/projects/{id}/lines/{line_id}/photos/{photo_id}/thumbnail.jpg` returns the photo scaled to at most 320 pixels on its long side, as `image/jpeg` with the same headers and the same 404s. A photo kept before thumbnails existed gets its thumbnail on the first request for it.
 - `POST /api/projects/{id}/lines/{line_id}/questions` with `{"text"}` returns 201 and the Project. The author is `contractor` when the request carries the edit key and `customer` when it does not.
-- `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing.
+- `POST /api/projects/{id}/agreement` with `{"revision"}` sets `agreed_at` to now and returns the Project. `revision` is the `revision` of the Project the customer was reading. When the scope has changed since, the API records no agreement and returns 409 with the detail "The scope changed while you were reading it. Read it again, then agree." The web app then loads the project again and shows that detail, so the customer reads the new scope before agreeing. A request with the project's edit key returns 403 with the detail "Only the customer agrees to the scope. Send them the customer's link and they agree from there." `agreed_at` records that someone with the customer's link agreed, not who that person was.
+
+Limits. Each of these returns 422 with a detail that names the field and the limit:
+
+- `address` and `title` at most 200 characters, `contractor_name`, `customer_name` and a room's `name` at most 100, `reason` and a question's `text` at most 2000, and `space` at most 64.
+- `price_cents` from 0 to 1000000000, which is $10,000,000.
+- Every number in a room, a layout or an `anchor` must be finite. JSON `NaN` and `Infinity`, and numbers too large for a double, are refused.
+- A project holds at most 500 questions across its lines. The next one returns 422 with a detail that says to talk the rest over in person.
+
+A request body over 64 KB returns 413, except a photo, which may be up to 2 MB. The API stops reading a body once it passes its limit.
 
 Every route that adds, changes or removes a line, a room, a room's layout or a photo sets `agreed_at` back to null and adds 1 to `revision`. A question does neither, and neither does a layout route that leaves the layout as it was.
 

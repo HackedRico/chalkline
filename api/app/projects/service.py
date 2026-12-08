@@ -4,8 +4,9 @@ import secrets
 from io import BytesIO
 from typing import Any
 
+from fastapi import status
 from PIL import Image, ImageOps
-from sqlalchemy import ColumnElement, select, update
+from sqlalchemy import ColumnElement, ScalarSelect, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -29,19 +30,27 @@ from app.projects.schemas import (
     RoomCreate,
     RoomLayout,
 )
+from app.shared.errors import DomainError
 
 EDIT_KEY_BYTES = 16
 BASEMENT_LEVEL = -1
 THUMBNAIL_LONG_SIDE_PX = 320
 THUMBNAIL_JPEG_QUALITY = 75
+PHOTO_JPEG_QUALITY = 90
+MAX_PHOTO_MEGAPIXELS = 40
 LAYOUT_TOLERANCE_M = 0.001
 MAX_PHOTOS_PER_LINE = 20
+MAX_QUESTIONS_PER_PROJECT = 500
 LINE_IS_FULL = (
     f"A line holds at most {MAX_PHOTOS_PER_LINE} photos. "
     "Remove one, then add this one again."
 )
 PHOTO_NOT_A_JPEG = (
     "This file is not a JPEG. Save the photo as a JPEG, then send it again."
+)
+PHOTO_HAS_TOO_MANY_PIXELS = (
+    f"This photo has more than {MAX_PHOTO_MEGAPIXELS} megapixels. "
+    "Shrink it to 1600 pixels on its long side, then send it again."
 )
 PRICE_NEEDS_INCLUDED = "Only included lines take a price, set `price_cents` to null."
 PLACE_NEEDS_EXTERIOR = (
@@ -50,31 +59,39 @@ PLACE_NEEDS_EXTERIOR = (
 )
 
 
-class NotFound(LookupError):
+class NotFound(DomainError):
+    status_code = status.HTTP_404_NOT_FOUND
+
+
+class InvalidScope(DomainError):
     pass
 
 
-class InvalidScope(ValueError):
+class RoomOutOfPlace(DomainError):
     pass
 
 
-class RoomOutOfPlace(ValueError):
+class LayoutOutOfRoom(DomainError):
     pass
 
 
-class LayoutOutOfRoom(ValueError):
+class EditNotAllowed(DomainError):
+    status_code = status.HTTP_403_FORBIDDEN
+
+
+class AgreementNotAllowed(DomainError):
+    status_code = status.HTTP_403_FORBIDDEN
+
+
+class ScopeChanged(DomainError):
+    status_code = status.HTTP_409_CONFLICT
+
+
+class UnreadablePhoto(DomainError):
     pass
 
 
-class EditNotAllowed(PermissionError):
-    pass
-
-
-class ScopeChanged(Exception):
-    pass
-
-
-class UnreadablePhoto(ValueError):
+class TooManyQuestions(DomainError):
     pass
 
 
@@ -114,8 +131,10 @@ def create_project(
     return project, edit_key
 
 
-def get_project(session: Session, project_id: str) -> Project:
-    project = session.get(Project, project_id)
+def get_project(
+    session: Session, project_id: str, *, for_update: bool = False
+) -> Project:
+    project = session.get(Project, project_id, with_for_update=for_update)
     if project is None:
         raise NotFound(f"Project {project_id} not found, check the project id.")
     return project
@@ -170,11 +189,11 @@ def _stored(layout: Layout) -> dict[str, Any]:
 
 
 def add_line(session: Session, project_id: str, draft: LineCreate) -> Project:
-    project = get_project(session, project_id)
+    project = get_project(session, project_id, for_update=True)
     _check_line(project, draft.status, draft.price_cents, draft.space, draft.place)
     project.lines.append(
         Line(
-            position=len(project.lines) + 1,
+            position=_next_position(project),
             title=draft.title,
             reason=draft.reason,
             status=draft.status,
@@ -213,7 +232,7 @@ def update_line(
 
 
 def delete_line(session: Session, project_id: str, line_id: str) -> Project:
-    project = get_project(session, project_id)
+    project = get_project(session, project_id, for_update=True)
     project.lines.remove(_line(project, line_id))
     for position, line in enumerate(project.lines, start=1):
         line.position = position
@@ -225,8 +244,11 @@ def add_photo(session: Session, project_id: str, line_id: str, jpeg: bytes) -> P
     line = _line(project, line_id)
     if len(line.photos) >= MAX_PHOTOS_PER_LINE:
         raise InvalidScope(LINE_IS_FULL)
-    thumbnail = LinePhotoThumbnail(jpeg=_thumbnail_of(jpeg))
-    line.photos.append(LinePhoto(jpeg=jpeg, thumbnail=thumbnail))
+    photo = _decoded(jpeg)
+    thumbnail = LinePhotoThumbnail(jpeg=_thumbnail_of(photo))
+    line.photos.append(
+        LinePhoto(jpeg=_encoded(photo, PHOTO_JPEG_QUALITY), thumbnail=thumbnail)
+    )
     return _scope_changed(session, project)
 
 
@@ -260,7 +282,7 @@ def photo_thumbnail(
         raise NotFound(f"Photo {photo_id} not found on line {line_id}.")
     if photo.thumbnail is not None:
         return photo.thumbnail.jpeg
-    jpeg = _thumbnail_of(photo.jpeg)
+    jpeg = _thumbnail_of(_decoded(photo.jpeg))
     photo.thumbnail = LinePhotoThumbnail(jpeg=jpeg)
     try:
         session.commit()
@@ -273,14 +295,26 @@ def ask(
     session: Session, project_id: str, line_id: str, edit_key: str | None, text: str
 ) -> Project:
     project = get_project(session, project_id)
+    if sum(len(line.questions) for line in project.lines) >= MAX_QUESTIONS_PER_PROJECT:
+        raise TooManyQuestions(
+            f"This job holds at most {MAX_QUESTIONS_PER_PROJECT} questions. "
+            "Talk the rest over in person."
+        )
     author: Author = "contractor" if can_edit(project, edit_key) else "customer"
     _line(project, line_id).questions.append(Question(author=author, text=text))
     session.commit()
     return project
 
 
-def agree(session: Session, project_id: str, revision: int) -> Project:
+def agree(
+    session: Session, project_id: str, edit_key: str | None, revision: int
+) -> Project:
     project = get_project(session, project_id)
+    if can_edit(project, edit_key):
+        raise AgreementNotAllowed(
+            "Only the customer agrees to the scope. "
+            "Send them the customer's link and they agree from there."
+        )
     agreed = session.execute(
         update(Project)
         .where(Project.id == project.id, Project.revision == revision)
@@ -297,6 +331,14 @@ def agree(session: Session, project_id: str, revision: int) -> Project:
 
 def _digest(edit_key: str) -> str:
     return hashlib.sha256(edit_key.encode()).hexdigest()
+
+
+def _next_position(project: Project) -> ScalarSelect[int]:
+    return (
+        select(func.coalesce(func.max(Line.position), 0) + 1)
+        .where(Line.project_id == project.id)
+        .scalar_subquery()
+    )
 
 
 def _scope_changed(session: Session, project: Project) -> Project:
@@ -337,17 +379,25 @@ def _photo_at(
     )
 
 
-def _thumbnail_of(jpeg: bytes) -> bytes:
-    box = (THUMBNAIL_LONG_SIDE_PX, THUMBNAIL_LONG_SIDE_PX)
+def _decoded(jpeg: bytes) -> Image.Image:
     try:
         with Image.open(BytesIO(jpeg)) as photo:
-            photo.draft("RGB", box)
-            small = ImageOps.exif_transpose(photo).convert("RGB")
+            if photo.width * photo.height > MAX_PHOTO_MEGAPIXELS * 1_000_000:
+                raise UnreadablePhoto(PHOTO_HAS_TOO_MANY_PIXELS)
+            return ImageOps.exif_transpose(photo).convert("RGB")
     except (OSError, Image.DecompressionBombError) as error:
         raise UnreadablePhoto(PHOTO_NOT_A_JPEG) from error
-    small.thumbnail(box)
+
+
+def _thumbnail_of(photo: Image.Image) -> bytes:
+    small = photo.copy()
+    small.thumbnail((THUMBNAIL_LONG_SIDE_PX, THUMBNAIL_LONG_SIDE_PX))
+    return _encoded(small, THUMBNAIL_JPEG_QUALITY)
+
+
+def _encoded(photo: Image.Image, quality: int) -> bytes:
     encoded = BytesIO()
-    small.save(encoded, "JPEG", quality=THUMBNAIL_JPEG_QUALITY, optimize=True)
+    photo.save(encoded, "JPEG", quality=quality, optimize=True)
     return encoded.getvalue()
 
 
